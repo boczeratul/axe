@@ -624,7 +624,7 @@ pub fn routing_text(r: &Routing, me: Option<&str>, c: &Clock) -> String {
     if let ([a], true) = (r.accounts.as_slice(), r.bot_rules.is_empty()) {
         if r.tasks
             .iter()
-            .all(|t| t.uses.iter().all(|u| u.harness == a.harness))
+            .all(|t| t.uses.iter().all(|u| u.targets(&a.name, &a.harness)))
             && r.bots
                 .iter()
                 .all(|b| r.resolve(&b.primary).is_some_and(|x| x.name == a.name))
@@ -843,7 +843,7 @@ pub fn bot_routing_text(r: &Routing, me: &str, c: &Clock) -> String {
     if let Some(u) = &b.with {
         out.push(format!("Model rule (bot={me}): {}", rule_use_label(u)));
         if let Some(p) = r.resolve(&b.primary) {
-            if p.harness != u.harness {
+            if !u.targets(&p.name, &p.harness) {
                 out.push(format!(
                     "Note: bot={me} rule targets {} and is ignored on {}.",
                     tool_name(&u.harness),
@@ -998,7 +998,7 @@ pub fn bot_confirm_text(r: &Routing, me: &str, backup: bool, target: Option<&str
     }
     if let (Some(u), Some(rt)) = (&b.with, target) {
         if let Some(a) = r.account(rt) {
-            if a.harness != u.harness {
+            if !u.targets(&a.name, &a.harness) {
                 out.push(format!(
                     "Note: bot={me} model rule targets {} and stays intact \
                      (ignored on {}; default model will be used).",
