@@ -2277,6 +2277,7 @@ printf '%s' "$p" > "$VOICE_OUT/prompt-$AXE_BOT_RUN"
 }
 
 /// Live bot runs in the store.
+#[cfg(target_os = "linux")]
 fn store_live_runs(rig: &Rig) -> i64 {
     rig.db()
         .query_row(
