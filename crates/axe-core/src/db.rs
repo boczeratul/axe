@@ -13,7 +13,7 @@ pub const STATES: [&str; 5] = ["pending", "in_progress", "blocked", "escalated",
 pub const ESCALATION_CLASSES: [&str; 4] = ["decision", "capability", "coordination", "runtime"];
 pub const WORKLOADS: [&str; 4] = ["prod-bug", "infra", "feature", "ops"];
 
-const SCHEMA_VERSION: i64 = 63;
+const SCHEMA_VERSION: i64 = 64;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS dispatcher (
@@ -755,6 +755,8 @@ const PAGE_CACHE_KIB: i64 = -64 * 1024;
 /// taken before the upgrade. v63 rewrites rules as (node, runtime) tuples
 /// and drops `rules.on_nodes`, `bots.agent` and `bots.backup`
 /// (`rule_migrate`): going back below v63 also means restoring that backup.
+/// v64 only adds the `bot_runs_end` and `bot_events_archive` indexes in
+/// `bot::SCHEMA`; a database lowered to v63 still opens with that binary.
 pub fn open(path: &Path) -> Result<Connection> {
     open_cached(path, PAGE_CACHE_KIB)
 }
