@@ -52,6 +52,8 @@ import { CAP, CLIENT, DESKTOP_PROTOCOL, PROTOCOL_HEADER, maxBlobBytes } from "..
 import { rangeOf, refusal, type AppGate } from "../../shared/desktop-compat";
 import type { RcRequest, RcResult, RcWatchEvent, RcWatchRequest } from "../../shared/rc";
 import { sttFrom, type SttView } from "../../shared/stt";
+import { withLocalNetworkHint } from "../local-network";
+import { NO_KEY, networkReason } from "./probe";
 
 export type BridgeConfig = { serverUrl: string; bearerToken?: string };
 
@@ -417,7 +419,9 @@ export class ClientBridge {
       this.closeWs();
       this.epoch++;
     }
-    this.set({ status, detail });
+    // No key at all (an imported profile: keys stay with the app that made them).
+    if (status === "unauthorized" && !this.cfg.bearerToken) this.set({ status, keyless: true, detail: NO_KEY });
+    else this.set({ status, detail, keyless: undefined });
   }
 
   /** A write retried on network errors and 5xx with the same body (and so
@@ -438,9 +442,9 @@ export class ClientBridge {
     let health: Response;
     try {
       health = await this.raw("GET", "/healthz");
-    } catch {
+    } catch (e) {
       if (epoch !== this.epoch) return;
-      this.set({ status: "offline", detail: `Can't reach ${this.state.host}` });
+      this.set({ status: "offline", detail: withLocalNetworkHint(`Can't reach ${this.state.host} (${networkReason(e)})`) });
       return this.schedule(epoch);
     }
     if (epoch !== this.epoch) return;

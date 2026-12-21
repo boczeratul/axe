@@ -33,8 +33,9 @@ import { AxeDataHub, type HubEvent } from "@axe-os/data-hub";
 import { matchBrowserZoomShortcut, type BrowserEvent } from "../shared/browser";
 import { BLOB_SCHEME, CH, type AppKeyEvent, type ChatShortcutEvent, type CloseActivePaneCommand, type NewTabCommand, type SelectTabCommand, type SettingsSection } from "../shared/ipc";
 import { matchChatShortcut, matchTabNumberShortcut, type ChatShortcutCommand, type TabNumber } from "../shared/shortcuts";
-import { STABLE, appIdentity, resolveUserDataPath, stableAxeCandidates } from "./app-identity";
-import { declineImport, importDetail, importPlan, runImport } from "./edge-import";
+import { EDGE, STABLE, appIdentity, resolveUserDataPath, stableAxeCandidates } from "./app-identity";
+import { setLocalNetworkApp } from "./local-network";
+import { declineImport, edgeHasRun, importDetail, importPlan, runImport } from "./edge-import";
 import { AppMenu, updateDialogSpec } from "./app-menu";
 import { isClosePaneShortcut, isNewTabShortcut, type BeforeInputLike } from "./close-pane-shortcut";
 import { CliInstaller, loginShellPath, osascriptAdmin } from "./cli/cli-installer";
@@ -94,6 +95,8 @@ protocol.registerSchemesAsPrivileged([
 // Axe or Axe Edge (app-identity.ts): side by side, nothing shared.
 const build = readBuildInfo(app.getAppPath());
 const id = appIdentity({ env: process.env.AXE_DESKTOP_EDGE, build: build.app });
+// macOS asks Local Network permission per app: connection errors name this one.
+setLocalNetworkApp(id.name);
 // Before the main loop names the Keychain item after the app: Axe keeps
 // `axe-desktop Safe Storage` across the rename to Axe.app, Axe Edge gets
 // `Axe Edge Safe Storage`.
@@ -444,12 +447,19 @@ app.whenReady().then(async () => {
   // Each profile's server range, for the updater (server-ranges.ts).
   const ranges = new ServerRanges(env ? null : join(userData, "server-ranges.json"));
   const currentProfileId = () => activator.state.activeId ?? store.activeId ?? null;
+  // The app is the channel: Axe follows releases, Axe Edge edge.
+  // AXE_DESKTOP_CHANNEL picks one in a development run.
+  const channel = id.kind === "edge" ? "edge" : (!app.isPackaged && settings.envChannel) || "beta";
   const updates = new UpdateService({
     mode,
     current: app.getVersion(),
-    // The app is the channel: Axe follows releases, Axe Edge edge.
-    // AXE_DESKTOP_CHANNEL picks one in a development run.
-    channel: id.kind === "edge" ? "edge" : (!app.isPackaged && settings.envChannel) || "beta",
+    channel,
+    // Axe, for someone who chose Edge: edge builds now ship as Axe Edge,
+    // until Axe Edge has run on this Mac.
+    toAxeEdge:
+      id.kind === "stable"
+        ? () => (settings.chosenChannel === "edge" || channel === "edge") && !edgeHasRun(join(app.getPath("appData"), EDGE.userDataDir))
+        : undefined,
     servers: () => ranges.view(currentProfileId(), (pid) => store.get(pid)?.name),
     feed: new ReleaseFeed({ app: id.kind, fetch: fetcher, now: Date.now, api: feedApi }),
     localSchema: () => localSchema(store.list().flatMap((p) => (p.server.mode === "local" ? [join(p.server.dir, "axe.db")] : [])), build.schema),

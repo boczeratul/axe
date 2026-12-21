@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { CAP, NODE_PROTOCOL } from "../../shared/protocol";
-import { networkReason, probeServer } from "./probe";
+import { NO_KEY, networkReason, probeServer } from "./probe";
 
 const KEY = "axe_live_SECRET_probe";
 
@@ -37,6 +37,8 @@ describe("probeServer", () => {
     expect(ok.seen.map((q) => q.path)).toEqual(["/healthz", "/api/version", "/api/chats"]);
 
     expect(await probe(server({}), "wrong")).toMatchObject({ status: "unauthorized" });
+    // No key at all (an imported profile): sign in again.
+    expect(await probe(server({}), "")).toMatchObject({ status: "unauthorized", detail: NO_KEY });
     expect(await probe(server({ down: true }))).toMatchObject({ status: "offline", detail: "Can't reach axe.example.com (fetch failed)" });
     expect(await probe(server({ slow: true }), KEY, 5)).toMatchObject({ status: "offline", detail: "axe.example.com did not answer in time" });
     expect(await probe(server({ version: Response.json({ code: "upgrade_required", error: "upgrade required" }, { status: 426 }) }))).toMatchObject({ status: "client_too_old" });
@@ -73,10 +75,10 @@ describe("probeServer", () => {
   it("names why a request failed instead of a bare can't reach", async () => {
     // Electron's net.fetch (Chromium): the net error is the message.
     const chromium = new Error("net::ERR_ADDRESS_UNREACHABLE");
-    expect(await probe(server({ down: chromium }))).toMatchObject({ status: "offline", detail: "Can't reach axe.example.com (net::ERR_ADDRESS_UNREACHABLE)" });
+    expect(await probe(server({ down: chromium }))).toMatchObject({ status: "offline", detail: "Can't reach axe.example.com (net::ERR_ADDRESS_UNREACHABLE). macOS refused a local network connection: allow Axe in System Settings → Privacy & Security → Local Network" });
     // Node's fetch (undici): "fetch failed" with the socket error as its cause.
     const node = new TypeError("fetch failed", { cause: Object.assign(new Error("connect EHOSTUNREACH 192.168.1.20:80"), { code: "EHOSTUNREACH" }) });
-    expect(await probe(server({ down: node }))).toMatchObject({ detail: "Can't reach axe.example.com (EHOSTUNREACH: connect EHOSTUNREACH 192.168.1.20:80)" });
+    expect(await probe(server({ down: node }))).toMatchObject({ detail: "Can't reach axe.example.com (EHOSTUNREACH: connect EHOSTUNREACH 192.168.1.20:80). macOS refused a local network connection: allow Axe in System Settings → Privacy & Security → Local Network" });
     const dns = new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND axe.lan"), { code: "ENOTFOUND" }) });
     expect(networkReason(dns)).toBe("ENOTFOUND: getaddrinfo ENOTFOUND axe.lan");
     const both = new TypeError("fetch failed", { cause: Object.assign(new AggregateError([Object.assign(new Error("a"), { code: "ECONNREFUSED" }), Object.assign(new Error("b"), { code: "ENETUNREACH" })], ""), { code: "ECONNREFUSED" }) });

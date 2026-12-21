@@ -46,7 +46,11 @@ icon is the dark one with the **EDGE** pill.
 channel, Axe Edge asks **Import profiles from Axe?** **Import** copies its
 remote profiles (server URL, name and workspaces; API keys are re-entered,
 local profiles stay with Axe) and settings; **Start Fresh** skips it. It asks
-once (`desktop/src/main/edge-import.ts`).
+once (`desktop/src/main/edge-import.ts`). An imported profile has no key yet:
+the chat panel reads **Sign in to `<host>`** with **Add API Key** (opens
+Settings to paste one), or open a pairing link from `axe token pair` (see
+[Connect from a link](#5b-a-local-node-on-a-remote-server); the
+`axe-desktop-edge://` scheme opens it in Axe Edge).
 
 ## 2. First open (unsigned builds)
 
@@ -103,10 +107,15 @@ in the footer (see [Step 4](#4-install-axe-in-path)), and click **Start Local**
   `http://192.168.1.20`): macOS 15 and later asks once whether **Axe**
   may find and connect to devices on your local network. Click **Allow**; it
   is listed under **System Settings** → **Privacy & Security** → **Local
-  Network**. If Connect still fails, the message names the reason after the
-  host, for example **Can't reach axe.lan (net::ERR_ADDRESS_UNREACHABLE)**
-  (blocked by Local Network privacy) or **(net::ERR_NAME_NOT_RESOLVED)** (the
-  name does not resolve on this Mac).
+  Network**. macOS asks each app on its own: **Axe Edge** needs its own
+  **Allow** even when Axe has it. If Connect still fails, the message names
+  the reason after the host, for example **Can't reach axe.lan
+  (net::ERR_ADDRESS_UNREACHABLE)** (blocked by Local Network privacy: the
+  connection banner, Connect and pairing then add **macOS refused a local
+  network connection: allow Axe in System Settings → Privacy & Security →
+  Local Network**, naming Axe Edge in Axe Edge;
+  `desktop/src/main/local-network.ts`) or **(net::ERR_NAME_NOT_RESOLVED)**
+  (the name does not resolve on this Mac).
 - With no chat yet, the chat window shows a **Set up** card that walks you to
   the first one (`desktop/src/renderer/components/hud.tsx`, `onboarding.tsx`):
   it waits for a node to come online, then **Sign in to a runtime** (step 1),
@@ -789,8 +798,8 @@ API key reads `unauthorized: this node has no identity file (…) and no API
 key`; **Retry** puts the file back from the Keychain. A node that
 cannot reach its server keeps trying (every 1 s, doubling up to 30 s) and
 reads `Not connected`, with the reason below it. For `No route to host (os
-error 65)` the reason adds where to allow Axe in Local Network
-(`desktop/src/main/node/node-controller.ts`). The banner's **Copy** puts the
+error 65)` the reason adds where to allow the app in Local Network
+(`desktop/src/main/local-network.ts`). The banner's **Copy** puts the
 error on the clipboard. The node writes whatever stops it to its own log,
 `profiles/<id>/node/log/node.log`, as an `ERROR` line ending
 `stopped: <cause>`, and exits non-zero. Each failed try to reach
@@ -1140,6 +1149,12 @@ every build of `main` (`edge`); Settings has no channel switch
 (`desktop/src/main/updater/update-service.ts`). `AXE_DESKTOP_CHANNEL=beta|edge`
 picks the channel of a development run only.
 
+Edge builds now ship as Axe Edge, so an Axe set to the Edge channel by an
+earlier build follows releases. Until Axe Edge has run on this Mac, Axe
+says so instead of **Up to date** (see below); Axe keeps that earlier
+choice in its `settings.json`, so Axe Edge still offers to import its
+profiles.
+
 Axe offers only a release inside the active profile's server range: a
 release server publishes `desktop_compat` (`min`, `max`: Axe versions
 `>= min` and `< max`) on `GET /api/version`; an edge (`sha-<commit>`) or
@@ -1159,6 +1174,11 @@ from the release list already fetched. Axe Edge ignores ranges.
 - **Settings** → **Updates** → **Status** transitions through **Checking…** to
   one of:
   - **Up to date (v…)** when you are on the newest build for that channel.
+  - **Edge builds now ship as Axe Edge** in Axe set to the Edge channel by
+    an earlier build, when nothing newer is on releases and Axe Edge has a
+    newer build: **Download Axe Edge ↗** in Settings (also in the menu bar,
+    with no badge or banner) opens its `.dmg`. Install it beside Axe; its first
+    launch offers to import your profiles. It shows until Axe Edge has run.
   - **v… is available: download the DMG and drag Axe into Applications**
     on an unsigned build, with a **Download DMG ↗** button in Settings, an
     **Update available (v…)** — **Download DMG ↗** banner at the top of the workspace, a `•`
