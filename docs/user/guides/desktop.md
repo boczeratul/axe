@@ -82,6 +82,11 @@ The picker asks **Where does your axe server run?** and offers two modes
   hint reads **Stored in macOS Keychain · main process only**). Optionally
   check **Also run a local node on this Mac**: leave **Node key (optional)**
   empty and the node enrolls itself (see [Step 5b](#5b-a-local-node-on-a-remote-server)).
+  The URL may be `https://` or plain `http://` on any host, for example a
+  server whose `[server] domain` is a name that resolves to a private address
+  (a wildcard-DNS name such as `10-0-0-5.nip.io`). Plain `http://` to a host
+  that is not this Mac or a LAN name or address shows a note under the field
+  that the API key and all traffic travel unencrypted; Connect still works.
 
 Choose a mode, decide whether to leave **Install `axe` command in PATH** checked
 in the footer (see [Step 4](#4-install-axe-in-path)), and click **Start Local**
@@ -754,6 +759,12 @@ asks for an API key instead (`axe token create`). The key appears in
 `axe token list` as `Axe (<host name>)`; revoke it there to unpair.
 An older link with `code=<join code>` (Axe Cloud's Console) enrolls the
 node with that code and asks for the API key when the server needs one.
+**Also run a local node on this Mac** starts checked only for an Axe Cloud
+server (`https://*.axe-os.app`); any other link, including plain `http://`
+to an `axe-os.app` name, notes **Not an Axe Cloud address** and starts it
+unchecked. A link to plain `http://` on a host that is not this Mac or a LAN
+name or address also notes that the API key and all traffic travel
+unencrypted.
 
 **What you should see:** **Settings** → **Local Node** shows **Node name**
 (with **auto-suffixed** when it got a suffix), **Identity**

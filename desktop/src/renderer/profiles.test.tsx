@@ -11,6 +11,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { CAP } from "../shared/protocol";
 import { DEFAULT_NOTIFICATIONS, DEFAULT_RC } from "../shared/profiles";
+import { PLAIN_HTTP_WARNING } from "./components/profile-setup";
 import { MockApi } from "../test/mock-api";
 import { eventually, mountApp, settle } from "../test/render";
 import { goTo, inspect, openSettings, rail } from "../test/settings";
@@ -81,6 +82,29 @@ describe("First-Run picker", () => {
     expect(api.calls.find((c) => c.method === "createProfile")?.args).toEqual(["remote", true, true]);
     expect(api.keysSent).toContain(KEY);
     keyNowhere(api);
+  });
+
+  it("warns, without blocking Connect, on plain http to a host outside a LAN", async () => {
+    const api = new MockApi().noProfiles();
+    const { user } = mountApp(api);
+    await eventually(() => expect(screen.getByRole("radio", { name: /Remote Server/ })).toBeTruthy());
+    await user.click(screen.getByRole("radio", { name: /Remote Server/ }));
+    const warning = () => screen.queryByText(PLAIN_HTTP_WARNING);
+    // https, and plain http on a LAN, say nothing.
+    await user.type(screen.getByLabelText("Server URL"), "https://axe.example.com");
+    expect(warning()).toBeNull();
+    await user.clear(screen.getByLabelText("Server URL"));
+    await user.type(screen.getByLabelText("Server URL"), "http://192.168.1.20:8790");
+    expect(warning()).toBeNull();
+    // A domain over plain http (wildcard DNS for a private address): a note.
+    await user.clear(screen.getByLabelText("Server URL"));
+    await user.type(screen.getByLabelText("Server URL"), "http://10-0-0-5.nip.io:8790");
+    expect(warning()).toBeTruthy();
+    await user.type(screen.getByLabelText("API Key"), KEY);
+    api.probe = { status: "connected", host: "10-0-0-5.nip.io:8790", serverVersion: "0.15.0", serverProtocol: 2, capabilities: [], missing: [] };
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    await eventually(() => expect(screen.getByTestId("hud")).toBeTruthy());
+    expect(api.calls.find((c) => c.method === "createProfile")).toBeTruthy();
   });
 
   it("says when keys cannot be stored securely", async () => {
@@ -177,6 +201,28 @@ describe("Settings", () => {
     await goTo(user, dialog, "Connection");
     expect((within(dialog).getByLabelText("API Key") as HTMLInputElement).value).toBe("");
     keyNowhere(api);
+  });
+
+  it("notes plain http to a host outside a LAN while editing a remote profile's URL", async () => {
+    const api = twoProfiles();
+    await act(async () => void (await api.switchProfile("hlab")));
+    const { user } = mountApp(api);
+    await eventually(() => expect(screen.getByTestId("hud")).toBeTruthy());
+    const dialog = await openSettings(user);
+    const url = within(dialog).getByLabelText("Server URL") as HTMLInputElement;
+    const warning = () => within(dialog).queryByText(PLAIN_HTTP_WARNING);
+    expect(url.value).toBe("https://axe.example.com");
+    expect(warning()).toBeNull();
+    await user.clear(url);
+    await user.type(url, "http://10-0-0-5.nip.io:8790");
+    expect(warning()).toBeTruthy();
+    // Back to a LAN address, or to https: the note clears.
+    await user.clear(url);
+    await user.type(url, "http://192.168.1.20:8790");
+    expect(warning()).toBeNull();
+    await user.clear(url);
+    await user.type(url, "https://axe.example.com");
+    expect(warning()).toBeNull();
   });
 
   it("shows a local profile's directories and status, and applies app settings at once", async () => {
