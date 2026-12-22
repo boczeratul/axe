@@ -506,9 +506,6 @@ fn node_admission_job(st: &State, job: serde_json::Value) -> Result<serde_json::
     if let Some(e) = v["error"].as_str() {
         bail!("{e}");
     }
-    if v.get("ok").is_some() {
-        bail!("the node is too old to take an admission hold from the server");
-    }
     Ok(v)
 }
 
@@ -519,9 +516,6 @@ fn runtime_job(st: &State, job: serde_json::Value) -> Result<serde_json::Value> 
     let v = relay_job(st, job, node.as_deref(), FORM_RELAY_TIMEOUT).map_err(anyhow::Error::msg)?;
     if let Some(e) = v["error"].as_str() {
         bail!("{e}");
-    }
-    if v.get("ok").is_some() {
-        bail!("the node is too old to change its runtimes");
     }
     Ok(v)
 }
@@ -1302,11 +1296,10 @@ impl axe_service::Host for State {
     fn service_log(
         &self,
         dispatcher: Option<String>,
-        home: &str,
         service: &str,
         lines: u64,
     ) -> serde_json::Value {
-        let query = json!({"kind":"service_log","home":home,"service":service,"lines":lines});
+        let query = json!({"kind":"service_log","service":service,"lines":lines});
         relay(self, dispatcher, query)
     }
 
@@ -2273,15 +2266,7 @@ pub fn run(opts: Options, mut cfg: Config, stop: Arc<AtomicBool>) -> Result<()> 
     let no_auth = opts.no_auth || cfg.server.no_auth;
     let loopback = addrs.iter().all(|a| a.ip().is_loopback());
     let (writer_kib, reader_kib) = cfg.server.db_cache_kib();
-    let mut api_conn = db::open_cached(&opts.db_path, writer_kib)?;
-    // A failed conversion is retried at the next start; it never blocks this one.
-    match crate::board::convert(&mut api_conn, crate::remote::epoch()) {
-        Ok(0) => {}
-        Ok(n) => axe_core::info!("axe server: {n} bot boards are bot-kept now (board::convert)"),
-        Err(e) => {
-            axe_core::warn!("axe server: board conversion failed, retried at the next start: {e:#}")
-        }
-    }
+    let api_conn = db::open_cached(&opts.db_path, writer_kib)?;
     let blobs = blob::Store::open(&cfg.blobs, &opts.db_path).context("open the blob store")?;
     let docs = doc::Store::open(&cfg.docs, &opts.db_path)
         .context("open the doc store (is git installed?)")?;
@@ -3225,27 +3210,6 @@ fn is_page(path: &[String]) -> bool {
     )
 }
 
-/// Where an old doc link (`/doc?path=P&...`) goes: the doc's page `/d/P`,
-/// with the other query parameters kept as sent.
-fn doc_redirect(target: &str) -> String {
-    let query = target.split_once('?').map_or("", |(_, q)| q);
-    let (path, rest): (Vec<&str>, Vec<&str>) = query
-        .split('&')
-        .filter(|kv| !kv.is_empty())
-        .partition(|kv| kv.split_once('=').map_or(*kv, |(k, _)| k) == "path");
-    let path = path
-        .first()
-        .and_then(|kv| kv.split_once('='))
-        .map(|(_, v)| pct_decode(v, true))
-        .unwrap_or_default();
-    let mut to = doc::page_path(&path);
-    if !rest.is_empty() {
-        to.push('?');
-        to.push_str(&rest.join("&"));
-    }
-    to
-}
-
 /// `/login`: the sign-in page. `GET ?code=` redeems a one-time login code
 /// (`POST /api/login-links`) and `POST` a form with the token; both set the
 /// read-session cookie and go to `next` (a page of this server, else `/`),
@@ -3629,20 +3593,6 @@ fn serve(st: &State, req: &Request, w: &mut dyn Out, start: Instant) -> Result<(
         if let Some(a) = crate::form_page::answer(target) {
             return form_page(w, req, a, &observe);
         }
-    }
-    if req.path == ["doc"] && matches!(req.method.as_str(), "GET" | "HEAD") {
-        // The old doc link, `/doc?path=P&...`, is `/d/P?...` forever.
-        observe(308);
-        let to = doc_redirect(&req.target);
-        write_head(
-            w,
-            308,
-            "text/plain",
-            Some(0),
-            None,
-            &format!("Location: {to}\r\n"),
-        )?;
-        return Ok(w.flush()?);
     }
     let read = req.method == "GET";
     let gated = gate(st, req);
@@ -6318,8 +6268,8 @@ fn form_prompt(st: &State, f: &form::Form, name: &str) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::{
-        byte_range, device_view, doc_redirect, origin_matches, portal_write, protocol_gate, reason,
-        ByteRange::*, Request,
+        byte_range, device_view, origin_matches, portal_write, protocol_gate, reason, ByteRange::*,
+        Request,
     };
 
     fn req(method: &str, path: &str) -> Request {
@@ -6581,22 +6531,6 @@ mod tests {
             Some("https")
         ));
         assert!(origin_matches("http://axe.lan", "axe.lan", Some("http")));
-    }
-
-    #[test]
-    fn old_doc_links_go_to_the_short_link() {
-        for (from, to) in [
-            ("/doc?path=a%2Fb.md&version=X", "/d/a/b.md?version=X"),
-            (
-                "/doc?server=http%3A%2F%2Fs&path=a/b.md&diff=1&from=1&to=2",
-                "/d/a/b.md?server=http%3A%2F%2Fs&diff=1&from=1&to=2",
-            ),
-            ("/doc?path=x.md", "/d/x.md"),
-            ("/doc", "/d"),
-        ] {
-            assert_eq!(doc_redirect(from), to, "{from}");
-        }
-        assert_eq!(reason(308), "Permanent Redirect");
     }
 
     #[test]
