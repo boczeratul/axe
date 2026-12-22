@@ -57,6 +57,7 @@ use super::refusals::{Condition, Refusals};
 use super::{node_gate, node_link, reading, State};
 use crate::remote;
 use crate::service;
+use crate::topic::{Topic, Topics};
 
 /// A pass at least this often while a node is connected: bot wakes fall due
 /// by the clock (a quiet window, a scheduled wake).
@@ -1047,6 +1048,7 @@ pub(super) fn reattach(st: &Arc<State>, node: &str, frame: &Value) -> Result<()>
                 "axe server: node {node} no longer runs {} task run(s); ended reconciled: {ended:?}",
                 ended.len()
             );
+            st.changes.bump(&Topics::of([Topic::Tasks, Topic::Node]));
         }
     }
     for a in stale {
