@@ -286,7 +286,7 @@ fn a_claim_without_telegram_from_an_older_server_assumes_telegram() {
 fn register(srv: &Server) -> Value {
     ureq::post(&format!("{}/api/dispatcher/register", srv.url))
         .set("Authorization", &format!("Bearer {TOKEN}"))
-        .send_json(json!({"id":"n1","generation":""}))
+        .send_json(json!({"protocol":axe::version::PROTOCOL,"id":"n1","generation":""}))
         .unwrap()
         .into_json()
         .unwrap()
@@ -307,7 +307,7 @@ fn register_reports_the_portal_and_tunnels() {
             "tunnels": true,
             "build": axe::version::build(),
             "protocol": axe::version::PROTOCOL,
-            "min_protocol": axe::version::MIN_PROTOCOL,
+            "min_protocol": axe::version::MIN_NODE_PROTOCOL,
             "relay_ids": true,
             "run_settle": true,
         }),
@@ -331,7 +331,7 @@ fn register_reports_the_portal_and_tunnels() {
             "tunnels": false,
             "build": axe::version::build(),
             "protocol": axe::version::PROTOCOL,
-            "min_protocol": axe::version::MIN_PROTOCOL,
+            "min_protocol": axe::version::MIN_NODE_PROTOCOL,
             "relay_ids": true,
             "run_settle": true,
         }),
