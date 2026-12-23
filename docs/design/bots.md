@@ -222,8 +222,7 @@ wake). The prompt line (`transcribe::prompt_text`) is the same for every
 channel; only the display differs: the Telegram ack edit, and the stored
 chat row for `axe_chat`.
 
-The node does not correct transcripts; `bots.glossary` (schema v43) is an
-unused leftover of the removed voice correction.
+The node does not correct transcripts.
 
 ## Telegram and security
 
@@ -318,8 +317,7 @@ every change and, when it changed since it was posted, re-posted at the
 cadence (default workdays 10:00 in the bot's timezone) so it comes back into
 view; Telegram's 4096 limit drops Done today, then items, then Review before
 Decide, with a "+N more" line. The pin has no buttons (owner, task 2234):
-the owner reads it and asks the bot. The
-`board_views.keyboard` column is ignored. A goal line
+the owner reads it and asks the bot. A goal line
 shows status, cost and attention against the weekly budgets. `/board pin on|off` and
 `/board repost off|CRON` set the chat's view. A bot's first send makes a
 view (pin on) in that chat when it has none, and the bot's first pinned view
