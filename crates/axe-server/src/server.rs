@@ -33,6 +33,7 @@ use crate::iam;
 use crate::messaging;
 use crate::node_bind;
 use crate::node_metrics;
+use crate::notification::notices::{self, Delivery};
 use crate::remote;
 use crate::routine;
 use crate::schedule;
@@ -4812,6 +4813,13 @@ fn route_in(st: &State, req: &Request, path: &[&str]) -> Result<Response> {
                 a.insert(id.clone(), (new.clone(), Instant::now()));
                 st.heard(&id);
             }
+            if let Err(e) = notices::reported(
+                &mut st.conn(),
+                remote::field(&b, "id")?,
+                &b["admission"]["runtimes"],
+            ) {
+                axe_core::warn!("axe server: closing runtime notices: {e:#}");
+            }
             if let Err(e) = watch_pause(st, remote::field(&b, "id")?) {
                 axe_core::warn!("axe server: pause watch: {e:#}");
             }
@@ -5048,7 +5056,14 @@ fn route_in(st: &State, req: &Request, path: &[&str]) -> Result<Response> {
             let nodes = reading(|| node_bind::list(&st.conn(), false))?;
             let known = |id: &&str| nodes.len() > 1 && nodes.iter().any(|n| n.name == *id);
             b["node"] = json!(node.filter(known));
-            ok(200, &runtime_alert(st, &b)?)
+            // Keep the actual node identity even when the card omits it.
+            let source = node
+                .or(match nodes.as_slice() {
+                    [only] => Some(only.name.as_str()),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            ok(200, &runtime_alert(st, source, &b)?)
         }
         _ => {
             if let Some(r) = node_gate::unknown(st, req) {
@@ -5397,9 +5412,40 @@ fn service_route(st: &State, req: &Request, path: &[&str]) -> Result<Option<Resp
     r.map(Some)
 }
 
-/// Sends `text` to the owner from bot `bot` (else the ops bot), when the
-/// Telegram gateway is configured. Best effort: the result says what happened.
+/// Best effort. The existing caller throttles count delivery on either surface.
 fn owner_alert(st: &State, bot: &str, text: &str) -> serde_json::Value {
+    server_notice(st, bot, None, text)
+}
+
+fn server_notice(st: &State, bot: &str, node: Option<&str>, text: &str) -> serde_json::Value {
+    let dest = match notices::destination(&st.conn()) {
+        Ok(d) => d,
+        Err(e) => return json!({"sent": false, "reason": format!("{e:#}")}),
+    };
+    if dest == Delivery::Telegram {
+        return telegram_alert(st, bot, text);
+    }
+    let result = writing(|| notices::owner(&mut st.conn(), node, text));
+    st.changes.nudge_notifications();
+    let desktop = match result {
+        Ok(()) => json!({"sent":true}),
+        Err(e) => json!({"sent":false, "reason":format!("{e:#}")}),
+    };
+    if dest == Delivery::Desktop {
+        return desktop;
+    }
+    combined(desktop, telegram_alert(st, bot, text))
+}
+
+fn combined(desktop: serde_json::Value, telegram: serde_json::Value) -> serde_json::Value {
+    json!({
+        "sent": desktop["sent"] == true || telegram["sent"] == true,
+        "desktop": desktop, "telegram": telegram
+    })
+}
+
+/// Also used for Telegram sign-in links, which never enter the notification log.
+fn telegram_alert(st: &State, bot: &str, text: &str) -> serde_json::Value {
     match &st.telegram {
         Some(gw) => gw
             .owner_alert(st, bot, text)
@@ -5469,12 +5515,36 @@ fn archive_notes(st: &State, b: &bot::Bot, actor: &str, text: &str) -> Result<se
     }
 }
 
-/// Sends a runtime card through the gateway, when one is configured.
-fn runtime_alert(st: &State, b: &serde_json::Value) -> Result<serde_json::Value> {
-    match &st.telegram {
-        Some(gw) => gw.runtime_alert(st, b),
-        None => Ok(json!({"sent": false, "reason": "telegram is not configured on this server"})),
+/// A login started in Telegram answers that chat, irrespective of the
+/// notice destination. Recovery still retires any earlier Desktop warning.
+fn runtime_alert(st: &State, node: &str, b: &serde_json::Value) -> Result<serde_json::Value> {
+    use crate::core::Axe;
+    use axe_core::runtime_views::{alert_text, Clock};
+
+    let dest = notices::destination(&st.conn())?;
+    let origin = st.telegram.as_ref().and_then(|gw| gw.take_login_origin(b));
+    let desktop = origin.is_none() && dest != Delivery::Telegram;
+    let text = if desktop && b["class"] != crate::runtime::CREDIT_OK {
+        let routing = st.routing(b["node"].as_str())?;
+        let clock = Clock::new("", remote::epoch());
+        Some(alert_text(b, &routing, None, &clock))
+    } else {
+        None
+    };
+    let sent = notices::runtime(&mut st.conn(), node, b, text.as_deref())?;
+    st.changes.nudge_notifications();
+    if desktop && dest == Delivery::Desktop {
+        return Ok(json!({"sent":sent}));
     }
+    let telegram = match &st.telegram {
+        Some(gw) => gw.runtime_alert(st, b, origin)?,
+        None => json!({"sent": false, "reason": "telegram is not configured on this server"}),
+    };
+    Ok(if desktop {
+        combined(json!({"sent":sent}), telegram)
+    } else {
+        telegram
+    })
 }
 
 /// `GET /api/refs?ids=task:3089,doc:PATH,...`: typed refs resolved in one
@@ -5869,7 +5939,7 @@ fn node_watch_tick(st: &State, leased: &mut HashMap<String, bool>) {
                 axe_core::info!("axe server: node alert (off by [server] node_alerts): {text}");
                 continue;
             }
-            let told = owner_alert(st, "", &text);
+            let told = server_notice(st, "", Some(id), &text);
             axe_core::info!("axe server: node alert: {text} ({told})");
         }
     }
@@ -6247,7 +6317,7 @@ fn runtime_login(
         else {
             return Ok(LoginStarted { text, form, device });
         };
-        let told = owner_alert(st, bot, &text);
+        let told = telegram_alert(st, bot, &text);
         let text = match told["sent"].as_bool() {
             Some(true) => format!(
                 "Sent the owner the sign-in link from {}.\n\n{text}",

@@ -128,13 +128,13 @@ owners = ["bot:ops"]
 labels = ["axe"]
 ```
 
-The server tells the owner about its node itself, through its own Telegram
-gateway (the ops bot, else any connected bot; no bot run, so it works while
-the node and every bot are down), one message per event: no node report for
-`[server] node_silent_seconds` (default 600), again at 1 h and then every
-6 h; the node registered below `min_node_protocol` and does not upgrade
-itself (`auto_upgrade` off, or a node from before protocol levels); a
-self-upgrade failed. One "node back" message follows once the node is `ok`
+The server sends [node notices](../concepts/notifications.md#server-notices)
+directly to Axe Desktop, Telegram (the default) or both. No bot run is
+needed, so delivery works while the node is down. If the node stops reporting,
+the server alerts the owner after `[server] node_silent_seconds` (default 600),
+again at 1 h and then every 6 h. It also alerts the owner when a node registers
+below `min_node_protocol` and cannot upgrade itself (`auto_upgrade` off, or
+a node from before protocol levels), or when a self-upgrade fails. One "node back" message follows once the node is `ok`
 again. Nothing is sent before a node has connected.
 
 Silence is one episode until the node has reported for

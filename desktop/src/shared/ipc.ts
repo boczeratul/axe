@@ -339,7 +339,7 @@ export type ChatShortcutEvent = {
 };
 
 /** A delivery subscriber change: Desktop on or off; Telegram's bot and delay. */
-export type SinkChange = { sink: "desktop" | "telegram"; enabled?: boolean; config?: { bot?: string; delay_seconds?: number } };
+export type SinkChange = { sink: "desktop" | "telegram"; enabled?: boolean; config?: NotificationSink["config"] };
 
 export const CH = {
   getState: "axe:get-state",
@@ -855,7 +855,13 @@ export const validate = {
     if (r.config !== undefined) {
       const c2 = record(r.config, "config");
       const cfg: SinkChange["config"] = {};
-      for (const k of Object.keys(c2)) if (k !== "bot" && k !== "delay_seconds") throw new InvalidPayload(`config: unknown field ${k}`);
+      const keys = r.sink === "desktop" ? ["server_notices"] : ["bot", "delay_seconds"];
+      for (const k of Object.keys(c2)) if (!keys.includes(k)) throw new InvalidPayload(`config: unknown field ${k}`);
+      if (c2.server_notices !== undefined) {
+        const v = c2.server_notices;
+        if (v !== "desktop" && v !== "telegram" && v !== "both") throw new InvalidPayload("config.server_notices: desktop, telegram or both");
+        cfg.server_notices = v;
+      }
       if (c2.bot !== undefined) {
         if (typeof c2.bot !== "string" || botNameProblem(c2.bot)) throw new InvalidPayload("config.bot: a bot name");
         cfg.bot = c2.bot;

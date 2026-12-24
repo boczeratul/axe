@@ -69,6 +69,11 @@ const RULE_PATHS: Record<keyof RuleSettings, Setting> = {
   serviceFailures: { schema: ON_OFF, summary: "Notification Rules: service failures", text: onOff("service failure notifications") },
   routineFailures: { schema: ON_OFF, summary: "Notification Rules: routine failures", text: onOff("routine failure notifications") },
   axe: { schema: ON_OFF, summary: "Delivery in Axe, on every Mac with this profile", text: onOff("notifications in Axe") },
+  serverNotices: {
+    schema: { enum: ["desktop", "telegram", "both"] },
+    summary: "Where the server sends node, runtime and access notices",
+    text: (v) => `set server notices to ${v === "both" ? "Axe Desktop and Telegram" : v === "desktop" ? "Axe Desktop" : "Telegram"}`,
+  },
   telegram: { schema: ON_OFF, summary: "Delivery to Telegram when still unread", text: onOff("the Telegram fallback") },
   telegramBot: {
     schema: { type: "string", minLength: 1, maxLength: 64 },

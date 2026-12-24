@@ -60,6 +60,18 @@ function rig(o: { prefs?: Partial<NotificationPrefs>; viewing?: number[]; unread
 }
 
 describe("NotificationCenter", () => {
+  it("opens Runtimes from a warning and closes the banner on recovery", () => {
+    const { c, d, shown, tick } = rig();
+    const n = { ...task(1, 1), kind: "server.runtime", source_ref: "runtime:one:claude-1" };
+    c.onEvent({ type: "notification", notification: n, replay: false });
+    tick();
+    shown[0].click();
+    expect(d.open).toHaveBeenCalledWith({ kind: "ref", ref: "page:runtimes" });
+    c.onEvent({ type: "notification_read", ids: [1], read_seq: 1 });
+    expect(shown[0].closed).toBe(true);
+    expect(c.view().unread).toBe(0);
+  });
+
   it("coalesces a chat burst into one banner; other kinds show one each", () => {
     const { c, shown, tick } = rig();
     c.onEvent({ type: "notification", notification: chat(1, 7, "one"), replay: false });

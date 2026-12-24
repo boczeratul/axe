@@ -822,3 +822,110 @@ fn owner_notifications_reach_the_socket_and_reads_follow() {
     assert_eq!(s, 200);
     assert_eq!(v["notifications"].as_array().unwrap().len(), 1, "{v}");
 }
+
+#[test]
+fn desktop_server_notices_without_telegram_are_private_and_resolve() {
+    let dir = tempfile::tempdir().unwrap();
+    let srv = Server::start(dir.path());
+    let sinks = "/api/notification-sinks";
+    let post = |path: &str, body: Value| {
+        let (status, v) = send(&srv, TOKEN, "POST", path, body);
+        assert_eq!(status, 200, "{path}: {v}");
+        v
+    };
+    let destination = || srv.get(sinks)["sinks"][0]["config"]["server_notices"].clone();
+    assert_eq!(destination(), "telegram");
+    // A pre-upgrade Desktop row, with the old empty config.
+    let conn = Connection::open(&srv.db).unwrap();
+    conn.execute(
+        "INSERT INTO notification_sinks (principal,sink,enabled,config,updated_at)
+        VALUES ('owner','desktop',1,'{}','old')",
+        [],
+    )
+    .unwrap();
+    assert_eq!(destination(), "telegram");
+    let setting = |d: &str| json!({"sink":"desktop","config":{"server_notices":d}});
+    assert_eq!(send(&srv, TOKEN, "POST", sinks, setting("unknown")).0, 400);
+    post(sinks, setting("desktop"));
+    assert_eq!(destination(), "desktop");
+    let mut ws = socket(&srv, "", TOKEN);
+    next_of(&mut ws, "ready");
+    let alert = |state: &str, class: &str, window: i64| {
+        post(
+            "/api/dispatcher/runtime-alert",
+            json!({"id":"one","runtime":"claude-1","harness":"claude-code","state":state,
+               "class":class,"quota":{"resets_at":window,"utilization":0.9}}),
+        )
+    };
+    assert_eq!(alert("needs_login", "auth_invalid", 0)["sent"], true);
+    let n = next_of(&mut ws, "notification");
+    assert_eq!(n["kind"], "server.runtime");
+    assert_eq!(n["source_ref"], "runtime:one:claude-1");
+    assert!(n["title"].as_str().unwrap().contains("needs a new login"));
+    let id = n["id"].as_i64().unwrap();
+    assert_eq!(alert("ok", "login_ok", 0)["sent"], true);
+    let ready = next_of(&mut ws, "notification");
+    assert_eq!(ready["kind"], "server.runtime_result");
+    assert_eq!(next_of(&mut ws, "notification_read")["ids"], json!([id]));
+
+    let w = epoch() + 10000;
+    assert_eq!(alert("ok", "nearly_out", w)["sent"], true);
+    post("/api/notifications/read", json!({"all":true}));
+    assert_eq!(alert("ok", "nearly_out", w)["sent"], false);
+    assert_eq!(alert("ok", "nearly_out", w + 10000)["sent"], true);
+    assert_eq!(srv.get("/api/notifications")["cursor"]["unread"], 1);
+    srv.ok(&["bot", "add", "reader"]);
+    let bot = common::key_for(&srv.db, "bot:reader");
+    let mut patch = setting("both");
+    patch["principal"] = json!("owner");
+    for path in [
+        "/api/notification-sinks?principal=owner",
+        "/api/notifications?principal=owner",
+    ] {
+        assert_eq!(send(&srv, &bot, "GET", path, Value::Null).0, 403);
+    }
+    assert_eq!(send(&srv, &bot, "POST", sinks, patch).0, 403);
+    assert_eq!(
+        send(
+            &srv,
+            &bot,
+            "POST",
+            "/api/notifications/read",
+            json!({"principal":"owner","all":true})
+        )
+        .0,
+        403
+    );
+    assert_eq!(
+        send(&srv, &bot, "GET", "/api/notifications", Value::Null).1["notifications"],
+        json!([])
+    );
+    assert_eq!(destination(), "desktop");
+    assert_eq!(srv.get("/api/notifications")["cursor"]["unread"], 1);
+}
+
+#[test]
+fn repeated_node_notices_keep_one_unread_status_per_node() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = db::open(&dir.path().join("test.db")).unwrap();
+    for (id, text) in [
+        ("a", "silent"),
+        ("b", "silent"),
+        ("a", "still silent"),
+        ("a", "back"),
+    ] {
+        notification::notices::owner(&mut c, Some(id), text).unwrap();
+    }
+    let open: Vec<_> = all_of(&c)
+        .into_iter()
+        .filter(|n| n.read_at.is_none())
+        .map(|n| (n.source_ref, n.title))
+        .collect();
+    assert_eq!(
+        open,
+        [
+            ("node:a".into(), "back".into()),
+            ("node:b".into(), "silent".into())
+        ]
+    );
+}

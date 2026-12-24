@@ -118,7 +118,8 @@ path (`Gateway::runtimes_press`):
   `axe rule add` / `axe rule rm` (see the bot protocol's "Routing (free text)",
   `crates/axe-core/src/bot_protocol.md`).
 
-**Cards.** The ops bot (`axe bot channel telegram set BOT --ops`, default
+**Cards.** When [server notices](../concepts/notifications.md#server-notices)
+include Telegram (the default), the ops bot (`axe bot channel telegram set BOT --ops`, default
 the oldest connected channel; see [Telegram](telegram.md)) sends
 you one card when a runtime needs a login or is out of quota (the result
 of a login you started goes to that chat instead; see below), saying what
@@ -243,7 +244,8 @@ and the outcome comes as a card: ready for all bots and tasks (and whether
 anything uses the runtime yet), or what the check said
 (`runtime_views::alert_text`). That card, and the one saying an added
 runtime got no login in time, comes in the chat you started the login from,
-from that bot, not from the ops bot (`Gateway::login_started`, kept in
-memory: after a server restart it falls back to the ops bot). A
+from that bot, even with server notices set to Desktop only.
+The server keeps the chat in memory (`Gateway::login_started`). After
+a server restart the result follows the server notice setting. A
 runtime that needs a login is also rechecked every few minutes
 (`runtime::PROBE_EVERY`).

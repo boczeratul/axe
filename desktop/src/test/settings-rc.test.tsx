@@ -97,6 +97,7 @@ describe("settings.rules", () => {
       "settings.rules.serviceFailures": false,
       "settings.rules.routineFailures": false,
       "settings.rules.axe": true,
+      "settings.rules.serverNotices": "telegram",
       "settings.rules.telegram": false,
       "settings.rules.telegramBot": names[0],
       "settings.rules.telegramDelay": 300,
@@ -109,6 +110,7 @@ describe("settings.rules", () => {
       ["newTasks", true, "turned new task notifications on"],
       ["serviceFailures", true, "turned service failure notifications on"],
       ["routineFailures", true, "turned routine failure notifications on"],
+      ["serverNotices", "both", "set server notices to Axe Desktop and Telegram"],
       ["axe", false, "turned notifications in Axe off"],
       ["telegram", true, "turned the Telegram fallback on"],
       ["telegramBot", names[1], `set the Telegram fallback to send through ${names[1]}`],
@@ -125,7 +127,7 @@ describe("settings.rules", () => {
     expect(rule(t.api, "service")).toEqual(["failed", "crash_loop"]);
     expect(rule(t.api, "routine")).toEqual(["failed"]);
     expect(t.api.sinks).toEqual([
-      { sink: "desktop", enabled: false, config: {} },
+      { sink: "desktop", enabled: false, config: { server_notices: "both" } },
       { sink: "telegram", enabled: true, config: { bot: names[1], delay_seconds: 900 } },
     ]);
     // A bot's own rule: named alone, the others keep theirs; default drops it.

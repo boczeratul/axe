@@ -98,6 +98,7 @@ describe("RcHost", () => {
       "settings.rules.escalations",
       "settings.rules.newTasks",
       "settings.rules.routineFailures",
+      "settings.rules.serverNotices",
       "settings.rules.serviceFailures",
       "settings.rules.telegram",
       "settings.rules.telegramBot",

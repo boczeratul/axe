@@ -153,7 +153,15 @@ describe("notification rules", () => {
     for (const bad of [{ chat: "x", wake: [] }, { all: true, chat: "*", wake: [] }, { service: "db", wake: ["failed"] }, { all: true, wake: ["explode"] }, { label: "p", wake: [] }])
       expect(() => validate.rule(bad)).toThrow(InvalidPayload);
     expect(validate.sink({ sink: "telegram", enabled: true, config: { bot: "cos", delay_seconds: 300 } })).toEqual([{ sink: "telegram", enabled: true, config: { bot: "cos", delay_seconds: 300 } }]);
-    for (const bad of [{ sink: "email" }, { sink: "telegram", config: { delay_seconds: 90000 } }, { sink: "telegram", config: { token: "x" } }])
+    const choice = { sink: "desktop", config: { server_notices: "both" } };
+    expect(validate.sink(choice)).toEqual([choice]);
+    for (const bad of [
+      { sink: "email" },
+      { sink: "telegram", config: { delay_seconds: 90000 } },
+      { sink: "telegram", config: { token: "x" } },
+      { sink: "telegram", config: choice.config },
+      { sink: "desktop", config: { server_notices: "email" } },
+    ])
       expect(() => validate.sink(bad)).toThrow(InvalidPayload);
   });
 

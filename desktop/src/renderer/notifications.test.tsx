@@ -47,6 +47,14 @@ describe("notifications", () => {
     expect(api.viewing).toEqual([1]);
   });
 
+  it("opens Runtimes from a runtime notice", async () => {
+    const api = new MockApi();
+    mountApp(api);
+    await eventually(() => expect(api.viewing).toEqual([1]));
+    act(() => api.clickNotification({ kind: "ref", ref: "page:runtimes" }));
+    await eventually(() => expect(api.calls.find((c) => c.method === "browserMount")?.args[1]).toMatchObject({ url: "http://127.0.0.1:8790/settings?section=runtimes" }));
+  });
+
   it("marks read only while the window has focus", async () => {
     const api = new MockApi();
     const focus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
@@ -63,6 +71,21 @@ describe("notifications", () => {
 });
 
 describe("Settings: notifications", () => {
+  it("routes server notices independently of the Telegram fallback", async () => {
+    const api = new MockApi();
+    const { user } = mountApp(api);
+    const dialog = await openSettings(user, "Notification Rules");
+    const group = await within(dialog).findByRole("radiogroup", { name: "Server notices" });
+    const choice = (name: string) => within(group).getByRole("radio", { name }) as HTMLInputElement;
+    expect(choice("Telegram").checked).toBe(true);
+    for (const [label, value] of [["Axe Desktop", "desktop"], ["Both", "both"], ["Telegram", "telegram"]]) {
+      await user.click(choice(label));
+      await eventually(() => expect(choice(label).checked && !choice(label).disabled).toBe(true));
+      expect(api.sinks[0].config.server_notices).toBe(value);
+      expect(api.sinks[1].enabled).toBe(false);
+    }
+  });
+
   it("Notification Rules edits the owner's subscriptions on the server", async () => {
     const api = new MockApi();
     api.subscriptions = [

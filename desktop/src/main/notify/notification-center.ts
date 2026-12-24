@@ -8,8 +8,8 @@
  * - Banners coalesce for `COALESCE_MS`: a burst in one chat is one banner.
  * - None while muted (`mutedUntil`), nor for a chat the focused, visible
  *   window shows (`quietWhenViewing`; the collapsed pill shows none).
- * - A click shows the window and opens the chat (or thread), or any other
- *   source in the Preview Modal (`open-target.ts`), and marks it read on the
+ * - A click shows the window, opens the chat, server page or source
+ *   preview (`open-target.ts`), and marks it read on the
  *   server: every surface hears it (`notification_read`), which closes its
  *   banners here too.
  *
@@ -66,6 +66,8 @@ export function chatTarget(n: AxeNotification): ChatTarget | null {
 
 /** What a click on `n` opens: its chat, or its source by ref; null when it names nothing the app knows. */
 export function openTarget(n: AxeNotification): OpenTarget | null {
+  if (n.kind === "server.node") return { kind: "ref", ref: "page:nodes" };
+  if (n.kind === "server.runtime" || n.kind === "server.runtime_result" || n.kind === "server.nearly_out") return { kind: "ref", ref: "page:runtimes" };
   const chat = chatTarget(n);
   if (chat) return { kind: "chat", ...chat };
   return parseRef(n.source_ref ?? "") ? { kind: "ref", ref: n.source_ref } : null;
