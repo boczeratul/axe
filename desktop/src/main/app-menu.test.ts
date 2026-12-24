@@ -85,7 +85,7 @@ describe("appMenuTemplate", () => {
     const closeWindow = vi.fn();
     const tpl = appMenuTemplate({ appName: "Axe", update: state() }, { checkUpdates, openSettings, closeActivePane, closeWindow });
 
-    expect(tpl.map((m) => m.role ?? m.label)).toEqual(["Axe", "File", "editMenu", "viewMenu", "windowMenu"]);
+    expect(tpl.map((m) => m.role ?? m.label)).toEqual(["Axe", "File", "editMenu", "viewMenu", "windowMenu", "help"]);
 
     const appSubmenu = tpl[0].submenu as MenuItemConstructorOptions[];
     expect(appSubmenu[0]).toEqual({ role: "about", label: "About Axe" });
