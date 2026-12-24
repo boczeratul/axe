@@ -1,7 +1,7 @@
 /**
  * A clicked notification in the window: takes its target from Main (which
  * holds it until the window can open it, `main/notify/open-target.ts`) and
- * opens it, a chat in the main chat and anything else by the click rule
+ * opens a chat, a server page or another ref by the click rule
  * (link-router.ts). Settings and ⌘K close first, so it ends up visible.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
@@ -32,7 +32,8 @@ export function useOpenTargets(profileId: string | null, closeSettings: () => vo
     closeSettings();
     hud.getState().setCmdk(false);
     if (r.value.kind === "chat") return showInMainChat(hud, r.value.chatId, r.value.threadId);
-    const res = await now.links?.openLink(r.value.ref);
+    const { ref } = r.value;
+    const res = ref.startsWith("page:") ? await now.links?.openControlPlane({ ref }) : await now.links?.openLink(ref);
     if (res && !res.ok && res.message) now.toast.error("Could not open the notification", res.message);
   }, [api, hud, closeSettings]);
   useEffect(() => api.onOpenTarget(() => void take()), [api, take]);

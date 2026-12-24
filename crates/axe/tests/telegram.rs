@@ -5313,6 +5313,62 @@ fn claude_alert(rig: &Rig, node: &str, state: &str, class: &str, quota: Value) -
     )
 }
 
+fn server_notices(rig: &Rig, destination: &str) {
+    post(
+        rig,
+        "/api/notification-sinks",
+        json!({"sink":"desktop","config":{"server_notices":destination}}),
+    );
+}
+
+#[test]
+fn server_notices_use_only_the_selected_destinations_and_never_fallback() {
+    let rig = two_nodes_with_claude_1();
+    post(
+        &rig,
+        "/api/notification-sinks",
+        json!({"sink":"telegram","enabled":true,
+        "config":{"bot":"cos","delay_seconds":0}}),
+    );
+    let alert = |node| claude_alert(&rig, node, "needs_login", "auth_invalid", Value::Null);
+    let unread = || {
+        rig.srv().get("/api/notifications?unread=1")["notifications"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    // The default is the same interactive card, without a log entry.
+    assert_eq!(alert("d1")["bot"], "cos");
+    assert!(unread().is_empty());
+    assert_eq!(rig.sent_to(OWNER).len(), 1);
+    server_notices(&rig, "desktop");
+    assert_eq!(alert("d1")["sent"], true);
+    assert_eq!(rig.sent_to(OWNER).len(), 1);
+    assert_eq!(unread().len(), 1);
+    server_notices(&rig, "both");
+    assert_eq!(alert("d2")["sent"], true);
+    let cards = rig.sent_to(OWNER);
+    assert_eq!(cards.len(), 2);
+    assert_eq!(keyboard_of(&cards[1]), keyboard_of(&cards[0]));
+    assert_eq!(unread().len(), 2);
+    let queued: i64 = rig
+        .db()
+        .query_row("SELECT COUNT(*) FROM notification_deliveries", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(queued, 0);
+    // A probe can recover without generating an alert. A change of
+    // destination must not strand the old warning or close a peer's.
+    server_notices(&rig, "telegram");
+    report_claude(&rig, "d2", "ok");
+    let left = unread();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0]["data"]["node"], "d1");
+    report_claude(&rig, "d1", "ok");
+    assert!(unread().is_empty());
+}
+
 /// Two nodes with a runtime of the same name: the card of the one that ran
 /// out is about that node. It names the node and only the bots that may run
 /// there; a bot on the other node keeps working on its own `claude-1`.
@@ -7126,12 +7182,15 @@ fn runtimes_log_in_from_telegram_through_a_sealed_form() {
         senders("Claude 1 needs a new login.\nMeanwhile: tasks wait."),
         vec![TG_TOKEN.to_string()]
     );
+    server_notices(&rig, "desktop");
     let v = alert("login_failed", "needs_login");
     assert_eq!(
         (&v["sent"], &v["bot"]),
         (&json!(true), &json!("aux")),
         "{v}"
     );
+    assert_eq!(rig.srv().get("/api/notifications")["cursor"]["unread"], 0);
+    server_notices(&rig, "telegram");
     // Taken once: the next result, with no login started, is the ops bot's.
     let v = alert("login_failed", "needs_login");
     assert_eq!(
@@ -8450,6 +8509,7 @@ fn a_cli_device_login_sends_the_owner_the_link_and_one_form() {
         "[runtimes]\ndir = \"{}\"\n[agents.claude]\ncmd = [\"claude\"]\nharness = \"claude-code\"\nbot_args = []\n",
         reg.display()
     ));
+    server_notices(&rig, "desktop");
     rig.srv().ok(&["bot", "pause", "cos"]);
     rig.add_bot("aux");
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
@@ -8887,6 +8947,27 @@ fn a_refused_cross_bot_read_is_recorded_and_alerts_the_owner() {
     let own = "/api/bots/aux/tg/history";
     assert_eq!(rig.status_as(&aux, own, None), 200);
     assert_eq!(rig.events("security_drop").len(), 4);
+}
+
+#[test]
+fn refused_access_reaches_desktop_once_without_sending_to_telegram() {
+    let rig = Rig::new();
+    rig.add_bot("aux");
+    rig.srv()
+        .ok(&["bot", "access", "deny", "cos", "local_bots"]);
+    let aux = live_run_token(&rig.db(), "aux");
+    server_notices(&rig, "desktop");
+    for _ in 0..2 {
+        assert_eq!(rig.status_as(&aux, "/api/bots/cos/tg/history", None), 403);
+    }
+    let log = rig.srv().get("/api/notifications");
+    assert_eq!(log["cursor"]["unread"], 1, "{log}");
+    let notice = &log["notifications"][0];
+    assert_eq!(notice["kind"], "server.notice");
+    assert!(notice
+        .to_string()
+        .contains("bot:aux was refused on bot cos"));
+    assert!(rig.refusal_alerts("bot:aux").is_empty());
 }
 
 /// An alert that was not delivered does not count against the 10 minutes:

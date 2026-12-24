@@ -156,7 +156,7 @@ pub trait Host: Send + Sync + 'static {
         role: Option<&str>,
         by: &iam::By,
     ) -> Result<(String, i64), ServiceError>;
-    /// Sends an owner alert on `bot`'s channel (or the ops bot's).
+    /// Sends an owner notice. On Telegram, prefer `bot` over the ops bot.
     fn owner_alert(&self, bot: &str, text: &str) -> Value;
     /// Side-effects of a cross-bot IAM denial: `security_drop` event and
     /// rate-limited owner alert.

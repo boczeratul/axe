@@ -489,7 +489,7 @@ export type Subscription = {
 export type NotificationSink = {
   sink: "desktop" | "telegram";
   enabled: boolean;
-  config: { bot?: string; delay_seconds?: number };
+  config: { bot?: string; delay_seconds?: number; server_notices?: "desktop" | "telegram" | "both" };
 };
 
 /** Speech-to-text model status (shared between local Mac STT and node STT). */

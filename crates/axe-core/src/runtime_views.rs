@@ -1241,6 +1241,12 @@ pub fn alert_text(a: &Value, r: &Routing, me: Option<&str>, c: &Clock) -> String
             }
             format!("{head}.\nNothing moves yet.")
         }
+        // Desktop opens Runtimes. It has neither a bot to address nor
+        // the Telegram card's Routing button.
+        (Some(LOGIN_OK), _) if me.is_none() => match a["provider"].as_str() {
+            Some(p) => format!("{n}{on} is ready with {}.", provider_label(p)),
+            None => format!("{n}{on} is ready."),
+        },
         (Some(LOGIN_OK), _) if a["provider"].is_string() => {
             let id = a["provider"].as_str().unwrap_or_default();
             let model = crate::provider::get(id).map_or("", |p| p.default_model);

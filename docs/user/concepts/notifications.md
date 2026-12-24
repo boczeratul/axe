@@ -69,6 +69,36 @@ A surface never echoes an event back to where it came from: each
 notification records its `origin_channel` (`axe_chat:<chat>`, empty for a
 task, service or routine event).
 
+## Server notices
+
+In Axe Desktop, open **Settings → Profile → Notification Rules → Delivery**.
+Under **Server notices**, choose **Axe Desktop**, **Telegram** or **Both**.
+The default is **Telegram**, including after an upgrade. The choice applies
+to the owner on this server, independently of chat and work subscriptions.
+
+- **Axe Desktop** writes directly to the owner's notification log. No Telegram
+  bot is needed. Open a runtime notice to go to **Runtimes** and log in or
+  retry. When the runtime recovers, the server marks the warning read and
+  Desktop closes its banner. A nearly-out warning appears once per runtime,
+  node and quota window. Repeated node status reports leave one unread
+  notice per node.
+- **Telegram** keeps the existing messages and interactive runtime cards.
+  **Both** sends to each destination immediately. The unread fallback below
+  never sends a second copy of a server notice.
+
+This covers node outages, recovery and conflicts, runtime health and quota,
+refused access, permission changes and other server alerts. A login started
+in Telegram still gets its result in that chat. Telegram sign-in links and
+sealed forms stay there too.
+
+Read the owner's `desktop` entry with `GET /api/notification-sinks`.
+Its `config.server_notices` is `desktop`, `telegram` or `both`. To change
+only this choice, send the following JSON to `POST /api/notification-sinks`.
+
+```json
+{"sink":"desktop","config":{"server_notices":"desktop"}}
+```
+
 ## Telegram fallback
 
 Telegram is an optional delivery subscriber for when you are away from
@@ -112,7 +142,7 @@ own app and shows it with **Undo**. See
 | `GET /api/notifications[?principal=&unread=1&after=ID&limit=N]` | `{principal, notifications, cursor: {last, read_seq, unread}}`, newest first (oldest first with `after`) |
 | `GET /api/notifications/{id}` | one |
 | `POST /api/notifications/{id}/read`, `POST /api/notifications/read` | `{read: [ids]}` |
-| `GET /api/notification-sinks`, `POST /api/notification-sinks` | the delivery subscribers: `desktop` (on unless turned off) and `telegram` (`config`: `bot`, `delay_seconds`) |
+| `GET /api/notification-sinks`, `POST /api/notification-sinks` | the delivery subscribers: `desktop` (on unless turned off, owner config includes `server_notices`) and `telegram` (`config`: `bot`, `delay_seconds`) |
 
 The owner's chat stream (`GET /api/chat/ws`, `chat_hub.rs`) carries
 notifications too: `hello` names the log's cursor (`notifications: {last,

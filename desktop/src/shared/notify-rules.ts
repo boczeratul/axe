@@ -81,6 +81,7 @@ export type RuleSettings = {
   routineFailures: boolean;
   /** Delivery in Axe. */
   axe: boolean;
+  serverNotices: NonNullable<NotificationSink["config"]["server_notices"]>;
   /** The Telegram fallback, the bot it sends through (null: no bot yet) and its delay in seconds. */
   telegram: boolean;
   telegramBot: string | null;
@@ -103,6 +104,7 @@ export function ruleSettings({ subscriptions, sinks, bots }: RuleData): RuleSett
     serviceFailures: r.services,
     routineFailures: r.routines,
     axe: sinkOf(sinks, "desktop")?.enabled ?? true,
+    serverNotices: sinkOf(sinks, "desktop")?.config.server_notices ?? "telegram",
     telegram: telegram?.enabled ?? false,
     telegramBot: telegram?.config.bot ?? bots[0] ?? null,
     telegramDelay: telegram?.config.delay_seconds ?? 300,

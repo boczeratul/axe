@@ -1,0 +1,191 @@
+//! Server notices are addressed to the owner directly. The destination
+//! is independent of subscriptions and of the delayed Telegram fallback.
+use super::{insert, mark, sinks, New, OWNER};
+use crate::{remote, runtime};
+use anyhow::{Context, Result};
+use rusqlite::{params, Connection, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Delivery {
+    Telegram,
+    Desktop,
+    Both,
+}
+
+pub(super) fn delivery(config: &Value) -> Result<Delivery> {
+    serde_json::from_value(config["server_notices"].clone())
+        .context("server_notices must be desktop, telegram or both")
+}
+
+pub fn destination(conn: &Connection) -> Result<Delivery> {
+    let desktop = sinks(conn, OWNER)?
+        .into_iter()
+        .find(|s| s.sink == "desktop")
+        .expect("every sink listed");
+    delivery(&desktop.config)
+}
+
+fn notice(kind: &str, source_ref: String, text: &str, data: Value) -> New<'static> {
+    let (title, body) = text.split_once('\n').unwrap_or((text, ""));
+    // Long access and conflict explanations belong in the banner body.
+    let (title, body) = if title.chars().count() > 90 {
+        text.strip_prefix("axe: ")
+            .unwrap_or(text)
+            .split_once(": ")
+            .unwrap_or(("Axe server", text))
+    } else {
+        (title, body)
+    };
+    New {
+        principal: OWNER,
+        kind: kind.into(),
+        origin_channel: String::new(),
+        source_ref,
+        title: title.into(),
+        body: body.into(),
+        severity: "high",
+        data,
+    }
+}
+
+/// The node watch sends periodic reminders. Keep only its latest status
+/// unread per node, without collapsing unrelated access or service events.
+pub fn owner(conn: &mut Connection, node: Option<&str>, text: &str) -> Result<()> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let n = match node {
+        Some(id) => {
+            let source = format!("node:{id}");
+            mark(
+                &tx,
+                OWNER,
+                "kind='server.node' AND source_ref=json_extract(?2,'$')",
+                &json!(source),
+            )?;
+            notice("server.node", source, text, json!({"node":id}))
+        }
+        None => notice("server.notice", "server".into(), text, json!({})),
+    };
+    insert(&tx, &n)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// A runtime alert can close a previous notice even after a destination
+/// change or when a login result belongs to a Telegram chat. Only persist
+/// the fields needed for display, deduplication and recovery.
+pub fn runtime(conn: &mut Connection, node: &str, a: &Value, text: Option<&str>) -> Result<bool> {
+    let name = a["runtime"].as_str().unwrap_or_default();
+    let nearly = a["class"] == runtime::NEARLY_OUT;
+    let recovered = a["state"] == runtime::OK && !nearly;
+    if text.is_none() && !recovered {
+        return Ok(false);
+    }
+    let source = format!("runtime:{node}:{name}");
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    // Replace an earlier warning for the same login, including when
+    // the node retries after the Telegram half of a dual delivery failed.
+    if recovered || (text.is_some() && !nearly) {
+        mark(
+            &tx,
+            OWNER,
+            "kind='server.runtime' AND source_ref=json_extract(?2,'$.source')
+             AND json_extract(data,'$.provider') IS json_extract(?2,'$.provider')",
+            &json!({"source":source, "provider":a["provider"]}),
+        )?;
+    }
+    let mut sent = false;
+    if let Some(text) = text {
+        let window = a["quota"]["resets_at"].as_i64().or(a["until"].as_i64());
+        // Include read rows too: dismissing a banner or restarting the
+        // node must not make this window eligible again.
+        let duplicate = nearly
+            && tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM notifications WHERE principal=?1
+                 AND kind='server.nearly_out' AND source_ref=?2
+                 AND json_extract(data,'$.window') IS ?3)",
+                params![OWNER, source, window],
+                |r| r.get::<_, bool>(0),
+            )?;
+        if !duplicate {
+            let kind = if nearly {
+                mark(
+                    &tx,
+                    OWNER,
+                    "kind='server.nearly_out' AND source_ref=json_extract(?2,'$')",
+                    &json!(source),
+                )?;
+                "server.nearly_out"
+            } else if recovered || a["state"] == runtime::REMOVED {
+                "server.runtime_result"
+            } else {
+                "server.runtime"
+            };
+            let data = json!({
+                "node": node, "runtime": name, "provider": a["provider"], "window": window
+            });
+            insert(&tx, &notice(kind, source, text, data))?;
+            sent = true;
+        }
+    }
+    tx.commit()?;
+    Ok(sent)
+}
+
+/// A passing periodic probe may have no alert of its own. Only use a
+/// fresh report from the node that raised the notice.
+pub fn reported(conn: &mut Connection, node: &str, report: &Value) -> Result<()> {
+    let Some(list) = report["list"].as_array() else {
+        return Ok(());
+    };
+    let mut ids = Vec::new();
+    let mut stmt = conn.prepare(
+        "SELECT id, kind, data FROM notifications WHERE principal=?1 AND read_at IS NULL
+         AND kind IN ('server.runtime','server.nearly_out') AND json_extract(data,'$.node')=?2",
+    )?;
+    let rows = stmt.query_map(params![OWNER, node], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+        ))
+    })?;
+    for row in rows {
+        let (id, kind, data) = row?;
+        let d: Value = serde_json::from_str(&data)?;
+        let resolved = match list.iter().find(|r| r["name"] == d["runtime"]) {
+            None => report["managed"] == true,
+            Some(r) if kind == "server.nearly_out" => d["window"].as_i64().is_some_and(|w| {
+                remote::epoch() >= w
+                    || r["quota"]["resets_at"]
+                        .as_i64()
+                        .is_some_and(|reset| reset > w)
+            }),
+            Some(r) if d["provider"].is_string() => {
+                !r["providers"].as_array().is_some_and(|providers| {
+                    providers.iter().any(|p| {
+                        p["id"] == d["provider"] && p["state"] == crate::failure::OUT_OF_CREDIT
+                    })
+                })
+            }
+            Some(r) => r["state"] == runtime::OK,
+        };
+        if resolved {
+            ids.push(id);
+        }
+    }
+    drop(stmt);
+    if !ids.is_empty() {
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        mark(
+            &tx,
+            OWNER,
+            "id IN (SELECT value FROM json_each(?2))",
+            &json!(ids),
+        )?;
+        tx.commit()?;
+    }
+    Ok(())
+}

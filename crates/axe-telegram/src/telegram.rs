@@ -1706,7 +1706,7 @@ impl Gateway {
     /// (a result goes there once). None for an alert no login started (a
     /// state change, a nearly-out card), for a login started elsewhere (the
     /// CLI) or too long ago, and when that bot is gone.
-    fn login_origin(&self, a: &Value) -> Option<(String, i64)> {
+    pub fn take_login_origin(&self, a: &Value) -> Option<(String, i64)> {
         use crate::runtime::{ADD_REMOVED, CREDIT_FAILED, CREDIT_OK, LOGIN_FAILED, LOGIN_OK};
         let class = a["class"].as_str()?;
         if ![
@@ -3330,8 +3330,13 @@ impl Gateway {
     /// open cards first, whichever bot sent them ([`close_runtime_card`]).
     /// A nearly-out alert goes out once per quota window: not while that
     /// window's card is open.
-    pub fn runtime_alert(&self, store: &dyn Axe, a: &Value) -> Result<Value> {
-        let (name, chat) = match self.login_origin(a) {
+    pub fn runtime_alert(
+        &self,
+        store: &dyn Axe,
+        a: &Value,
+        origin: Option<(String, i64)>,
+    ) -> Result<Value> {
+        let (name, chat) = match origin {
             Some((name, chat)) => (name, Some(chat)),
             None => {
                 let Some(name) = self.ops_bot().map(|b| b.name()) else {

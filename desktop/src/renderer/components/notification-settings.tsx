@@ -15,7 +15,7 @@
  */
 import { Alert, Button, Panel, PanelHead, Select } from "@axe-os/ui";
 import { useEffect, useState } from "react";
-import { DELAYS, muteUntil, rulesOf, ruleSettings, ruleText, type ChatLevel, type RuleData } from "../../shared/notify-rules";
+import { DELAYS, muteUntil, rulesOf, ruleSettings, ruleText, type ChatLevel, type RuleData, type RuleSettings } from "../../shared/notify-rules";
 import type { NotificationPrefs } from "../../shared/profiles";
 import { useAxe } from "../api";
 import { changeRules, loadRules, onRulesChanged, type RulePatch } from "../notification-rules";
@@ -118,6 +118,19 @@ export function NotificationRules({ active }: { active: boolean }) {
       </Panel>
       <Panel aria-label="Delivery">
         <PanelHead label="Delivery" meta="Where notifications go" />
+        <Row label="Server notices" hint="Node, runtime and access alerts go here immediately">
+          <Segmented<RuleSettings["serverNotices"]>
+            name="Server notices"
+            value={now.serverNotices}
+            options={[
+              ["desktop", "Axe Desktop"],
+              ["telegram", "Telegram"],
+              ["both", "Both"],
+            ]}
+            onChange={(serverNotices) => void set({ serverNotices })}
+            disabled={busy}
+          />
+        </Row>
         <SwitchRow
           label="Axe"
           hint="Banners, the Dock and the menu bar on every Mac with this profile"

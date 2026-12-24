@@ -961,9 +961,9 @@ only what that node reported, picking one it lacks downloads it there
 Desktop shows the owner's notifications as macOS banners, a Dock badge and
 unread rows in the menu bar, also while the window is hidden (**⌘⇧W** or the
 window close button); it
-stops at **⌘Q**. Which ones exist is decided on the server by the owner's
-subscriptions ([Notifications](../concepts/notifications.md)); Desktop only
-presents them (`desktop/src/main/notify/notification-center.ts`).
+stops at **⌘Q**. The owner's subscriptions and
+[server notice setting](../concepts/notifications.md#server-notices) decide
+which notifications reach Desktop. Desktop presents them (`desktop/src/main/notify/notification-center.ts`).
 
 1. Once you are connected and have a chat, a card above the companion offers
    **Turn on notifications**. **Enable notifications** subscribes the owner
@@ -974,10 +974,11 @@ presents them (`desktop/src/main/notify/notification-center.ts`).
 2. A banner per chat collects a burst of messages (2.5 seconds) into one.
    None shows for the chat the focused window is showing, or while muted.
 3. Clicking a banner shows the window. A chat banner opens that chat (a
-   thread over its parent); anything else (a task, service or routine) opens
-   in the Preview Modal, never in your browser. If the window is closed, still
-   loading or reconnecting, the item opens once it can. Either marks it read
-   on the server, so Telegram and other Macs do not repeat it.
+   thread over its parent). A task, service or routine opens in the Preview
+   Modal. Runtime and node status notices open **Runtimes** and **Nodes**
+   respectively. If the window is closed, still loading or reconnecting,
+   the item opens once it can. Clicking marks the notification read on the
+   server and cancels any pending Telegram fallback.
 
 **What you should see:**
 - The Dock icon and the menu bar item carry the unread count; the menu
@@ -997,7 +998,10 @@ Two Settings sections change them
   switches (**Escalations and decisions**, **Done tasks**, **New tasks**,
   **Service failures**, **Routine failures**), other rules listed as they are, and
   **Delivery**: **Axe** and the **Telegram fallback** (the bot that
-  sends and how long a notification waits unread first).
+  sends and how long a notification waits unread first). **Server notices**
+  go immediately to **Axe Desktop**, **Telegram** (the default) or **Both**.
+  Choose **Axe Desktop** to receive them without a Telegram bot. Open a
+  runtime warning to log in or retry in **Runtimes**.
 - **Axe → Notifications**, this Mac only: **Open System Settings ↗**
   (allow, banner style, Focus), **Sound** (Silent or Subtle), **Quiet when
   viewing the chat**, **Show message preview**, **Dock and menu bar unread
@@ -1200,6 +1204,7 @@ setting with its new value and has **Undo**.
 | `settings.rules.axe` | `true`, `false` | **Delivery → Axe** |
 | `settings.rules.telegram` | `true`, `false` | **Telegram fallback** |
 | `settings.rules.telegramBot` | a bot's name | **Send through** |
+| `settings.rules.serverNotices` | `desktop`, `telegram`, `both` | **Server notices** |
 | `settings.rules.telegramDelay` | `0`, `300`, `900`, `3600` (seconds) | **When** |
 | `settings.notifications.sound` | `silent`, `subtle` | **Sound** |
 | `settings.notifications.quietWhenViewing`, `.preview`, `.badge` | `true`, `false` | **Quiet when viewing the chat**, **Show message preview**, **Dock and menu bar unread count** |

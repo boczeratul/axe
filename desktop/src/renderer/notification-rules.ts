@@ -88,7 +88,10 @@ function writes(api: RulesApi, data: RuleData, patch: RulePatch): (() => Promise
   }
   if (differs("serviceFailures")) put({ service: "*" }, workWake(data.subscriptions, "service", SERVICE_FAILURES, !!patch.serviceFailures));
   if (differs("routineFailures")) put({ routine: "*" }, workWake(data.subscriptions, "routine", ROUTINE_FAILURES, !!patch.routineFailures));
-  if (differs("axe")) out.push(() => api.setNotificationSink({ sink: "desktop", enabled: patch.axe }));
+  if (differs("axe") || differs("serverNotices")) {
+    const config = differs("serverNotices") ? { server_notices: patch.serverNotices } : undefined;
+    out.push(() => api.setNotificationSink({ sink: "desktop", enabled: patch.axe, config }));
+  }
   if (differs("telegram") || differs("telegramBot") || differs("telegramDelay")) {
     const bot = patch.telegramBot ?? now.telegramBot;
     const config: NotificationSink["config"] = { ...(bot ? { bot } : {}), delay_seconds: patch.telegramDelay ?? now.telegramDelay };

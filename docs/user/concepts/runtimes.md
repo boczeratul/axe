@@ -124,11 +124,10 @@ does. `axe runtimes list`, `GET /api/runtimes` and the
 Telegram owner command `/runtimes` show them (with several nodes, `axe
 runtimes list` shows every enrolled node's, grouped under `== node ID`,
 and `--json` gives `[{"node", "connected", "runtimes"}]`; `--node ID` shows
-one; a bot's `/runtimes` shows and manages its own node's), and a runtime turning limited
-or needs_login, or its weekly quota reaching 80%, sends the owner one card
-(the ops bot: the channel set with `axe bot channel telegram set BOT --ops`,
-default the oldest connected one; see
-[runtimes from Telegram](../guides/runtimes-from-telegram.md)). The web
+one; a bot's `/runtimes` shows and manages its own node's).
+When a runtime becomes limited, needs a login or reaches 80% of its weekly
+quota, the owner gets a [server notice](notifications.md#server-notices)
+in Axe Desktop, [Telegram](../guides/runtimes-from-telegram.md) or both. The web
 portal's Settings → Runtimes manages them without Telegram
 ([runtimes from the portal](../guides/runtimes-from-the-portal.md)).
 

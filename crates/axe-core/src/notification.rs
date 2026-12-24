@@ -22,6 +22,8 @@ use serde_json::{json, Value};
 
 use crate::bot::ts;
 
+pub mod notices;
+
 /// The tables (v54): the log, the delivery subscribers of each principal
 /// and the per-sink deliveries still to make.
 pub const SCHEMA: &str = "
@@ -146,6 +148,14 @@ pub(crate) struct New<'a> {
 
 /// Writes one notification inside the caller's transaction.
 pub(crate) fn create(conn: &Connection, n: &New) -> Result<i64> {
+    let id = insert(conn, n)?;
+    queue_telegram(conn, id, n)?;
+    Ok(id)
+}
+
+/// Write the log alone. Server notices have their own immediate Telegram
+/// route and must never enter the unread fallback queue.
+fn insert(conn: &Connection, n: &New) -> Result<i64> {
     conn.execute(
         "INSERT INTO notifications (principal, kind, origin_channel, source_ref, title, body,
            severity, data, created_at)
@@ -163,7 +173,6 @@ pub(crate) fn create(conn: &Connection, n: &New) -> Result<i64> {
         ],
     )?;
     let id = conn.last_insert_rowid();
-    queue_telegram(conn, id, n)?;
     bump();
     Ok(id)
 }
@@ -487,13 +496,17 @@ pub fn sinks(conn: &Connection, principal: &str) -> Result<Vec<Sink>> {
                 },
             )
             .optional()?;
-        out.push(stored.unwrap_or_else(|| Sink {
+        let mut sink = stored.unwrap_or_else(|| Sink {
             principal: principal.to_string(),
             sink: s.to_string(),
             enabled: s == "desktop",
             config: json!({}),
             updated_at: String::new(),
-        }));
+        });
+        if s == "desktop" && principal == OWNER && sink.config.get("server_notices").is_none() {
+            sink.config = json!({"server_notices": notices::Delivery::Telegram});
+        }
+        out.push(sink);
     }
     Ok(out)
 }
@@ -528,8 +541,11 @@ pub fn set_sink(conn: &mut Connection, principal: &str, c: &SinkChange) -> Resul
     let enabled = c.enabled.unwrap_or(old.enabled);
     if c.sink == "telegram" {
         check_telegram(&tx, &config, enabled)?;
-    } else if config.as_object().is_some_and(|o| !o.is_empty()) {
-        bail!("the desktop sink takes no config (presentation is set on each Mac)");
+    } else if config != json!({}) {
+        if principal != OWNER || !config.as_object().is_some_and(|o| o.len() == 1) {
+            bail!("desktop config takes only the owner's server_notices");
+        }
+        notices::delivery(&config)?;
     }
     tx.execute(
         "INSERT INTO notification_sinks (principal, sink, enabled, config, updated_at)
