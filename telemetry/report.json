@@ -1454,6 +1454,7 @@
       "axe-core/node_metrics.rs",
       "axe-core/node_watch.rs",
       "axe-core/notification.rs",
+      "axe-core/notification/notices.rs",
       "axe-core/owner_views.rs",
       "axe-core/placement.rs",
       "axe-core/provider.rs",

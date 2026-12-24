@@ -1334,6 +1334,7 @@ SourceFile.axe-core/node_identity.rs = 40
 SourceFile.axe-core/node_metrics.rs = 41
 SourceFile.axe-core/node_watch.rs = 42
 SourceFile.axe-core/notification.rs = 43
+SourceFile.axe-core/notification/notices.rs = 174
 SourceFile.axe-core/owner_views.rs = 44
 SourceFile.axe-core/placement.rs = 45
 SourceFile.axe-core/provider.rs = 46

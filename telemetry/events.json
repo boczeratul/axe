@@ -2539,6 +2539,7 @@
       "axe-core/node_metrics.rs": 41,
       "axe-core/node_watch.rs": 42,
       "axe-core/notification.rs": 43,
+      "axe-core/notification/notices.rs": 174,
       "axe-core/owner_views.rs": 44,
       "axe-core/placement.rs": 45,
       "axe-core/provider.rs": 46,
