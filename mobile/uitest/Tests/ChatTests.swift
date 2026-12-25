@@ -22,6 +22,21 @@ final class ChatTests: XCTestCase {
         item.tap()
     }
 
+    func checkTargets(_ ids: [String], file: StaticString = #filePath, line: UInt = #line) {
+        var frames = [String: CGRect]()
+        for id in ids {
+            let item = control(id)
+            XCTAssertTrue(item.waitForExistence(timeout: 8), id, file: file, line: line)
+            let frame = item.frame
+            XCTAssertGreaterThanOrEqual(frame.width, 44, id, file: file, line: line)
+            XCTAssertGreaterThanOrEqual(frame.height, 44, id, file: file, line: line)
+            for (other, rect) in frames {
+                XCTAssertFalse(frame.intersects(rect), "\(id) overlaps \(other)", file: file, line: line)
+            }
+            frames[id] = frame
+        }
+    }
+
     func connect() {
         app.launch()
         if control("server").waitForExistence(timeout: 2) {
@@ -238,7 +253,9 @@ final class ChatTests: XCTestCase {
         let direct = try await api("chats/pair", ["with": "cedar"])
         let main = try XCTUnwrap(direct["id"] as? Int)
         connect()
+        checkTargets(["Connection", "Search chats", "Open Canvas", "chat-\(main)"])
         tap("chat-\(main)")
+        checkTargets(["Chats", "Canvas", "Threads", "New thread", "compose-chat-\(main)", "voice-chat-\(main)", "options-chat-\(main)"])
         send("Hello \(name)", chat: main)
         let text = "New route \(name)"
         let root = try await api("chats/\(main)/messages", ["actor":"bot:cedar","text":text,"client":"fixture"])
@@ -248,6 +265,7 @@ final class ChatTests: XCTestCase {
         let thread = try XCTUnwrap(result["id"] as? Int)
         try await api("chats/\(thread)/messages", ["actor":"bot:cedar","text":"Trail map","client":"fixture"])
         tap("Threads")
+        checkTargets(["Close threads", "Include archived", "thread-\(thread)"])
         tap("thread-\(thread)")
         send("Reply \(name)", chat: thread)
         if app.frame.width >= 640 {

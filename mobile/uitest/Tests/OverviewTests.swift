@@ -47,6 +47,7 @@ extension ChatTests {
         ] {
             openPage(name, from: key == "tasks" ? "Canvas" : "Add tab")
             XCTAssertTrue(showing(before), name)
+            if key == "tasks" { checkTargets(["Add tab", "Close pane", "work-1"]) }
             try await api("fixture/" + key)
             if key == "pulse" {
                 // Node charts keep a 15-second freshness window.
