@@ -128,11 +128,11 @@ export function Composer({
         </Pressable>
       )}
       <View
+        key={large ? "stacked" : "inline"}
         style={[
-          s.row,
           {
-            alignItems: "flex-end",
-            flexWrap: large ? "wrap" : "nowrap",
+            flexDirection: large ? "column" : "row",
+            alignItems: large ? "stretch" : "flex-end",
             borderColor: c.line,
             borderWidth: 1,
             borderRadius: draft.text.includes("\n") ? k.composerRadiusMulti : k.composerRadiusSingle,
@@ -145,7 +145,7 @@ export function Composer({
         ]}
       >
         {!large && attachButton}
-        <View style={large ? { width: "100%", paddingHorizontal: k.bubbleInset } : s.flex}>
+        <View style={large ? { paddingHorizontal: k.bubbleInset } : s.flex}>
           <TextInput
             testID={"compose-" + id}
             accessibilityLabel="Message"
@@ -170,27 +170,29 @@ export function Composer({
             ]}
           />
         </View>
-        {large && (
-          <>
-            {attachButton}
-            <View style={s.flex} />
-          </>
-        )}
-        {!draft.busy && !uploading && <VoiceButtons id={id} />}
-        {draft.busy || uploading ? (
-          <ActivityIndicator style={{ width: 44, height: 44 }} />
-        ) : (
-          !disabled && (
-            <Icon
-              id={"send-" + id}
-              name="arrow.up.circle.fill"
-              label="Send"
-              color={c.accent}
-              disabled={disabled}
-              onPress={send}
-            />
-          )
-        )}
+        <View style={s.row}>
+          {large && (
+            <>
+              {attachButton}
+              <View style={s.flex} />
+            </>
+          )}
+          {!draft.busy && !uploading && <VoiceButtons id={id} />}
+          {draft.busy || uploading ? (
+            <ActivityIndicator style={{ width: 44, height: 44 }} />
+          ) : (
+            !disabled && (
+              <Icon
+                id={"send-" + id}
+                name="arrow.up.circle.fill"
+                label="Send"
+                color={c.accent}
+                disabled={disabled}
+                onPress={send}
+              />
+            )
+          )}
+        </View>
       </View>
     </View>
   );
