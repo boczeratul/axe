@@ -41,40 +41,42 @@ struct LocalSpeech {
   let locale: Locale
   let status: AssetInventory.Status
 
-  // An asset shared by another app can be installed even when this app
-  // has no reservation and AssetInventory only reports .supported.
+  private static func candidate(_ module: any SpeechModule, locale: Locale, installed: [Locale]) async
+    -> Self?
+  {
+    // An asset shared by another app can be installed even when this app
+    // has no reservation and AssetInventory only reports .supported.
+    let status: AssetInventory.Status
+    if installed.contains(where: { $0.identifier == locale.identifier }) {
+      status = .installed
+    } else {
+      status = await AssetInventory.status(forModules: [module])
+    }
+    guard status != .unsupported else { return nil }
+    // The simulator can list an installed locale with no usable audio format.
+    if status == .installed, await module.availableCompatibleAudioFormats.isEmpty { return nil }
+    return Self(module: module, locale: locale, status: status)
+  }
+
   static func find(_ wanted: Locale) async throws -> Self? {
-    var candidate: Self?
+    var speech: Self?
     if SpeechTranscriber.isAvailable,
       let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted)
     {
       try Task.checkCancellation()
-      let module = SpeechTranscriber(locale: locale, preset: .transcription)
-      let status: AssetInventory.Status
-      if await SpeechTranscriber.installedLocales.contains(where: { $0.identifier == locale.identifier }) {
-        status = .installed
-      } else {
-        status = await AssetInventory.status(forModules: [module])
-      }
-      if status != .unsupported {
-        candidate = Self(module: module, locale: locale, status: status)
-        if status == .installed { return candidate }
-      }
+      speech = await candidate(
+        SpeechTranscriber(locale: locale, preset: .transcription),
+        locale: locale, installed: SpeechTranscriber.installedLocales)
+      if speech?.status == .installed { return speech }
     }
     try Task.checkCancellation()
     if let locale = await DictationTranscriber.supportedLocale(equivalentTo: wanted) {
-      let module = DictationTranscriber(locale: locale, preset: .longDictation)
-      let status: AssetInventory.Status
-      if await DictationTranscriber.installedLocales.contains(where: { $0.identifier == locale.identifier }) {
-        status = .installed
-      } else {
-        status = await AssetInventory.status(forModules: [module])
-      }
-      if status == .installed || (candidate == nil && status != .unsupported) {
-        return Self(module: module, locale: locale, status: status)
-      }
+      let dictation = await candidate(
+        DictationTranscriber(locale: locale, preset: .longDictation),
+        locale: locale, installed: DictationTranscriber.installedLocales)
+      if dictation?.status == .installed || speech == nil { return dictation }
     }
-    return candidate
+    return speech
   }
 
   func install(progress: @escaping (Double) -> Void) async throws {

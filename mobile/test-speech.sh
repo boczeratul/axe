@@ -16,8 +16,12 @@ if [[ -n "${1:-}" ]]; then
 else
   xcrun swiftc -target arm64-apple-macos26 "${sources[@]}" -o "$work/probe"
 fi
+status=0
 for sample in english chinese mixed; do
   locale=zh-TW
   if [[ "$sample" == english ]]; then locale=en-US; fi
-  "${run[@]}" "$work/probe" "$locale" "$work/$sample.aiff"
+  # Match the recorder's mono, 16 kHz, 16-bit PCM files.
+  afconvert -f caff -d LEI16@16000 -c 1 "$work/$sample.aiff" "$work/$sample.caf"
+  "${run[@]}" "$work/probe" "$locale" "$work/$sample.caf" || status=1
 done
+exit "$status"
