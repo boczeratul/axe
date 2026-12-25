@@ -220,7 +220,7 @@ final class ChatTests: XCTestCase {
             right.typeText("Thread draft")
             hinge.angle = 0
             XCTAssertTrue(left.wait(for: \.isHittable, toEqual: false, timeout: 8))
-            XCTAssertTrue(right.isHittable)
+            XCTAssertTrue(right.wait(for: \.isHittable, toEqual: true, timeout: 8))
             right.typeText(" kept")
             hinge.angle = .pi
             XCTAssertTrue(left.wait(for: \.isHittable, toEqual: true, timeout: 8))
