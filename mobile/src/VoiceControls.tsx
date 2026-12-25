@@ -1,3 +1,4 @@
+import { Surface } from "./Surface";
 import { metrics as k } from "./tokens";
 import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Keyboard, Linking, Modal, Pressable, ScrollView, View } from "react-native";
@@ -80,71 +81,73 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
     }[status];
     return (
       <Modal visible presentationStyle="pageSheet" animationType="slide" onRequestClose={cancel}>
-        <View style={[s.flex, { backgroundColor: c.overlay, paddingHorizontal: 20, paddingTop: 16 }]}>
-          <View style={s.row}>
-            <Label style={[s.flex, s.title]}>Voice input options</Label>
-            <Icon name="xmark" label="Close voice options" onPress={cancel} />
-          </View>
-          <ScrollView contentContainerStyle={{ paddingBottom: 50, gap: 12 }}>
-            <Hint>Transcribed on this device. Nothing is sent until you send it.</Hint>
-            <Hint style={{ marginTop: 10, fontWeight: "500" }}>Language</Hint>
-            <View style={{ backgroundColor: c.surface, borderRadius: k.radiusMd }}>
-              {languages.map((l) => (
-                <Pressable
-                  key={l.id}
-                  accessibilityRole="radio"
-                  accessibilityLabel={l.label}
-                  accessibilityState={{ checked: language === l.id, disabled: downloading }}
-                  disabled={downloading}
-                  style={[s.row, { minHeight: 44, paddingHorizontal: 16, paddingVertical: 10 }]}
-                  onPress={() => voice.begin(id, drafts, "options", l.id)}
-                >
-                  <Label style={{ width: 20 }}>{language === l.id ? "✓" : ""}</Label>
-                  <Label style={[s.flex, { fontSize: k.textControl }]}>{l.label}</Label>
-                </Pressable>
-              ))}
+        <Surface color={c.overlay}>
+          <View style={[s.flex, { backgroundColor: c.overlay, paddingHorizontal: 20, paddingTop: 16 }]}>
+            <View style={s.row}>
+              <Label style={[s.flex, s.title]}>Voice input options</Label>
+              <Icon name="xmark" label="Close voice options" onPress={cancel} />
             </View>
-            <Label style={[s.title, { marginTop: 10 }]}>Speech model · {label}</Label>
-            <Hint>{detail}</Hint>
-            {downloading && (
-              <View
-                accessibilityRole="progressbar"
-                accessibilityLabel="Model download"
-                accessibilityValue={{ min: 0, max: 100, now: progress }}
-                style={{ height: 6, backgroundColor: c.line, borderRadius: 3 }}
-              >
-                <View style={{ height: 6, backgroundColor: c.accent, borderRadius: 3, width: `${progress}%` }} />
+            <ScrollView contentContainerStyle={{ paddingBottom: 50, gap: 12 }}>
+              <Hint>Transcribed on this device. Nothing is sent until you send it.</Hint>
+              <Hint style={{ marginTop: 10, fontWeight: "500" }}>Language</Hint>
+              <View style={{ backgroundColor: c.surface, borderRadius: k.radiusMd }}>
+                {languages.map((l) => (
+                  <Pressable
+                    key={l.id}
+                    accessibilityRole="radio"
+                    accessibilityLabel={l.label}
+                    accessibilityState={{ checked: language === l.id, disabled: downloading }}
+                    disabled={downloading}
+                    style={[s.row, { minHeight: 44, paddingHorizontal: 16, paddingVertical: 10 }]}
+                    onPress={() => voice.begin(id, drafts, "options", l.id)}
+                  >
+                    <Label style={{ width: 20 }}>{language === l.id ? "✓" : ""}</Label>
+                    <Label style={[s.flex, { fontSize: k.textControl }]}>{l.label}</Label>
+                  </Pressable>
+                ))}
               </View>
-            )}
-            {(status === "available" || status === "downloading" || downloading || removable) && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={
-                  downloading
-                    ? cancel
-                    : () =>
-                        voice.begin(
-                          id,
-                          drafts,
-                          removable && status === "installed" ? "release" : "download",
-                          language,
-                        )
-                }
-                style={{
-                  borderRadius: k.radiusSm,
-                  backgroundColor: c.selected,
-                  padding: k.space12px,
-                  minHeight: 44,
-                }}
-              >
-                <Label style={{ textAlign: "center", color: c.accent, fontWeight: "600" }}>
-                  {downloading ? "Cancel" : status === "installed" ? "Release model" : "Download & use"}
-                </Label>
-              </Pressable>
-            )}
-            {removable && <Hint>Releasing a model lets iOS remove it when other apps no longer need it.</Hint>}
-          </ScrollView>
-        </View>
+              <Label style={[s.title, { marginTop: 10 }]}>Speech model · {label}</Label>
+              <Hint>{detail}</Hint>
+              {downloading && (
+                <View
+                  accessibilityRole="progressbar"
+                  accessibilityLabel="Model download"
+                  accessibilityValue={{ min: 0, max: 100, now: progress }}
+                  style={{ height: 6, backgroundColor: c.line, borderRadius: 3 }}
+                >
+                  <View style={{ height: 6, backgroundColor: c.accent, borderRadius: 3, width: `${progress}%` }} />
+                </View>
+              )}
+              {(status === "available" || status === "downloading" || downloading || removable) && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={
+                    downloading
+                      ? cancel
+                      : () =>
+                          voice.begin(
+                            id,
+                            drafts,
+                            removable && status === "installed" ? "release" : "download",
+                            language,
+                          )
+                  }
+                  style={{
+                    borderRadius: k.radiusSm,
+                    backgroundColor: c.selected,
+                    padding: k.space12px,
+                    minHeight: 44,
+                  }}
+                >
+                  <Label style={{ textAlign: "center", color: c.accent, fontWeight: "600" }}>
+                    {downloading ? "Cancel" : status === "installed" ? "Release model" : "Download & use"}
+                  </Label>
+                </Pressable>
+              )}
+              {removable && <Hint>Releasing a model lets iOS remove it when other apps no longer need it.</Hint>}
+            </ScrollView>
+          </View>
+        </Surface>
       </Modal>
     );
   }

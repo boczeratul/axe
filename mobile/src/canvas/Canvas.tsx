@@ -1,3 +1,4 @@
+import { Surface } from "../Surface";
 import { metrics as k } from "../tokens";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Modal, Pressable, ScrollView, View } from "react-native";
@@ -21,29 +22,26 @@ export function Preview({
 }) {
   const c = useColors();
   return (
-    <Modal
-      presentationStyle="pageSheet"
-      animationType="slide"
-      allowSwipeDismissal
-      onRequestClose={() => set()}
-    >
-      <View style={[s.flex, { backgroundColor: c.bg, paddingBottom: 16 }]}>
-        <Bar>
-          <Icon name="xmark" label="Close preview" onPress={() => set()} />
-          <Label numberOfLines={1} style={[s.flex, s.title]}>
-            {paneTitle(pane)}
-          </Label>
-        </Bar>
-        <ViewerPane
-          pane={pane}
-          change={(patch) => set({ ...pane, view: { ...pane.view, ...patch } })}
-          follow={follow}
-        />
-        <Bar style={{ justifyContent: "space-evenly", borderTopWidth: 0.5, borderBottomWidth: 0 }}>
-          <Action title="Open in pane" onPress={() => place(pane, false)} />
-          <Action title="New tab" onPress={() => place(pane, true)} />
-        </Bar>
-      </View>
+    <Modal presentationStyle="pageSheet" animationType="slide" allowSwipeDismissal onRequestClose={() => set()}>
+      <Surface color={c.bg}>
+        <View style={[s.flex, { backgroundColor: c.bg, paddingBottom: 16 }]}>
+          <Bar>
+            <Icon name="xmark" label="Close preview" onPress={() => set()} />
+            <Label numberOfLines={1} style={[s.flex, s.title]}>
+              {paneTitle(pane)}
+            </Label>
+          </Bar>
+          <ViewerPane
+            pane={pane}
+            change={(patch) => set({ ...pane, view: { ...pane.view, ...patch } })}
+            follow={follow}
+          />
+          <Bar style={{ justifyContent: "space-evenly", borderTopWidth: 0.5, borderBottomWidth: 0 }}>
+            <Action title="Open in pane" onPress={() => place(pane, false)} />
+            <Action title="New tab" onPress={() => place(pane, true)} />
+          </Bar>
+        </View>
+      </Surface>
     </Modal>
   );
 }

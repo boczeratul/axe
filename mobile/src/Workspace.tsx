@@ -1,4 +1,4 @@
-import { metrics as k } from "./tokens";
+import { Surface } from "./Surface";
 import {
   useContext,
   useLayoutEffect,
@@ -60,8 +60,9 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const c = useColors();
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const width = window.width - insets.left - insets.right;
-  const mode = layout(width);
+  const width = window.width;
+  const available = width - insets.left - insets.right;
+  const mode = layout(available);
   const voice = useContext(VoiceContext);
   const owner = useSyncExternalStore(voice.subscribe, voice.activeKey);
   const sideId = side && draftId(side);
@@ -69,7 +70,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const besideThread = displayed && !!side && mode !== "compact";
   const visible = displayed
     ? { rail: mode === "three", main: mode !== "compact" && !besideThread, thread: besideThread }
-    : panes(width, !!side, owner ? (owner === sideId ? "thread" : "main") : focus);
+    : panes(available, !!side, owner ? (owner === sideId ? "thread" : "main") : focus);
   const covered = !!preview || picking || !!browser || drawer;
   const hiddenComposer = displayed && mode === "compact";
   useLayoutEffect(() => () => voice.cancel(), [voice, selected?.id, sideId, covered, hiddenComposer]);
@@ -222,44 +223,50 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
     pick(true);
   };
   const openCanvas = saved.tabs.length ? reveal : picker;
-  const retained =
-    side?.kind === "chat" && side.chat.unread > 0 && !thread?.archived_at ? side.chat : undefined;
+  const retained = side?.kind === "chat" && side.chat.unread > 0 && !thread?.archived_at ? side.chat : undefined;
   const rail = (close?: () => void) => (
-    <Rail
-      chats={summary.chats}
-      selected={thread ?? chat}
-      retained={retained}
-      open={open}
-      browse={(t) => {
-        setDrawer(false);
-        browse(t);
-      }}
-      picker={picker}
-      controlPlane={() =>
-        put(
-          { id: randomUUID(), resource: { kind: "portal", url: new URL("/", auth.server).href }, view: {} },
-          true,
-        )
-      }
-      showCanvas={saved.tabs.length ? reveal : undefined}
-      disconnect={disconnect}
-      close={close}
-    />
+    <Surface color={c.nav}>
+      <Rail
+        chats={summary.chats}
+        selected={thread ?? chat}
+        retained={retained}
+        open={open}
+        browse={(t) => {
+          setDrawer(false);
+          browse(t);
+        }}
+        picker={picker}
+        controlPlane={() =>
+          put(
+            { id: randomUUID(), resource: { kind: "portal", url: new URL("/", auth.server).href }, view: {} },
+            true,
+          )
+        }
+        showCanvas={saved.tabs.length ? reveal : undefined}
+        disconnect={disconnect}
+        close={close}
+      />
+    </Surface>
   );
   const split = (visible.thread || displayed) && (visible.main || besideThread);
   const vertical = region && region.height > region.width && region.height > 0 ? region : null;
   const railWidth = visible.rail ? Math.min(248, width * 0.29) : 0;
-  const mainWidth = vertical && split ? Math.max(0, vertical.x - insets.left - railWidth) : undefined;
+  const mainWidth = vertical && split ? Math.max(0, vertical.x - railWidth) : undefined;
   // When UIKit reserves a horizontal band, keep both panes together in
   // the larger unobstructed half. A flat device normally reserves no band.
   const horizontal = region && region.width > region.height && region.height > 0 ? region : null;
   const above = horizontal ? horizontal.y - insets.top : 0;
   const below = horizontal ? window.height - insets.bottom - horizontal.y - horizontal.height : 0;
-  const usable = horizontal
-    ? above >= below
-      ? { maxHeight: above }
-      : { marginTop: above + horizontal.height }
-    : null;
+  const usable =
+    vertical && !split
+      ? vertical.x - insets.left >= width - insets.right - vertical.x - vertical.width
+        ? { width: vertical.x }
+        : { marginLeft: vertical.x + vertical.width }
+      : horizontal
+        ? above >= below
+          ? { maxHeight: horizontal.y }
+          : { marginTop: horizontal.y + horizontal.height }
+        : null;
   const hidden = { position: "absolute", top: 0, bottom: 0, left: -width, width, opacity: 0 } as const;
   const gesture = useRef(0);
   return (
@@ -277,15 +284,17 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       }}
     >
       {Regions && (
-        <Regions
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}
-          onRegion={(e) => setRegion(e.nativeEvent)}
-        />
+        <Regions pointerEvents="none" style={StyleSheet.absoluteFill} onRegion={(e) => setRegion(e.nativeEvent)} />
       )}
       {!!summary.error && (
         <Pressable
-          style={{ minHeight: 44, justifyContent: "center" }}
+          style={{
+            minHeight: 44,
+            paddingTop: insets.top,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+            justifyContent: "center",
+          }}
           onPress={() => hub.applyEvent({ type: "resync" })}
         >
           <Hint style={{ color: c.danger, padding: 10 }}>{summary.error} · Retry</Hint>
@@ -297,7 +306,6 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
           {
             flexDirection: "row",
             overflow: "hidden",
-            borderRadius: split ? k.workspaceRadius : 0,
             backgroundColor: c.overlay,
           },
         ]}
@@ -339,60 +347,62 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                       : s.flex
             }
           >
-            <Bar>
-              {!visible.rail ? (
-                <Icon
-                  name={mode === "compact" ? "chevron.left" : "sidebar.left"}
-                  label="Chats"
-                  onPress={() => {
-                    Keyboard.dismiss();
-                    if (mode === "compact") {
-                      select(undefined);
-                      close();
-                    } else setDrawer(true);
-                  }}
-                />
-              ) : (
-                <View style={{ width: 10 }} />
-              )}
-              <Label numberOfLines={1} style={[s.title, s.flex]}>
-                {title(chat)}
-                {chat.thread_summary?.total ? (
-                  <Hint>
-                    {" "}
-                    · {chat.thread_summary.total} {chat.thread_summary.total === 1 ? "thread" : "threads"}
-                  </Hint>
-                ) : null}
-              </Label>
-              {!displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
-              {chat.archived_at ? (
-                <Icon
-                  name="tray.and.arrow.up"
-                  label="Unarchive"
-                  onPress={() => update(chat, { archived: false })}
-                />
-              ) : (
-                <>
-                  <Icon name="bubble.left.and.bubble.right" label="Threads" onPress={() => browse(chat)} />
-                  {!isReadOnly(chat) && (
-                    <Icon
-                      name="square.and.pencil"
-                      label="New thread"
-                      onPress={() => showThread({ kind: "new", parent: chat })}
-                    />
-                  )}
-                </>
-              )}
-            </Bar>
-            <Conversation
-              target={{ kind: "chat", chat }}
-              active={visible.main && !covered}
-              onFocus={() => setFocus("main")}
-              onBlur={() => setFocus((f) => (f === "main" ? null : f))}
-              onThread={reply}
-              follow={follow}
-              jump={jump}
-            />
+            <Surface color={c.overlay}>
+              <Bar>
+                {!visible.rail ? (
+                  <Icon
+                    name={mode === "compact" ? "chevron.left" : "sidebar.left"}
+                    label="Chats"
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      if (mode === "compact") {
+                        select(undefined);
+                        close();
+                      } else setDrawer(true);
+                    }}
+                  />
+                ) : (
+                  <View style={{ width: 10 }} />
+                )}
+                <Label numberOfLines={1} style={[s.title, s.flex]}>
+                  {title(chat)}
+                  {chat.thread_summary?.total ? (
+                    <Hint>
+                      {" "}
+                      · {chat.thread_summary.total} {chat.thread_summary.total === 1 ? "thread" : "threads"}
+                    </Hint>
+                  ) : null}
+                </Label>
+                {!displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
+                {chat.archived_at ? (
+                  <Icon
+                    name="tray.and.arrow.up"
+                    label="Unarchive"
+                    onPress={() => update(chat, { archived: false })}
+                  />
+                ) : (
+                  <>
+                    <Icon name="bubble.left.and.bubble.right" label="Threads" onPress={() => browse(chat)} />
+                    {!isReadOnly(chat) && (
+                      <Icon
+                        name="square.and.pencil"
+                        label="New thread"
+                        onPress={() => showThread({ kind: "new", parent: chat })}
+                      />
+                    )}
+                  </>
+                )}
+              </Bar>
+              <Conversation
+                target={{ kind: "chat", chat }}
+                active={visible.main && !covered}
+                onFocus={() => setFocus("main")}
+                onBlur={() => setFocus((f) => (f === "main" ? null : f))}
+                onThread={reply}
+                follow={follow}
+                jump={jump}
+              />
+            </Surface>
           </View>
         )}
         {chat && side && (
@@ -406,52 +416,56 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                 : [
                     besideThread ? { width: mainWidth || Math.min(360, width * 0.48) } : s.flex,
                     {
-                      marginLeft: besideThread ? 0 : (vertical?.width ?? 0),
+                      marginLeft: !split || besideThread ? 0 : (vertical?.width ?? 0),
                       borderLeftWidth: split ? StyleSheet.hairlineWidth : 0,
                       borderColor: c.line,
                     },
                   ]
             }
           >
-            <Bar>
-              <Icon name={split ? "xmark" : "chevron.left"} label="Close thread" onPress={close} />
-              <View style={s.flex}>
-                {!split && <Hint numberOfLines={1}>Thread · {title(chat)}</Hint>}
-                <Label numberOfLines={1} style={s.title}>
-                  {thread ? title(thread) : side.kind === "reply" ? "Reply in thread" : "New thread"}
-                </Label>
-              </View>
-              {!displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
-              {thread && !isReadOnly(thread) && (
-                <Icon name="ellipsis.circle" label="Thread actions" onPress={() => menu(thread)} />
-              )}
-            </Bar>
-            <Conversation
-              target={thread ? { kind: "chat", chat: thread } : side}
-              active={visible.thread && !covered}
-              onFocus={() => setFocus("thread")}
-              onBlur={() => setFocus((f) => (f === "thread" ? null : f))}
-              follow={follow}
-              showRoot={(id) => {
-                show(false);
-                if (mode === "compact") close();
-                setJump({ id });
-              }}
-              created={(next) =>
-                setSide((old) => (old && draftId(old) === draftId(side) ? { kind: "chat", chat: next } : old))
-              }
-            />
+            <Surface color={c.overlay}>
+              <Bar>
+                <Icon name={split ? "xmark" : "chevron.left"} label="Close thread" onPress={close} />
+                <View style={s.flex}>
+                  {!split && <Hint numberOfLines={1}>Thread · {title(chat)}</Hint>}
+                  <Label numberOfLines={1} style={s.title}>
+                    {thread ? title(thread) : side.kind === "reply" ? "Reply in thread" : "New thread"}
+                  </Label>
+                </View>
+                {!displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
+                {thread && !isReadOnly(thread) && (
+                  <Icon name="ellipsis.circle" label="Thread actions" onPress={() => menu(thread)} />
+                )}
+              </Bar>
+              <Conversation
+                target={thread ? { kind: "chat", chat: thread } : side}
+                active={visible.thread && !covered}
+                onFocus={() => setFocus("thread")}
+                onBlur={() => setFocus((f) => (f === "thread" ? null : f))}
+                follow={follow}
+                showRoot={(id) => {
+                  show(false);
+                  if (mode === "compact") close();
+                  setJump({ id });
+                }}
+                created={(next) =>
+                  setSide((old) => (old && draftId(old) === draftId(side) ? { kind: "chat", chat: next } : old))
+                }
+              />
+            </Surface>
           </View>
         )}
         {displayed && (
-          <View style={[s.flex, { marginLeft: vertical?.width ?? 0 }]}>
-            <Canvas
-              follow={follow}
-              back={() => show(false)}
-              picker={picker}
-              thread={!!side && !besideThread}
-              covered={covered}
-            />
+          <View style={[s.flex, { marginLeft: split ? (vertical?.width ?? 0) : 0 }]}>
+            <Surface color={c.bg}>
+              <Canvas
+                follow={follow}
+                back={() => show(false)}
+                picker={picker}
+                thread={!!side && !besideThread}
+                covered={covered}
+              />
+            </Surface>
           </View>
         )}
       </View>
@@ -464,7 +478,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       {preview && <Preview key={preview.id} pane={preview} set={previewItem} follow={follow} place={put} />}
       {drawer && !visible.rail && (
         <View style={[StyleSheet.absoluteFill, { flexDirection: "row" }]} accessibilityViewIsModal>
-          <View style={{ width: Math.min(310, width * 0.88) }}>{rail(() => setDrawer(false))}</View>
+          <View style={{ width: Math.min(310 + insets.left, width * 0.88) }}>{rail(() => setDrawer(false))}</View>
           <Pressable
             accessibilityLabel="Dismiss sidebar"
             style={[s.flex, { backgroundColor: "#0005" }]}
@@ -479,13 +493,15 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
         onRequestClose={() => browse(undefined)}
       >
         {browser && (
-          <Threads
-            parent={browser}
-            selected={thread}
-            retained={retained}
-            open={open}
-            close={() => browse(undefined)}
-          />
+          <Surface color={c.nav}>
+            <Threads
+              parent={browser}
+              selected={thread}
+              retained={retained}
+              open={open}
+              close={() => browse(undefined)}
+            />
+          </Surface>
         )}
       </Modal>
     </View>

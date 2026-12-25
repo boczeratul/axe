@@ -1,3 +1,4 @@
+import { Surface } from "../Surface";
 import { metrics as k } from "../tokens";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
@@ -98,49 +99,51 @@ export function Picker({ open, close }: { open: (r: Resource) => void; close: ()
   });
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={close}>
-      <View style={[s.flex, { backgroundColor: c.bg }]}>
-        <Bar>
-          <Icon label="Close picker" name="xmark" onPress={close} />
-          <Label style={s.title}>Open in Canvas</Label>
-        </Bar>
-        <Filter q={query} setQ={setQuery} placeholder="Search Canvas" />
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={{ gap: 5, paddingHorizontal: 14, paddingBottom: 60 }}
-        >
-          {!!names.length && <Hint>Overviews</Hint>}
-          {names.map((name) => (
-            <Result key={name} title={overviews[name]} resource={{ kind: "overview", name }} open={open} />
-          ))}
-          {portal && (
-            <Result
-              title="Control Plane"
-              resource={{ kind: "portal", url: new URL("/", auth.server).href }}
-              open={open}
-            />
-          )}
-          {widgets.length > 0 && <Hint style={{ marginTop: 12 }}>Store widgets · details only on iOS</Hint>}
-          {widgets.map((w) => (
-            <Result
-              key={w.id}
-              resource={{ kind: "widget", id: w.id }}
-              title={w.title}
-              detail={"widget:" + w.id}
-              open={open}
-            />
-          ))}
-          {!!results.length && <Hint style={{ marginTop: 12 }}>Documents and tasks</Hint>}
-          {results}
-          {found.error ? (
-            <Hint>{found.error}</Hint>
-          ) : found.status !== "ready" ? (
-            <Hint>Searching…</Hint>
-          ) : (
-            !names.length && !portal && !widgets.length && !results.length && <Hint>No matches.</Hint>
-          )}
-        </ScrollView>
-      </View>
+      <Surface color={c.bg}>
+        <View style={[s.flex, { backgroundColor: c.bg }]}>
+          <Bar>
+            <Icon label="Close picker" name="xmark" onPress={close} />
+            <Label style={s.title}>Open in Canvas</Label>
+          </Bar>
+          <Filter q={query} setQ={setQuery} placeholder="Search Canvas" />
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={{ gap: 5, paddingHorizontal: 14, paddingBottom: 60 }}
+          >
+            {!!names.length && <Hint>Overviews</Hint>}
+            {names.map((name) => (
+              <Result key={name} title={overviews[name]} resource={{ kind: "overview", name }} open={open} />
+            ))}
+            {portal && (
+              <Result
+                title="Control Plane"
+                resource={{ kind: "portal", url: new URL("/", auth.server).href }}
+                open={open}
+              />
+            )}
+            {widgets.length > 0 && <Hint style={{ marginTop: 12 }}>Store widgets · details only on iOS</Hint>}
+            {widgets.map((w) => (
+              <Result
+                key={w.id}
+                resource={{ kind: "widget", id: w.id }}
+                title={w.title}
+                detail={"widget:" + w.id}
+                open={open}
+              />
+            ))}
+            {!!results.length && <Hint style={{ marginTop: 12 }}>Documents and tasks</Hint>}
+            {results}
+            {found.error ? (
+              <Hint>{found.error}</Hint>
+            ) : found.status !== "ready" ? (
+              <Hint>Searching…</Hint>
+            ) : (
+              !names.length && !portal && !widgets.length && !results.length && <Hint>No matches.</Hint>
+            )}
+          </ScrollView>
+        </View>
+      </Surface>
     </Modal>
   );
 }
@@ -163,9 +166,7 @@ export function WidgetPane({ resource: { id }, view, change }: Viewer<"widget">)
   if (!current)
     return (
       <Notice
-        text={
-          listing.error || detail.error || (detail.status === "ready" ? "Invalid widget manifest." : null)
-        }
+        text={listing.error || detail.error || (detail.status === "ready" ? "Invalid widget manifest." : null)}
       />
     );
   return (

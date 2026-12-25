@@ -1,3 +1,4 @@
+import { Surface } from "./Surface";
 import { metrics as k } from "./tokens";
 import { useEffect, useRef, useState, type Ref } from "react";
 import {
@@ -244,42 +245,48 @@ function Root() {
   }, [session]);
   const pair = pairingLink(link)?.pair ? link : "";
   return (
-    <SafeAreaView style={[s.flex, { backgroundColor: c.bg }]}>
+    <View style={[s.flex, { backgroundColor: session ? c.overlay : c.bg }]}>
       <KeyboardAvoidingView behavior="padding" style={s.flex}>
         {session === undefined ? (
           <ActivityIndicator style={s.flex} />
         ) : session === null ? (
-          <Connect
-            key={pair ? "pair" : "manual"}
-            link={pair}
-            error={error}
-            connected={(next) => {
-              if (pair) setLink("");
-              setSession(next);
-            }}
-          />
+          <Surface color={c.bg}>
+            <Connect
+              key={pair ? "pair" : "manual"}
+              link={pair}
+              error={error}
+              connected={(next) => {
+                if (pair) setLink("");
+                setSession(next);
+              }}
+            />
+          </Surface>
         ) : (
           <Context.Provider value={session}>
             {status !== "Live" && (
-              <Pressable
-                onPress={() => disconnect("Check your API key and reconnect.")}
-                style={{
-                  minHeight: 44,
-                  justifyContent: "center",
-                  padding: k.space1,
-                  backgroundColor: c.nav,
-                }}
-              >
-                <Label
+              <SafeAreaView edges={["top", "left", "right"]} style={{ backgroundColor: c.nav }}>
+                <Pressable
+                  onPress={() => disconnect("Check your API key and reconnect.")}
                   style={{
-                    textAlign: "center",
-                    fontSize: k.textLabel,
-                    color: status === "Revoked" ? c.danger : c.warning,
+                    minHeight: 44,
+                    justifyContent: "center",
+                    padding: k.space1,
+                    backgroundColor: c.nav,
                   }}
                 >
-                  {status === "Revoked" ? "Key revoked or expired. Tap to disconnect." : status + "… · Disconnect"}
-                </Label>
-              </Pressable>
+                  <Label
+                    style={{
+                      textAlign: "center",
+                      fontSize: k.textLabel,
+                      color: status === "Revoked" ? c.danger : c.warning,
+                    }}
+                  >
+                    {status === "Revoked"
+                      ? "Key revoked or expired. Tap to disconnect."
+                      : status + "… · Disconnect"}
+                  </Label>
+                </Pressable>
+              </SafeAreaView>
             )}
             <LiveUpdates.Provider value={status === "Live"}>
               <Workspace link={pair ? "" : link} disconnect={() => disconnect()} />
@@ -287,7 +294,7 @@ function Root() {
           </Context.Provider>
         )}
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }
 export default function App() {
