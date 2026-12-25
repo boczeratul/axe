@@ -174,6 +174,8 @@ class Relay(http.server.BaseHTTPRequestHandler):
             stream = samples and headers.get("Upgrade", "").lower() == "websocket"
             sent = samples.seq if stream else 0
             while True:
+                if stream and samples.offline:
+                    return
                 if stream and sent != samples.seq:
                     sent = samples.seq
                     self.connection.sendall(samples.frame())

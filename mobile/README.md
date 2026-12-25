@@ -57,7 +57,7 @@ Each overview follows server changes through the shared data hub. Its filters ar
 - **Cost & Usage** shows estimated spend by model, runtime or bot. Tap a daily bar for the amount. **Attention** shows escalations and unrated cards. Both have 24-hour, 7-day and 30-day ranges.
 - **Services** opens the last 100 log lines under the service you tap. **Fleet** shows node load, runtime health and quotas.
 - **Goals** expands to show intent and budget. Switch to **Routines** for schedules and links to the latest tasks.
-- **Pulse** puts each live run on a line from its bot to its node. Tap a task line to open it. Filter by bot or scroll down for nodes, runtimes, 14 days of activity, tasks, services and routines. Reduce Motion keeps the dots still. The animation stops when you scroll past it or leave the view.
+- **Pulse** puts each live run on a line from its bot to its node. Tap a task line to open it. Filter by bot or scroll down for nodes, runtimes, 14 days of activity, tasks, services and routines. Reduce Motion keeps the dots still. The animation stops when you scroll past it or leave the view. While reconnecting, Pulse labels the last known work and pauses the dots.
 
 ### Store widgets
 

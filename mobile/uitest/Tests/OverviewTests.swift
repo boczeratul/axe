@@ -65,6 +65,11 @@ extension ChatTests {
                 shot("Routines")
             }
         }
+        try await api("fixture/offline")
+        XCTAssertTrue(showing("Last known work"))
+        shot("Reconnecting")
+        try await api("fixture/online")
+        XCTAssertTrue(showing("2 runs live", timeout: 20))
         tap("strand-1")
         XCTAssertTrue(showing("Check the trail before Saturday"))
         tap("Close preview")

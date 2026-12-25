@@ -39,8 +39,12 @@ class Samples:
     def __init__(self):
         self.changed = set()
         self.seq = 1000000
+        self.offline = False
 
     def advance(self, name):
+        if name in ("offline", "online"):
+            self.offline = name == "offline"
+            return
         self.changed.add(name)
         self.seq += 1
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, View } from "react-native";
 import {
   buildFlow,
@@ -22,6 +22,7 @@ import {
 } from "../../../../desktop/src/renderer/canvas/presets/pulse-stats";
 import { runtimeStatus } from "../../../../desktop/src/renderer/canvas/presets/fleet-model";
 import { usd } from "../../../../desktop/src/renderer/canvas/presets/cost-model";
+import { LiveUpdates } from "../../session";
 import { Label, Hint, useColors, styles as s } from "../../ui";
 import { Card, body } from "../common";
 import { Bars, Choices, Header, Menu, Problem, Stats, useHost, type Props } from "./parts";
@@ -215,7 +216,8 @@ export function Pulse(pane: Props) {
   const strands = nameStrands(flow, { nodes, bots, tasks, services: data.services?.services ?? [] });
   const [bottom, setBottom] = useState(0);
   const [inView, setInView] = useState(true);
-  const progress = useMotion(inView && strands.length > 0);
+  const liveUpdates = useContext(LiveUpdates);
+  const progress = useMotion(liveUpdates && inView && strands.length > 0);
   const active = bots.filter((b) => !b.archived);
   const live = runCount(all.edges);
   const mine = tasks.filter((t) => !bot || ownerKey(t.owner) === bot);
@@ -245,7 +247,9 @@ export function Pulse(pane: Props) {
             ? "Nodes unavailable"
             : !input.nodesReady
               ? "Connecting"
-              : plural(live, "run") + " live on " + plural(nodes.filter((n) => n.connected).length, "node")}
+              : !liveUpdates
+                ? "Last update · " + plural(live, "run")
+                : plural(live, "run") + " live on " + plural(nodes.filter((n) => n.connected).length, "node")}
         </Label>
         <Hint>
           {plural(inState("running"), "task")} in progress · {active.filter((b) => b.live_run != null).length} of{" "}
@@ -264,7 +268,7 @@ export function Pulse(pane: Props) {
         }}
       >
         <Card>
-          <Label style={s.title}>Live work</Label>
+          <Label style={s.title}>{liveUpdates ? "Live work" : "Last known work"}</Label>
           <Hint>
             {[
               plural(strands.length, "run"),

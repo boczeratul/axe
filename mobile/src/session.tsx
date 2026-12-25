@@ -67,6 +67,7 @@ export function createSession(auth: Credentials, name: string) {
   };
 }
 export type Session = ReturnType<typeof createSession>;
+export const LiveUpdates = createContext(false);
 export const Context = createContext<Session | null>(null);
 export function useSession() {
   return useContext(Context)!;

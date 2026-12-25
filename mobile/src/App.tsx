@@ -17,7 +17,7 @@ import { randomUUID } from "expo-crypto";
 import { SymbolView } from "expo-symbols";
 import { pairingLink, serverUrl } from "../../desktop/src/shared/profiles";
 import { native } from "./native";
-import { Context, createSession, type Session } from "./session";
+import { Context, LiveUpdates, createSession, type Session } from "./session";
 import { Live, type Connection } from "./live";
 import { Label, Hint, styles as s, useColors, problem } from "./ui";
 import Workspace from "./Workspace";
@@ -242,7 +242,9 @@ function Root() {
                 </Label>
               </Pressable>
             )}
-            <Workspace link={pair ? "" : link} disconnect={() => disconnect()} />
+            <LiveUpdates.Provider value={status === "Live"}>
+              <Workspace link={pair ? "" : link} disconnect={() => disconnect()} />
+            </LiveUpdates.Provider>
           </Context.Provider>
         )}
       </KeyboardAvoidingView>
