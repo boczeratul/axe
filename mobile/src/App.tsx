@@ -14,14 +14,15 @@ import * as SecureStore from "expo-secure-store";
 import { randomUUID } from "expo-crypto";
 import { SymbolView } from "expo-symbols";
 import { pairingLink, serverUrl } from "../../desktop/src/shared/profiles";
-import { type Credentials, request, transport } from "./transport";
+import { native } from "./native";
+import { fetch } from "expo/fetch";
 import { Context, createSession, type Session } from "./session";
 import { Live, type Connection } from "./live";
 import { Label, Hint, styles as s, useColors, problem } from "./ui";
 import Workspace from "./Workspace";
 
 const profile = "axe.profile";
-type Profile = Credentials & { drafts: string };
+
 function Connect({
   link,
   connected,
@@ -52,22 +53,26 @@ function Connect({
       }
       let secret = key.trim();
       if (pairing?.pair) {
-        const redeemed = await request<{ secret: string }>({ server, key: "" }, "tokens/pairing/redeem", {
-          code: pairing.pair,
-          label: "Axe iOS",
+        const redeemed = await fetch(server + "/api/tokens/pairing/redeem", {
+          method: "POST",
+          redirect: "error",
+          credentials: "omit",
+          headers: { "Content-Type": "application/json", "x-axe-protocol": "2" },
+          body: JSON.stringify({ code: pairing.pair, label: "Axe iOS" }),
         });
-        if (!redeemed.ok) return setMessage(redeemed.error);
-        secret = redeemed.value?.secret;
+        if (!redeemed.ok) return setMessage("This pairing link is invalid, expired or already used.");
+        secret = (await redeemed.json()).secret;
       }
       if (!secret) return setMessage("Enter your API key or paste a pairing link.");
-      const auth = { server, key: secret };
-      const check = await transport(auth).listChats();
-      if (!check.ok) return setMessage(check.error);
-      const drafts = "axe.drafts." + randomUUID();
-      await SecureStore.setItemAsync(profile, JSON.stringify({ ...auth, drafts }), {
-        keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-      });
-      connected(createSession(auth, drafts));
+      const id = "axe.drafts." + randomUUID();
+      const status = await native.connect(server, secret, id, true);
+      if (status !== 200)
+        return setMessage(
+          status === 401 || status === 403
+            ? "Access denied. Check your API key and permissions."
+            : "Unable to connect to this Axe server.",
+        );
+      connected(createSession({ server, id }, id));
     } catch {
       setMessage("Unable to connect or save this connection in Keychain.");
     } finally {
@@ -180,11 +185,19 @@ function Root() {
       if (url) setLink(url);
     });
     void (async () => {
+      let saved = await native.restore();
       const raw = await SecureStore.getItemAsync(profile);
-      if (!raw) return setSession(null);
-      const { server, key, drafts }: Profile = JSON.parse(raw);
-      const next = createSession({ server, key }, drafts);
-      await next.drafts.restore();
+      if (raw) {
+        if (!saved) {
+          const { server, key, drafts } = JSON.parse(raw);
+          await native.connect(server, key, drafts, false);
+          saved = { server, id: drafts };
+        }
+        await SecureStore.deleteItemAsync(profile);
+      }
+      if (!saved) return setSession(null);
+      const next = createSession(saved, saved.id);
+      await Promise.all([next.drafts.restore(), next.canvas.load()]);
       setSession(next);
     })().catch(() => {
       setError("Unable to restore the saved connection.");
@@ -195,8 +208,8 @@ function Root() {
   async function disconnect(reason = "") {
     if (!session) return;
     try {
-      await SecureStore.deleteItemAsync(profile);
-      await session.drafts.clear();
+      await Promise.all([session.drafts.clear(), session.canvas.clear()]);
+      await native.disconnect(session.auth.id);
     } catch {
       problem("Could not clear saved data. Please try again.");
       return;

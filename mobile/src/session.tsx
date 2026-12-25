@@ -3,6 +3,7 @@ import { AxeDataHub, type ViewSpec } from "@axe-os/data-hub";
 import * as SecureStore from "expo-secure-store";
 import { randomUUID } from "expo-crypto";
 import { transport, type Credentials } from "./transport";
+import { CanvasStore } from "./canvas/store";
 import { blank, draftId, submit, type Draft, type Target } from "./model";
 
 // Keep in-flight work above the panes so switching threads cannot lose a
@@ -58,7 +59,12 @@ export class Drafts {
   }
 }
 export function createSession(auth: Credentials, name: string) {
-  return { auth, hub: new AxeDataHub({ transport: transport(auth) }), drafts: new Drafts(name) };
+  return {
+    auth,
+    canvas: new CanvasStore(auth),
+    hub: new AxeDataHub({ transport: transport(auth) }),
+    drafts: new Drafts(name),
+  };
 }
 export type Session = ReturnType<typeof createSession>;
 export const Context = createContext<Session | null>(null);

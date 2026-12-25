@@ -1,10 +1,10 @@
 import type { AxeDataHub } from "@axe-os/data-hub";
 import { parseFrame } from "../../desktop/src/shared/frames";
-import { headers, type Credentials } from "./transport";
+import { native, type Credentials } from "./native";
 
 export type Connection = "Connecting" | "Live" | "Reconnecting" | "Revoked";
 export class Live {
-  private socket?: WebSocket;
+  private socket?: object;
   private retry?: ReturnType<typeof setTimeout>;
   private heartbeat?: ReturnType<typeof setInterval>;
   private after?: number;
@@ -20,19 +20,13 @@ export class Live {
     clearInterval(this.heartbeat);
     const old = this.socket;
     this.socket = undefined;
-    old?.close();
+    if (old) void native.closeSocket(this.auth.id).catch(() => {});
     this.hub.setConnected(false);
   }
   start() {
     if (this.revoked || this.socket) return;
     clearTimeout(this.retry);
-    const { server, key } = this.auth;
-    const url =
-      server.replace(/^http/, "ws") + "/api/chat/ws" + (this.after === undefined ? "" : "?after=" + this.after);
-    const NativeSocket = WebSocket as typeof WebSocket & {
-      new (url: string, protocols: null, options: { headers: Record<string, string> }): WebSocket;
-    };
-    const ws = (this.socket = new NativeSocket(url, null, { headers: headers(key) }));
+    const ws = (this.socket = {});
     let heard = Date.now();
     const lost = (code: number) => {
       if (ws !== this.socket) return;
@@ -45,12 +39,10 @@ export class Live {
       this.report("Reconnecting");
       this.retry = setTimeout(() => this.start(), code === 4000 ? 0 : Math.min(15000, 500 * 2 ** this.attempts++));
     };
-    ws.onclose = (e) => lost(e.code);
-    ws.onerror = () => lost(0);
-    ws.onmessage = (e) => {
+    const message = (data: string) => {
       if (this.socket !== ws) return;
       heard = Date.now();
-      const f = parseFrame(e.data);
+      const f = parseFrame(data);
       if (!f) return;
       switch (f.type) {
         case "hello":
@@ -80,16 +72,18 @@ export class Live {
           this.hub.applyEvent(f);
       }
     };
-    // RN handles control frames natively without exposing pong events. Bound
-    // silent connections too, resuming from the last delivered message.
+    const id = this.auth.id;
+    void (async () => {
+      await native.openSocket(id, this.after);
+      while (this.socket === ws) {
+        const frame = await native.receive(id);
+        if (frame.text === undefined) return lost(Number(frame.code));
+        message(frame.text);
+      }
+    })().catch(() => lost(0));
     this.heartbeat = setInterval(() => {
       if (Date.now() - heard >= 45000) return lost(0);
-      if (ws.readyState === WebSocket.OPEN)
-        try {
-          ws.ping();
-        } catch {
-          lost(0);
-        }
+      void native.ping(id).catch(() => lost(0));
     }, 15000);
   }
 }

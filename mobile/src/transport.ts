@@ -11,14 +11,12 @@ import type { AxeTransport } from "@axe-os/data-hub";
 import { isChat, isMessage } from "../../desktop/src/shared/frames";
 import { version } from "../package.json";
 
-export type Credentials = { server: string; key: string };
+import { native, type Credentials } from "./native";
+export type { Credentials } from "./native";
 const client = { client: "axe_ios_app", client_version: version };
 export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 export const fail = (status: number, error: string): Result<never> => ({ ok: false, status, error });
 export const malformed = () => fail(502, "The server returned an invalid response.");
-export function headers(key: string): Record<string, string> {
-  return { "x-axe-protocol": "2", ...(key ? { Authorization: "Bearer " + key } : {}) };
-}
 const query = (fields: object) =>
   Object.entries(fields)
     .filter(([, v]) => v !== undefined && v !== false)
@@ -33,24 +31,16 @@ export async function request<T>(
   method = body === undefined ? "GET" : "POST",
   mime?: string,
 ): Promise<Result<T>> {
-  const abort = new AbortController();
-  const cancel = () => abort.abort();
-  const timer = setTimeout(cancel, mime ? 90000 : 15000);
-  signal?.addEventListener("abort", cancel);
-  if (signal?.aborted) cancel();
+  if (signal?.aborted) return fail(0, "Cancelled");
   try {
-    const response = await fetch(auth.server + "/api/" + path, {
-      method,
-      headers: {
-        ...headers(auth.key),
-        "Cache-Control": "no-store",
-        ...(body === undefined ? {} : { "Content-Type": mime || "application/json" }),
-      },
-      body: mime ? (body as ArrayBuffer) : JSON.stringify(body),
-      signal: abort.signal,
-      credentials: "omit",
-    });
-    if (!response.ok) {
+    const data = mime
+      ? new Uint8Array(body as ArrayBuffer)
+      : body === undefined
+        ? undefined
+        : new TextEncoder().encode(JSON.stringify(body));
+    const response = await native.request(auth.id, path, method, data, mime);
+    if (signal?.aborted) return fail(0, "Cancelled");
+    if (response.status < 200 || response.status >= 300) {
       const status = response.status;
       return fail(
         status,
@@ -67,15 +57,12 @@ export async function request<T>(
     }
     if (response.status === 204) return ok(null as T);
     try {
-      return ok((await response.json()) as T);
+      return ok(JSON.parse(response.body) as T);
     } catch {
       return malformed();
     }
   } catch {
     return fail(0, "Cannot reach the server. Check the address and your connection.");
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", cancel);
   }
 }
 
@@ -97,6 +84,36 @@ export function transport(auth: Credentials): AxeTransport {
     return ok({ chats: r.value.chats, next: typeof r.value.next === "string" ? r.value.next : null });
   };
   return {
+    getDoc: (path, version, signal) => request(auth, "docs/file?" + query({ path, version }), undefined, signal),
+    getDocLog: (path, signal) => request(auth, "docs/log?" + query({ path }), undefined, signal),
+    async getDocComments(path, version, signal) {
+      const r = await request<import("@axe-os/api-types").DocCommentList>(
+        auth,
+        "docs/comments?" + query({ path, version }),
+        undefined,
+        signal,
+      );
+      if (!r.ok) return r;
+      if (Array.isArray(r.value)) return ok({ comments: r.value, version });
+      return Array.isArray(r.value?.comments) ? r : malformed();
+    },
+    async getBlobMeta(sha256, signal) {
+      const r = await request(auth, "refs?ids=" + encodeURIComponent("blob:" + sha256), undefined, signal);
+      if (!r.ok) return r;
+      const ref = resolvedFrom(r.value)[0];
+      if (!ref || ref.status === "missing") return fail(404, "File not found.");
+      return ok({
+        sha256,
+        name: typeof ref.title === "string" ? ref.title : undefined,
+        content_type: typeof ref.mime === "string" ? ref.mime : undefined,
+        size: typeof ref.size === "number" ? ref.size : undefined,
+      });
+    },
+    getTask: (id, signal) => request(auth, "tasks/" + id, undefined, signal),
+    getTaskEvents: (id, signal) => request(auth, "tasks/" + id + "/events", undefined, signal),
+    listTaskRuns: (id, signal) => request(auth, "runs?task=" + id + "&limit=200", undefined, signal),
+    getRunLog: (id, q, signal) => request(auth, "runs/" + id + "/log?" + query(q ?? {}), undefined, signal),
+    getRunMeta: (id, signal) => request(auth, "runs/" + id + "/meta", undefined, signal),
     async listChats(signal) {
       const r = await read({}, signal);
       return r.ok ? ok(r.value.chats) : r;

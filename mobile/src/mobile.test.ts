@@ -6,7 +6,20 @@ import { Live } from "./live";
 import { transport } from "./transport";
 import { blank, chatLink, draftId, layout, panes, submit, type Target } from "./model";
 
-const auth = { server: "https://axe.example.com", key: "fixture" };
+import { native } from "./native";
+vi.mock("./native", () => ({
+  native: {
+    request: async (_: string, path: string, method: string, data?: Uint8Array) => {
+      const res = await fetch(path, { method, body: data ? new TextDecoder().decode(data) : undefined });
+      return { status: res.status, body: await res.text() };
+    },
+    openSocket: vi.fn(async () => {}),
+    closeSocket: vi.fn(async () => {}),
+    receive: vi.fn(),
+    ping: vi.fn(async () => {}),
+  },
+}));
+const auth = { server: "https://axe.example.com", id: "fixture" };
 const parent = { id: 1, title: "Trail", kind: "direct", members: [], unread: 0 } as unknown as Chat;
 const thread = { ...parent, id: 2, kind: "thread", parent_chat_id: 1, root_message_id: 4 };
 const root = { chat_id: 1, id: 4, text: "Route", sender: "owner", at: "2026-01-01", kind: "text" } as ChatMessage;
@@ -58,51 +71,46 @@ describe("HTTP", () => {
     hub.dispose();
   });
 });
-class Socket {
-  static OPEN = 1;
-  static instances: Socket[] = [];
-  readyState = 1;
-  ping = vi.fn();
-  close = vi.fn();
-  onmessage?: (event: { data: string }) => void;
-  onclose?: (event: { code: number }) => void;
-  constructor(public url: string) {
-    Socket.instances.push(this);
-  }
-  frame(data: unknown) {
-    this.onmessage?.({ data: JSON.stringify(data) });
-  }
-}
-it("decodes only valid events, pings, resumes after 4000 and foreground, stops on 4004", () => {
+it("decodes only valid events, pings, resumes after 4000 and foreground, stops on 4004", async () => {
   vi.useFakeTimers();
-  vi.stubGlobal("WebSocket", Socket);
   const hub = new AxeDataHub({ transport: transport(auth) });
   const event = vi.spyOn(hub, "applyEvent");
   const status = vi.fn();
   const live = new Live(auth, hub, status);
+  let next!: (frame: { text?: string; code?: string }) => void;
+  vi.mocked(native.receive).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        next = resolve;
+      }),
+  );
+  const frame = async (data: object) => {
+    next({ text: JSON.stringify(data) });
+    await vi.advanceTimersByTimeAsync(0);
+  };
   live.start();
-  const [ws] = Socket.instances;
-  expect(ws.url).toBe("wss://axe.example.com/api/chat/ws");
-  ws.frame({ type: "hello", principal: "owner", protocol: 2, last: 2 });
-  ws.frame({ type: "ready", last: 2 });
-  ws.frame({ type: "message", chat_id: 1, message: root });
-  ws.frame({ type: "message", chat_id: 2, message: { ...root, id: 80 } });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(native.openSocket).toHaveBeenCalledWith(auth.id, undefined);
+  await frame({ type: "hello", principal: "owner", protocol: 2, last: 2 });
+  await frame({ type: "ready", last: 2 });
+  await frame({ type: "message", chat_id: 1, message: root });
+  await frame({ type: "message", chat_id: 2, message: { ...root, id: 80 } });
   expect(event).toHaveBeenCalledTimes(2);
-  vi.advanceTimersByTime(15000);
-  expect(ws.ping).toHaveBeenCalledOnce();
-  ws.onclose?.({ code: 4000 });
-  vi.advanceTimersByTime(1);
-  const second = Socket.instances[1];
-  expect(second.url).toContain("?after=4");
-  second.frame({ type: "hello", principal: "owner", protocol: 2, last: 88 });
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(native.ping).toHaveBeenCalledOnce();
+  next({ code: "4000" });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(native.openSocket).toHaveBeenLastCalledWith(auth.id, 4);
+  await frame({ type: "hello", principal: "owner", protocol: 2, last: 88 });
   live.pause();
   live.start();
-  expect(Socket.instances[2].url).toContain("?after=4");
-  Socket.instances[2].onclose?.({ code: 4004 });
-  vi.advanceTimersByTime(90000);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(native.openSocket).toHaveBeenLastCalledWith(auth.id, 4);
+  next({ code: "4004" });
+  await vi.advanceTimersByTimeAsync(90000);
   live.start();
   expect(status).toHaveBeenLastCalledWith("Revoked");
-  expect(Socket.instances).toHaveLength(3);
+  expect(native.openSocket).toHaveBeenCalledTimes(3);
   hub.dispose();
 });
 it("keeps draft identity and focused pane through folding, rotation and window resize", () => {
