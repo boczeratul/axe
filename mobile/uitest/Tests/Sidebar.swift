@@ -1,0 +1,92 @@
+import XCTest
+
+extension ChatTests {
+    func testSidebar() async throws {
+        guard #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge else {
+            throw XCTSkip("Requires a folding simulator")
+        }
+        hinge.angle = .pi
+        XCUIDevice.shared.orientation = .portrait
+        let body = ["actor":"bot:cedar", "client":"fixture", "text":"Trail conditions"]
+        var ids = [Int]()
+        for index in 1...22 {
+            let root = try await api("chats/1/messages", body)
+            let mid = try XCTUnwrap(root["id"] as? Int)
+            let result = try await api("chats/1/messages/\(mid)/thread", ["title":"Valley route \(index)"])
+            let id = try XCTUnwrap(result["id"] as? Int)
+            try await api("chats/\(id)/messages", body)
+            ids.append(id)
+        }
+        connect()
+        tap("chat-1")
+        tap("Threads")
+        let grip = control("Threads sidebar width")
+        let main = control("compose-chat-1")
+        let list = control("thread-list")
+        XCTAssertTrue(grip.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.sheets.count, 0)
+        XCTAssertTrue(main.isHittable)
+        XCTAssertLessThan(main.frame.maxX, list.frame.minX)
+        main.tap()
+        main.typeText("Main draft")
+        tap("Include archived")
+        let filter = app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Filter'")).firstMatch
+        filter.tap()
+        filter.typeText("Valley")
+        XCTAssertTrue(control("thread-\(ids.last!)").waitForExistence(timeout: 5))
+        filter.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        list.swipeUp()
+        let row = try XCTUnwrap(ids.map { control("thread-\($0)") }.first { $0.isHittable })
+        let y = row.frame.minY
+        let reply = control("compose-chat-" + row.identifier.dropFirst(7))
+        row.tap()
+        XCTAssertTrue(reply.waitForExistence(timeout: 5))
+        reply.tap()
+        reply.typeText("Packing list")
+        tap("Back to threads")
+        XCTAssertEqual(filter.value as? String, "Valley")
+        XCTAssertTrue(app.staticTexts["Including archived threads"].exists)
+        XCTAssertEqual(row.frame.minY, y, accuracy: 2)
+        row.tap()
+        XCTAssertEqual(reply.value as? String, "Packing list")
+        XCTAssertEqual(main.value as? String, "Main draft")
+        hinge.angle = 0
+        XCTAssertTrue(grip.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(reply.isHittable)
+        hinge.angle = .pi
+        XCTAssertTrue(grip.waitForExistence(timeout: 6))
+        tap("Back to threads")
+        hinge.angle = 0
+        XCTAssertTrue(grip.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(control("Close threads").isHittable)
+        hinge.angle = .pi
+        XCTAssertTrue(grip.waitForExistence(timeout: 6))
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        func drag(_ point: XCUICoordinate, _ dx: CGFloat) {
+            point.press(forDuration: 0.12, thenDragTo: point.withOffset(CGVector(dx: dx, dy: 0)))
+        }
+        let initial = grip.frame.midX
+        drag(grip.coordinate(withNormalizedOffset: center), -200)
+        XCTAssertEqual(grip.frame.midX, 320, accuracy: 2)
+        app.terminate()
+        app.launch()
+        tap("chat-1")
+        tap("Threads")
+        XCTAssertEqual(grip.frame.midX, 320, accuracy: 2)
+        drag(grip.coordinate(withNormalizedOffset: center), 345)
+        XCTAssertEqual(grip.frame.midX, 2 * initial - 320, accuracy: 2)
+        hinge.angle = .pi / 2
+        XCTAssertTrue(grip.waitForNonExistence(timeout: 6))
+        let edge = list.frame.minX
+        drag(app.coordinate(withNormalizedOffset: center), -100)
+        XCTAssertEqual(list.frame.minX, edge, accuracy: 2)
+        hinge.angle = .pi
+        XCTAssertTrue(grip.waitForExistence(timeout: 6))
+        XCTAssertEqual(grip.frame.midX, 2 * initial - 320, accuracy: 2)
+        grip.doubleTap()
+        XCTAssertEqual(grip.frame.midX, initial, accuracy: 2)
+        tap("Threads")
+        XCTAssertTrue(grip.waitForNonExistence(timeout: 4))
+    }
+}
