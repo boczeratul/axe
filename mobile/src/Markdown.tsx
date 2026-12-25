@@ -143,7 +143,7 @@ export const Markdown = memo(function Markdown({
               </View>
             );
           return (
-            <Label key={i} style={{ fontSize: k.textBody, lineHeight: k.lhBody }}>
+            <Label key={i} style={{ alignSelf: "flex-start", fontSize: k.textBody, lineHeight: k.lhBody }}>
               {inline(t.tokens ?? [])}
             </Label>
           );
@@ -161,7 +161,7 @@ export const Markdown = memo(function Markdown({
           return <View key={i} style={{ height: 1, backgroundColor: c.line }} />;
         default:
           return (
-            <Label key={i} style={{ fontSize: k.textBody, lineHeight: k.lhBody }}>
+            <Label key={i} style={{ alignSelf: "flex-start", fontSize: k.textBody, lineHeight: k.lhBody }}>
               {"tokens" in t && t.tokens ? inline(t.tokens ?? []) : "text" in t ? t.text : t.raw}
             </Label>
           );

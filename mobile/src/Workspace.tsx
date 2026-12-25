@@ -284,7 +284,10 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
         />
       )}
       {!!summary.error && (
-        <Pressable onPress={() => hub.applyEvent({ type: "resync" })}>
+        <Pressable
+          style={{ minHeight: 44, justifyContent: "center" }}
+          onPress={() => hub.applyEvent({ type: "resync" })}
+        >
           <Hint style={{ color: c.danger, padding: 10 }}>{summary.error} · Retry</Hint>
         </Pressable>
       )}
@@ -295,7 +298,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
             flexDirection: "row",
             overflow: "hidden",
             borderRadius: split ? k.workspaceRadius : 0,
-            backgroundColor: c.bg,
+            backgroundColor: c.overlay,
           },
         ]}
       >

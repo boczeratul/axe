@@ -357,6 +357,9 @@ export function Rail({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
+                  accessibilityLabel={
+                    ro ? title(item) + ", Read-only, " + ago(item.updated_at, now) : undefined
+                  }
                   testID={"chat-" + item.id}
                   onPress={() => open(item)}
                   style={({ pressed }) => [

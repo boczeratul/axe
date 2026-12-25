@@ -99,8 +99,12 @@ export function Message({
     <View
       style={{
         alignItems: align,
+        width: "100%",
+        maxWidth: k.bubbleMax + k.bubbleGap + k.space12px,
+        alignSelf: align,
         paddingVertical: 6,
-        paddingHorizontal: 12,
+        paddingLeft: own ? k.bubbleGap : k.space12px,
+        paddingRight: own ? k.space12px : k.bubbleGap,
         gap: 5,
         backgroundColor: highlight ? c.tint : "transparent",
       }}
@@ -110,7 +114,7 @@ export function Message({
         testID={`bubble-${m.id}`}
         onLongPress={f.deleted ? undefined : menu}
         style={{
-          maxWidth: "94%",
+          maxWidth: "100%",
           alignSelf: align,
           paddingHorizontal: k.space12px,
           paddingVertical: 10,

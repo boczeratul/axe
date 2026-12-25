@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Chat, BotSummary } from "@axe-os/api-types";
-import { sections, botInitials, subtitle } from "./railModel";
+import { sections, botInitials, subtitle, title } from "./railModel";
 
 function chat(id: number, principals = ["owner", "bot:cedar"], patch: Partial<Chat> = {}): Chat {
   return {
@@ -55,4 +55,11 @@ it("keeps a just-read thread's parent ranked until navigation", () => {
   expect(sections(chats, []).rows[0]).toMatchObject({ chat: { id: 2 } });
   expect(subtitle(chat(1, undefined, { status: "working" }), 2)).toBe("Working… · 2 threads");
   expect(botInitials("bot:🌲-trail")).toBe("🌲T");
+});
+
+it("cleans auto-derived Markdown titles and falls back to the thread id", () => {
+  expect(title(chat(10, pair, { kind: "thread", title: "> ## **Bridge** [survey](doc:map)" }))).toBe(
+    "Bridge survey",
+  );
+  expect(title(chat(10, pair, { kind: "thread", title: "" }))).toBe("Thread #10");
 });
