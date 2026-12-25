@@ -1,6 +1,6 @@
 import { metrics as k } from "./tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, FlatList, Pressable, View } from "react-native";
+import { ActivityIndicator, AppState, FlatList, Pressable, useWindowDimensions, View } from "react-native";
 import { botsOf, flagsOf, isReadOnly, type Chat, type ChatMessage } from "@axe-os/api-types";
 import { useSession, useView } from "./session";
 import { draftId, type Target } from "./model";
@@ -31,6 +31,7 @@ export function Conversation(props: Props) {
     target.kind === "reply" ? target.root : hub.getMessages(parentId).find((m) => m.id === chat?.root_message_id),
   );
   const c = useColors();
+  const large = useWindowDimensions().fontScale >= 1.6;
   const status = chat && state(chat);
   const idle = status === "Idle";
   const readOnly = !!chat && (!!chat.archived_at || isReadOnly(chat));
@@ -88,12 +89,12 @@ export function Conversation(props: Props) {
               }}
             />
           ) : null}
-          {chat && (
+          {chat && !large && (
             <Hint numberOfLines={1} style={{ fontWeight: "600", flexShrink: 1 }}>
               {botsOf(chat)[0] ?? title(chat)}
             </Hint>
           )}
-          <Hint numberOfLines={1}>{status}</Hint>
+          <Hint style={{ flexShrink: 1 }}>{status}</Hint>
         </View>
       )}
       {!readOnly && (

@@ -299,7 +299,9 @@ final class ChatTests: XCTestCase {
             hinge.angle = .pi
             XCTAssertTrue(left.wait(for: \.isHittable, toEqual: true, timeout: 8))
             XCUIDevice.shared.orientation = .landscapeLeft
-            XCTAssertTrue(left.isHittable && right.isHittable)
+            // UIKit reports orientation before the keyboard finishes rotating.
+            expectation(for: NSPredicate { _, _ in left.isHittable && right.isHittable }, evaluatedWith: app)
+            waitForExpectations(timeout: 8)
             XCTAssertEqual(left.value as? String, "Main draft")
             XCTAssertEqual(right.value as? String, "Thread draft kept")
             capture("Landscape drafts")

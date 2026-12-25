@@ -1,6 +1,6 @@
 import { metrics as k } from "./tokens";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, TextInput, useWindowDimensions, View } from "react-native";
 import { getDocumentAsync } from "expo-document-picker";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { File } from "expo-file-system";
@@ -29,6 +29,7 @@ export function Composer({
   const id = draftId(target);
   const c = useColors();
   const voice = useVoice(id);
+  const large = useWindowDimensions().fontScale >= 1.6;
   const [uploading, setUploading] = useState(false);
   function change(patch: Partial<Draft>) {
     drafts.set(id, { ...drafts.get(id), ...patch, error: undefined, key: undefined });
@@ -63,6 +64,14 @@ export function Composer({
     if (!drafts.get(id).error) sent();
   }
   const disabled = draft.busy || uploading || (!draft.text.trim() && !draft.attachments.length);
+  const attachButton = (
+    <Icon
+      label="Attach"
+      name="plus"
+      disabled={uploading || draft.busy}
+      onPress={() => actionSheet({ "Photo Library": () => attach(true), Files: () => attach(false) })}
+    />
+  );
   if (voice && voice.phase !== "notice" && voice.phase !== "options") {
     return (
       <View style={{ paddingHorizontal: k.composerInsetNarrow, paddingVertical: 8 }}>
@@ -123,6 +132,7 @@ export function Composer({
           s.row,
           {
             alignItems: "flex-end",
+            flexWrap: large ? "wrap" : "nowrap",
             borderColor: c.line,
             borderWidth: 1,
             borderRadius: draft.text.includes("\n") ? k.composerRadiusMulti : k.composerRadiusSingle,
@@ -134,12 +144,7 @@ export function Composer({
           },
         ]}
       >
-        <Icon
-          label="Attach"
-          name="plus"
-          disabled={uploading || draft.busy}
-          onPress={() => actionSheet({ "Photo Library": () => attach(true), Files: () => attach(false) })}
-        />
+        {!large && attachButton}
         <TextInput
           testID={"compose-" + id}
           accessibilityLabel="Message"
@@ -153,7 +158,7 @@ export function Composer({
             if (!draft.busy) change({ text });
           }}
           style={[
-            s.flex,
+            large ? { width: "100%", paddingHorizontal: k.bubbleInset } : s.flex,
             {
               color: c.ink,
               fontSize: k.textBody,
@@ -163,6 +168,12 @@ export function Composer({
             },
           ]}
         />
+        {large && (
+          <>
+            {attachButton}
+            <View style={s.flex} />
+          </>
+        )}
         {!draft.busy && !uploading && <VoiceButtons id={id} />}
         {draft.busy || uploading ? (
           <ActivityIndicator style={{ width: 44, height: 44 }} />
