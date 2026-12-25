@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { metrics as k } from "./tokens";
 import { Previews } from "./Preview";
 import { anchoredOffset, minimumCap, previewCap } from "./collapse";
@@ -34,9 +35,9 @@ export function Conversation(props: Props) {
   );
   const c = useColors();
   const large = useWindowDimensions().fontScale >= 1.6;
-  const status = chat && state(chat);
-  const idle = status === "Idle";
   const readOnly = !!chat && (!!chat.archived_at || isReadOnly(chat));
+  const status = chat && !readOnly && state(chat);
+  const idle = status === "Idle";
   const scroll = useRef<FlatList<ChatMessage>>(null);
   const end = useCallback(() => scroll.current?.scrollToOffset({ offset: 0, animated: false }), []);
   const [atEnd, setAtEnd] = useState(true);
@@ -193,6 +194,8 @@ function History({
 }: HistoryProps) {
   const { hub, drafts } = useSession();
   const c = useColors();
+  const { bottom } = useSafeAreaInsets();
+  const clearance = readOnly ? bottom : 0;
   const page = useView({ kind: "chat.messages", chatId: chat.id, limit: 50 });
   // Invert the native list so offset zero is always the latest message,
   // even when changing pane widths reflows hundreds of variable-height rows.
@@ -277,7 +280,7 @@ function History({
           if (atEnd && !pending.current) list.current?.scrollToOffset({ offset: 0, animated: false });
         }}
         contentContainerStyle={{
-          paddingTop: k.dockFade,
+          paddingTop: Math.max(k.dockFade, clearance + 6),
           paddingBottom: 6,
           flexGrow: 1,
           justifyContent: "flex-end",
@@ -298,6 +301,7 @@ function History({
         }}
         onEndReached={older}
         onEndReachedThreshold={0.25}
+        ListHeaderComponent={readOnly ? <Hint style={{ paddingHorizontal: k.space2 }}>{state(chat)}</Hint> : null}
         ListFooterComponent={
           <View>
             {header}
@@ -342,7 +346,15 @@ function History({
         }}
       />
       {!atEnd && (
-        <View style={{ position: "absolute", bottom: 8, right: 10, borderRadius: 24, backgroundColor: c.nav }}>
+        <View
+          style={{
+            position: "absolute",
+            bottom: clearance + 8,
+            right: 10,
+            borderRadius: 24,
+            backgroundColor: c.nav,
+          }}
+        >
           <Icon
             name="arrow.down"
             label="Latest messages"

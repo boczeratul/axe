@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ActionSheetIOS,
   Alert,
@@ -48,6 +49,7 @@ export function Hint({ style, ...props }: TextProps) {
   return <Text {...props} style={[styles.small, { color: c.sub }, style]} />;
 }
 export function Bar({ children, style }: ViewProps) {
+  const { left, right } = useSafeAreaInsets();
   const c = useColors();
   return (
     <View
@@ -55,7 +57,11 @@ export function Bar({ children, style }: ViewProps) {
         styles.row,
         {
           minHeight: m.barHeight,
-          paddingHorizontal: m.space1,
+          // Extend the background and rule while keeping controls inside the pane's safe area.
+          marginLeft: -left,
+          marginRight: -right,
+          paddingLeft: left + m.space1,
+          paddingRight: right + m.space1,
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderColor: c.line,
         },

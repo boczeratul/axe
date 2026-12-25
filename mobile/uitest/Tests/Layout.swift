@@ -36,6 +36,11 @@ extension ChatTests {
         let pill = control("pill-\(thread)")
         XCTAssertTrue(pill.waitForExistence(timeout: 8))
         let history = control("history-\(main)")
+        let composer = control("composer-chat-\(main)")
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        let gap = app.frame.maxY - composer.frame.maxY
+        XCTAssertGreaterThanOrEqual(gap, 8)
+        XCTAssertLessThanOrEqual(gap, 17)
         let edge = history.frame.maxY
         XCTAssertLessThanOrEqual(pill.frame.maxY, edge - 27)
         // Stop the drag before lifting, then tap inside the bottom gradient.

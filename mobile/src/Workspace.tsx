@@ -225,7 +225,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const openCanvas = saved.tabs.length ? reveal : picker;
   const retained = side?.kind === "chat" && side.chat.unread > 0 && !thread?.archived_at ? side.chat : undefined;
   const rail = (close?: () => void) => (
-    <Surface color={c.nav}>
+    <Surface fullHeight color={c.nav}>
       <Rail
         chats={summary.chats}
         selected={thread ?? chat}
@@ -347,7 +347,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                       : s.flex
             }
           >
-            <Surface color={c.overlay}>
+            <Surface fullHeight color={c.overlay}>
               <Bar>
                 {!visible.rail ? (
                   <Icon
@@ -423,7 +423,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                   ]
             }
           >
-            <Surface color={c.overlay}>
+            <Surface fullHeight color={c.overlay}>
               <Bar>
                 <Icon name={split ? "xmark" : "chevron.left"} label="Close thread" onPress={close} />
                 <View style={s.flex}>
@@ -457,7 +457,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
         )}
         {displayed && (
           <View style={[s.flex, { marginLeft: split ? (vertical?.width ?? 0) : 0 }]}>
-            <Surface color={c.bg}>
+            <Surface fullHeight color={c.overlay}>
               <Canvas
                 follow={follow}
                 back={() => show(false)}

@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffect, useState } from "react";
 import { Alert, FlatList, Pressable, ActivityIndicator, TextInput, useWindowDimensions, View } from "react-native";
 import { isReadOnly, isThread, type Chat } from "@axe-os/api-types";
@@ -294,6 +295,7 @@ export function Rail({
     if (r.ok) open(r.value);
     else problem(r.error);
   }
+  const { bottom } = useSafeAreaInsets();
   return (
     <View style={[s.flex, { backgroundColor: c.nav }]}>
       <Bar>
@@ -337,7 +339,7 @@ export function Rail({
         }
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 24 }}
+        contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: bottom + 12 }}
         renderItem={({ item: row }) => {
           if (row.kind === "header") return <Section name="Read-only" count={row.count} />;
           if (row.kind === "bot")

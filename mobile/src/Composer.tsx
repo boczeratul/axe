@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { metrics as k } from "./tokens";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, TextInput, useWindowDimensions, View } from "react-native";
@@ -26,6 +27,10 @@ export function Composer({
 }) {
   const { hub, drafts, auth } = useSession();
   const draft = useDraft(target);
+  // The pane ends at the keyboard when it is open. Otherwise clear the
+  // home indicator and move the pill in slightly at rounded corners.
+  const { bottom } = useSafeAreaInsets();
+  const paddingBottom = Math.max(8, Math.min(bottom, 16));
   const id = draftId(target);
   const c = useColors();
   const voice = useVoice(id);
@@ -74,13 +79,13 @@ export function Composer({
   );
   if (voice && voice.phase !== "notice" && voice.phase !== "options") {
     return (
-      <View style={{ paddingHorizontal: k.composerInsetNarrow, paddingVertical: 8 }}>
+      <View style={{ paddingHorizontal: k.composerInsetNarrow, paddingTop: 8, paddingBottom }}>
         <VoicePanel id={id} state={voice} />
       </View>
     );
   }
   return (
-    <View style={{ paddingHorizontal: k.composerInsetNarrow, paddingTop: 6, paddingBottom: 8, gap: 4 }}>
+    <View style={{ paddingHorizontal: bottom ? 16 : k.composerInsetNarrow, paddingTop: 6, paddingBottom, gap: 4 }}>
       {voice && <VoicePanel id={id} state={voice} />}
       {draft.quote && (
         <View style={[s.row, { paddingLeft: 12, borderLeftWidth: 2, borderColor: c.sub }]}>
@@ -128,6 +133,7 @@ export function Composer({
         </Pressable>
       )}
       <View
+        testID={"composer-" + id}
         key={large ? "stacked" : "inline"}
         style={[
           {
