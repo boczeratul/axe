@@ -22,7 +22,7 @@ export const state = (chat: Chat) =>
           : "Idle";
 const rank = (a: Chat, b: Chat) =>
   Number(b.unread > 0) - Number(a.unread > 0) || b.updated_at.localeCompare(a.updated_at) || b.id - a.id;
-function Filter({ q, setQ, placeholder }: { q: string; setQ: (q: string) => void; placeholder: string }) {
+export function Filter({ q, setQ, placeholder }: { q: string; setQ: (q: string) => void; placeholder: string }) {
   const c = useColors();
   return (
     <View style={[s.row, { backgroundColor: c.own, borderRadius: 13, paddingHorizontal: 12, gap: 8, margin: 12 }]}>
@@ -112,6 +112,7 @@ export function Rail({
   selected,
   open,
   browse,
+  picker,
   controlPlane,
   showCanvas,
   disconnect,
@@ -119,6 +120,7 @@ export function Rail({
 }: {
   chats: Chat[];
   selected?: Chat;
+  picker: () => void;
   controlPlane: () => void;
   showCanvas?: () => void;
   disconnect: () => void;
@@ -166,6 +168,7 @@ export function Rail({
         <Label numberOfLines={1} style={[s.title, s.flex, { textAlign: "center" }]}>
           {archived ? "Archived" : "Chats"}
         </Label>
+        <Icon name="square.grid.2x2" label="Open Canvas" onPress={picker} />
         <Icon
           name="ellipsis.circle"
           label="Connection"

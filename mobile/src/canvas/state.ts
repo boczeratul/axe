@@ -1,9 +1,22 @@
+import { isStoreWidgetId } from "../../../desktop/src/shared/canvas/store-widgets";
+import { overviews } from "./catalog";
 import { computePixelLayout } from "../../../desktop/src/renderer/canvas/canvas-layout";
 import { clampRatio } from "../../../desktop/src/shared/canvas/split-tree";
 import { isControlPlaneUrl, validateBrowserUrl } from "../../../desktop/src/shared/browser";
 import type { Resource } from "./links";
 export type Selection = {
   section?: string;
+  owner?: string;
+  label?: string;
+  sort?: "updated" | "created" | "id";
+  q?: string;
+  node?: string;
+  bot?: string;
+  source?: string;
+  range?: string;
+  breakdown?: string;
+  open?: string;
+  lens?: "you" | "runs";
   run?: number;
   version?: string;
   filter?: string;
@@ -65,6 +78,12 @@ export function restore(raw: string | null, server: string): CanvasState {
       for (const { id, resource: r, view } of tab.panes) {
         if (!id || !view) return empty;
         switch (r.kind) {
+          case "overview":
+            if (!Object.hasOwn(overviews, r.name)) return empty;
+            break;
+          case "widget":
+            if (typeof r.id !== "string" || !isStoreWidgetId(r.id)) return empty;
+            break;
           case "portal":
           case "web":
             if (!validateBrowserUrl(r.url).ok || (r.kind === "portal" && !isControlPlaneUrl(r.url, server)))

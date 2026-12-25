@@ -138,6 +138,12 @@ export function Message({ m, readOnly, quoted, answered, onReply, onThread, foll
                 key={ref}
                 accessibilityRole="link"
                 testID={ref}
+                accessibilityLabel={ref}
+                style={
+                  ref.startsWith("widget:")
+                    ? [s.pill, { backgroundColor: c.tint, minHeight: 44, justifyContent: "center" }]
+                    : undefined
+                }
                 onLongPress={() => follow(ref, true)}
                 onPress={() => follow(ref)}
               >

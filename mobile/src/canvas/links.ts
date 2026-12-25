@@ -1,3 +1,5 @@
+import { isStoreWidgetId } from "../../../desktop/src/shared/canvas/store-widgets";
+import type { Overview } from "./catalog";
 import {
   isActiveServerBlobOrigin,
   isControlPlaneUrl,
@@ -9,6 +11,8 @@ import { parseRef, portalPath } from "../../../desktop/src/shared/refs";
 import { chatLink } from "../model";
 
 export type Resource =
+  | { kind: "overview"; name: Overview }
+  | { kind: "widget"; id: string }
   | { kind: "doc"; path: string; version?: string; anchor?: string }
   | { kind: "task"; id: number }
   | { kind: "blob"; hash: string; name?: string }
@@ -21,7 +25,7 @@ export type Link =
   | { kind: "external"; url: string }
   | { kind: "anchor"; hash: string }
   | { kind: "denied" };
-export type Follow = (href: string, menu?: boolean) => void;
+export type Follow = (href: string, menu?: boolean, run?: number) => void;
 const denied = { kind: "denied" } as const;
 const hash = /^[0-9a-f]{64}$/i;
 function doc(path: string, url: URL): Link {
@@ -41,6 +45,7 @@ export function route(input: string, server: string): Link {
   if (/^(mailto|tel|sms):/i.test(raw)) return { kind: "external", url: raw };
   try {
     const ref = parseRef(raw);
+    if (ref?.kind === "widget") return isStoreWidgetId(ref.id) ? { kind: "widget", id: ref.id } : denied;
     if (ref?.kind === "blob") return hash.test(ref.id) ? { kind: "blob", hash: ref.id.toLowerCase() } : denied;
     if (ref?.kind === "tunnel")
       return /^[a-z0-9][a-z0-9-]*$/i.test(ref.id) ? { kind: "tunnel", tunnel: ref.id, next: "/" } : denied;

@@ -10,7 +10,7 @@ it.each([
   ["blob:" + hash, "blob"],
   ["chat:2", "chat"],
   ["bot:cedar", "bot"],
-  ["widget:map", "doc"],
+  ["widget:map", "widget"],
   ["tunnel:demo", "tunnel"],
   ["goal:trail", "portal"],
   ["routine:3", "portal"],

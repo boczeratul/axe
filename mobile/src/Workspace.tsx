@@ -24,6 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isReadOnly, isThread, threadTitleProblem, type Chat, type ChatMessage } from "@axe-os/api-types";
 import { useSession, useView } from "./session";
 import { randomUUID } from "expo-crypto";
+import { Picker } from "./canvas/Picker";
 import { Canvas, Preview } from "./canvas/Canvas";
 import { route } from "./canvas/links";
 import { place, type Pane } from "./canvas/state";
@@ -44,6 +45,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const { hub, auth, canvas } = useSession();
   const saved = useSyncExternalStore(canvas.subscribe, canvas.get);
   const [showing, show] = useState(!!saved.tabs.length);
+  const [picking, pick] = useState(false);
   const [preview, previewItem] = useState<Pane>();
   const displayed = showing && !!saved.tabs.length;
   const summary = useView({ kind: "chats.summary" });
@@ -63,10 +65,16 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const owner = useSyncExternalStore(voice.subscribe, voice.activeKey);
   const sideId = side && draftId(side);
   // Keep the recording controls reachable across a fold, even after keyboard blur.
+  const besideThread = displayed && !!side && mode !== "compact";
   const visible = displayed
-    ? { rail: mode === "three", main: mode !== "compact", thread: false }
+    ? { rail: mode === "three", main: mode !== "compact" && !besideThread, thread: besideThread }
     : panes(width, !!side, owner ? (owner === sideId ? "thread" : "main") : focus);
-  useLayoutEffect(() => () => voice.cancel(), [voice, selected?.id, sideId, drawer, browser, displayed, !!preview]);
+  const covered=!!preview||picking||!!browser||drawer;
+  const hiddenComposer=displayed&&mode==="compact";
+  useLayoutEffect(
+    () => () => voice.cancel(),
+    [voice, selected?.id, sideId, covered, hiddenComposer],
+  );
   const chat =
     selected && (summary.chats.find((x) => x.id === selected.id) ?? hub.getChat(selected.id) ?? selected);
   const thread =
@@ -107,6 +115,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
     setDrawer(false);
     previewItem(undefined);
     setFocus(null);
+    pick(false);
     show(true);
   }, []);
   const put = useCallback(
@@ -117,7 +126,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
     [canvas, reveal],
   );
   const follow = useCallback(
-    async (raw: string, menu = false) => {
+    async (raw: string, menu = false, run?: number) => {
       const link = route(raw, auth.server);
       switch (link.kind) {
         case "chat": {
@@ -143,7 +152,11 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
         case "denied":
           return problem("This link cannot be opened here.");
         default: {
-          const pane = { id: randomUUID(), resource: link, view: {} };
+          const pane = {
+            id: randomUUID(),
+            resource: link,
+            view: run && link.kind === "task" ? { section: "Runs", run } : {},
+          };
           if (menu)
             return actionSheet({ "Open in pane": () => put(pane, false), "New tab": () => put(pane, true) });
           Keyboard.dismiss();
@@ -156,8 +169,8 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   useEffect(() => {
     if (link) void follow(link);
   }, [link, follow]);
-  const mainId = visible.main && !drawer && !browser ? chat?.id : undefined;
-  const threadId = visible.thread && !drawer && !browser ? thread?.id : undefined;
+  const mainId = visible.main && !covered ? chat?.id : undefined;
+  const threadId = visible.thread && !covered ? thread?.id : undefined;
   useEffect(() => {
     hub.setViewing([mainId, threadId].filter((id): id is number => !!id));
   }, [hub, mainId, threadId]);
@@ -205,6 +218,12 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       target.archived_at ? undefined : archive,
     );
   };
+  const picker = () => {
+    Keyboard.dismiss();
+    setDrawer(false);
+    pick(true);
+  };
+  const openCanvas = saved.tabs.length ? reveal : picker;
   const rail = (close?: () => void) => (
     <Rail
       chats={summary.chats}
@@ -214,6 +233,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
         setDrawer(false);
         browse(t);
       }}
+      picker={picker}
       controlPlane={() =>
         put(
           { id: randomUUID(), resource: { kind: "portal", url: new URL("/", auth.server).href }, view: {} },
@@ -225,7 +245,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       close={close}
     />
   );
-  const split = (visible.thread || displayed) && visible.main;
+  const split = (visible.thread || displayed) && (visible.main || besideThread);
   const vertical = region && region.height > region.width && region.height > 0 ? region : null;
   const mainWidth = vertical && split ? Math.max(0, vertical.x - insets.left) : undefined;
   // When UIKit reserves a horizontal band, keep both panes together in
@@ -255,11 +275,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       }}
     >
       {Regions && (
-        <Regions
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}
-          onRegion={(e) => setRegion(e.nativeEvent)}
-        />
+        <Regions pointerEvents="none" style={StyleSheet.absoluteFill} onRegion={(e) => setRegion(e.nativeEvent)} />
       )}
       {!!summary.error && (
         <Pressable onPress={() => hub.applyEvent({ type: "resync" })}>
@@ -321,9 +337,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
               <Label numberOfLines={1} style={[s.title, s.flex]}>
                 {title(chat)}
               </Label>
-              {!!saved.tabs.length && !displayed && (
-                <Icon name="rectangle.split.2x1" label="Canvas" onPress={reveal} />
-              )}
+              {!displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
               {chat.archived_at ? (
                 <Icon
                   name="tray.and.arrow.up"
@@ -345,7 +359,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
             </Bar>
             <Conversation
               target={{ kind: "chat", chat }}
-              active={visible.main && !drawer && !browser}
+              active={visible.main && !covered}
               onFocus={() => setFocus("main")}
               onBlur={() => setFocus((f) => (f === "main" ? null : f))}
               onThread={reply}
@@ -363,9 +377,9 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
               !visible.thread
                 ? hidden
                 : [
-                    s.flex,
+                    besideThread ? { width: mainWidth || Math.min(360, width * 0.48) } : s.flex,
                     {
-                      marginLeft: vertical?.width ?? 0,
+                      marginLeft: besideThread ? 0 : (vertical?.width ?? 0),
                       borderLeftWidth: split ? StyleSheet.hairlineWidth : 0,
                       borderColor: c.line,
                     },
@@ -380,14 +394,14 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                   {thread?.title ?? (side.kind === "reply" ? "Reply in thread" : "New thread")}
                 </Label>
               </View>
-              {!!saved.tabs.length && <Icon name="rectangle.split.2x1" label="Canvas" onPress={reveal} />}
+              {!displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
               {thread && !isReadOnly(thread) && (
                 <Icon name="ellipsis.circle" label="Thread actions" onPress={() => menu(thread)} />
               )}
             </Bar>
             <Conversation
               target={thread ? { kind: "chat", chat: thread } : side}
-              active={visible.thread && !drawer && !browser}
+              active={visible.thread && !covered}
               onFocus={() => setFocus("thread")}
               onBlur={() => setFocus((f) => (f === "thread" ? null : f))}
               follow={follow}
@@ -406,12 +420,19 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
             <Canvas
               follow={follow}
               back={() => show(false)}
-              thread={!!side}
-              covered={!!preview || !!browser || drawer}
+              picker={picker}
+              thread={!!side && !besideThread}
+              covered={covered}
             />
           </View>
         )}
       </View>
+      {picking && (
+        <Picker
+          close={() => pick(false)}
+          open={(resource) => put({ id: randomUUID(), resource, view: {} }, true)}
+        />
+      )}
       {preview && <Preview key={preview.id} pane={preview} set={previewItem} follow={follow} place={put} />}
       {drawer && !visible.rail && (
         <View style={[StyleSheet.absoluteFill, { flexDirection: "row" }]} accessibilityViewIsModal>

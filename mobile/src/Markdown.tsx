@@ -19,6 +19,30 @@ export const Markdown = memo(function Markdown({
     return tokens.map((t, i) => {
       const children = "tokens" in t && t.tokens ? inline(t.tokens ?? []) : "text" in t ? t.text : t.raw;
       switch (t.type) {
+        case "text":
+          if (typeof children === "string" && children.includes("widget:"))
+            return (
+              <Text key={i}>
+                {children.split(/(\bwidget:[a-z0-9][a-z0-9._-]{0,63}\b)/g).map((part, index) =>
+                  index % 2 ? (
+                    <Text
+                      key={index}
+                      accessibilityRole="link"
+                      accessibilityLabel={part}
+                      onPress={() => follow(part)}
+                      onLongPress={() => follow(part, true)}
+                      style={{ color: c.accent, backgroundColor: c.tint }}
+                    >
+                      {" "}
+                      {part}{" "}
+                    </Text>
+                  ) : (
+                    part
+                  ),
+                )}
+              </Text>
+            );
+          return <Text key={i}>{children}</Text>;
         case "strong":
           return (
             <Text key={i} style={{ fontWeight: "700" }}>

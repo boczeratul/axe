@@ -1,3 +1,6 @@
+import { Tasks, Cost, Runs, Attention } from "./overview/Work";
+import { Goals, Fleet, Services } from "./overview/Operations";
+import { Pulse } from "./overview/Pulse";
 import type { ComponentType } from "react";
 import type { Resource, Follow } from "./links";
 import type { Pane, Selection } from "./state";
@@ -5,6 +8,8 @@ import type { Viewer } from "./common";
 import { DocPane } from "./DocPane";
 import { FilePane } from "./FilePane";
 import { TaskPane } from "./TaskPane";
+import { overviews } from "./catalog";
+import { WidgetPane } from "./Picker";
 import { WebPane } from "./WebPane";
 
 type Registry = {
@@ -14,6 +19,8 @@ type Registry = {
   };
 };
 export const registry: Registry = {
+  widget: { title: (r) => "widget:" + r.id, component: WidgetPane },
+  overview: { title: (r) => overviews[r.name], component: OverviewPane },
   doc: { title: (r) => r.path.split("/").pop() || r.path, component: DocPane },
   task: { title: (r) => "Task #" + r.id, component: TaskPane },
   blob: { title: (r) => r.name || "File · " + r.hash.slice(0, 8), component: FilePane },
@@ -41,4 +48,18 @@ export function ViewerPane({
   const { resource, view } = pane;
   const Component = entry(resource).component;
   return <Component key={pane.id} resource={resource} view={view} change={change} follow={follow} />;
+}
+const pages = {
+  tasks: Tasks,
+  cost: Cost,
+  runs: Runs,
+  attention: Attention,
+  services: Services,
+  goals: Goals,
+  fleet: Fleet,
+  pulse: Pulse,
+};
+function OverviewPane(props: Viewer<"overview">) {
+  const Page = pages[props.resource.name];
+  return <Page {...props} />;
 }

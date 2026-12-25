@@ -42,11 +42,13 @@ export function Preview({
   );
 }
 export function Canvas({
+  picker,
   back,
   follow,
   thread,
   covered,
 }: {
+  picker: () => void;
   back: () => void;
   follow: Follow;
   thread: boolean;
@@ -60,7 +62,7 @@ export function Canvas({
   const drag = useRef(0);
   const c = useColors();
   useEffect(() => {
-    const changes = AppState.addEventListener("change", (s) => setForeground(s !== "background"));
+    const changes = AppState.addEventListener("change", (s) => setForeground(s === "active"));
     return () => changes.remove();
   }, []);
   const tab = state.tabs[state.active];
@@ -121,6 +123,7 @@ export function Canvas({
             </Pressable>
           ))}
         </ScrollView>
+        <Icon name="plus" label="Open Canvas" id="Add tab" onPress={picker} />
         <Icon name="xmark" label="Close pane" onPress={() => close(tab.focus)} />
       </Bar>
       {tab.panes.length === 2 && (
