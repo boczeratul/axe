@@ -8,7 +8,7 @@ work=$(mktemp -d /tmp/axe-ios.XXXXXXXX)
 device=
 server=
 relay=
-tests=(-only-testing:Check/ChatTests/testCollapse -only-testing:Check/ChatTests/testConversation -only-testing:Check/ChatTests/testBubbleLayout)
+tests=(-only-testing:Check/ChatTests/testHistory -only-testing:Check/ChatTests/testCollapse -only-testing:Check/ChatTests/testConversation -only-testing:Check/ChatTests/testBubbleLayout)
 auth_flag=--no-auth
 mode=${1:-}
 if [[ "$mode" == --overviews ]]; then

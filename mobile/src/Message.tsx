@@ -102,6 +102,7 @@ export function Message({
   return (
     <View
       ref={row}
+      testID={highlight ? `highlight-${m.id}` : undefined}
       style={{
         alignItems: align,
         width: "100%",
@@ -117,6 +118,7 @@ export function Message({
       {!f.deleted && !!m.reply_to && (
         <Pressable
           accessibilityRole="button"
+          testID={`quote-${m.id}`}
           onPress={() => jump?.(m.reply_to!)}
           style={{ minHeight: 44, justifyContent: "center", maxWidth: "100%" }}
         >

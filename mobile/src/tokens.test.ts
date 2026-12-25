@@ -29,3 +29,11 @@ it("keeps secondary text at 4.5:1 across both palettes", () => {
     }
   }
 });
+
+it("uses Desktop's pre background for chat in both themes", () => {
+  for (const c of [light, dark]) {
+    expect(c.code).toBe(c.tile);
+    expect(c.code).not.toBe(c.own);
+  }
+  expect(luminance(dark.code)).toBeGreaterThan(luminance(dark.bot));
+});

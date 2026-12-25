@@ -61,4 +61,55 @@ extension ChatTests {
         tap("chat-1")
         XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Show more", timeout: 5))
     }
+
+    func testHistory() async throws {
+        if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = .pi }
+        app.terminate()
+        let path = "chats/2/messages"
+        let body = "North ridge\n\n```sh\ntrail inspect\n```\n\n" + String(repeating: "Check the trail.\n", count: 50)
+        let original = try await api(path, ["actor": "bot:birch", "text": body, "client": "fixture"])
+        let id = try XCTUnwrap(original["id"] as? Int)
+        // Put the quoted row beyond the initial 50-message fetch.
+        for i in 1...52 {
+            try await api(path, ["actor": "bot:birch", "text": "Waypoint \(i)", "client": "fixture"])
+        }
+        let response = try await api(path, ["actor": "bot:birch", "text": "Check this route",
+                                            "reply_to": id, "client": "fixture"])
+        let reply = try XCTUnwrap(response["id"] as? Int)
+        func unread() async throws -> Int {
+            let chat = try await api("chats/2")
+            return try XCTUnwrap(chat["unread"] as? Int)
+        }
+        func waitUntilRead() async throws {
+            for _ in 0..<30 {
+                if try await unread() == 0 { return }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            XCTFail("Newest message was not marked read")
+        }
+        let initial = try await unread()
+        XCTAssertGreaterThan(initial, 50)
+        connect()
+        tap("chat-2")
+        let quote = control("quote-\(reply)")
+        XCTAssertTrue(quote.waitForExistence(timeout: 8))
+        try await waitUntilRead()
+        let toggle = control("toggle-\(id)")
+        XCTAssertFalse(toggle.exists)
+        quote.tap()
+        let highlight = control("highlight-\(id)")
+        XCTAssertTrue(highlight.waitForExistence(timeout: 3))
+        XCTAssertTrue(highlight.frame.intersects(control("history-2").frame))
+        XCTAssertTrue(toggle.isHittable)
+        XCTAssertEqual(toggle.label, "Show more")
+        capture("Quoted older preview")
+        XCTAssertTrue(highlight.waitForNonExistence(timeout: 5))
+        try await api(path, ["actor": "bot:birch", "text": "New trail report", "client": "fixture"])
+        try await Task.sleep(for: .seconds(1))
+        let pending = try await unread()
+        XCTAssertEqual(pending, 1)
+        tap("Latest messages")
+        XCTAssertTrue(app.staticTexts["New trail report"].firstMatch.waitForExistence(timeout: 5))
+        try await waitUntilRead()
+    }
 }

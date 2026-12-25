@@ -24,7 +24,7 @@ export const dark = {
   "info": "#a6bfe1",
   "warning": "#e2bd7e",
   "danger": "#eda5a0",
-  "code": "#181818"
+  "code": "#242424"
 } as const;
 export const light = {
   "chart": "#147762",
@@ -51,7 +51,7 @@ export const light = {
   "info": "#405f89",
   "warning": "#775616",
   "danger": "#a23f38",
-  "code": "#f6f6f7"
+  "code": "#f4f4f4"
 } as const;
 export const metrics = {
   "textH1": 26,

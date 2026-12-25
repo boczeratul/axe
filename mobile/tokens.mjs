@@ -49,7 +49,8 @@ const colors = {
   info: "status-info",
   warning: "status-warning",
   danger: "status-danger",
-  code: "code-bg",
+  // Desktop chat uses the global pre rule, distinct from the file viewer.
+  code: "surface-2",
 };
 function palette(vars) {
   return Object.fromEntries(Object.entries(colors).map(([role, key]) => [role, resolve(vars, key)]));
