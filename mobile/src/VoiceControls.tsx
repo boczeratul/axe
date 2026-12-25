@@ -1,7 +1,7 @@
-import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from "react";
+import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Keyboard, Linking, Modal, Pressable, ScrollView, View } from "react-native";
 import { requireNativeModule, NativeModule } from "expo";
-import { type Device, VoiceInput, type VoiceEvent, languages } from "./voice";
+import { type Device, VoiceInput, type VoiceEvent, languages, maxBars } from "./voice";
 import { useSession } from "./session";
 import { Hint, Icon, Label, styles as s, useColors } from "./ui";
 
@@ -44,6 +44,7 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
   const { drafts } = useSession();
   const voice = useContext(VoiceContext);
   const cancel = () => voice.cancel(id);
+  const [bars, setBars] = useState(20);
   if (state.phase === "notice")
     return (
       <View style={[s.row, { paddingLeft: 10 }]}>
@@ -67,7 +68,7 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
     const { language, status, removable } = state;
     const downloading = status === "installing";
     const label = languages.find((l) => l.id === language)?.label;
-    const progress = Math.round(100 * (state.progress ?? 0));
+    const progress = Math.min(100, Math.max(0, Math.round(100 * (state.progress ?? 0))));
     const detail = {
       checking: "Checking model…",
       installed: "Installed on this device",
@@ -171,17 +172,20 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
           />
           <View
             style={[s.row, s.flex, { marginHorizontal: 10, gap: 2 }]}
+            onLayout={({ nativeEvent }) =>
+              setBars(Math.max(1, Math.min(maxBars, Math.floor(nativeEvent.layout.width / 6))))
+            }
             accessible
             accessibilityLabel="Microphone level"
             accessibilityValue={{ text: Math.round((state.levels.at(-1) ?? 0) * 100) + "%" }}
           >
-            {Array.from({ length: 20 }, (_, i) => (
+            {Array.from({ length: bars }, (_, i) => (
               <View
                 key={i}
                 style={{
                   flex: 1,
                   borderRadius: 3,
-                  height: 3 + 23 * (state.levels[state.levels.length - 20 + i] ?? 0),
+                  height: 3 + 23 * (state.levels[state.levels.length - bars + i] ?? 0),
                   backgroundColor: c.danger,
                 }}
               />

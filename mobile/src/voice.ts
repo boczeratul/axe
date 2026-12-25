@@ -7,6 +7,7 @@ import {
 import type { Draft } from "./model";
 
 export type Language = Exclude<VoiceLanguage, "auto">;
+export const maxBars = 120;
 export const languages = VOICE_LANGUAGES.filter((l) => l.id !== "auto");
 type Action = "record" | "options" | "download" | "release";
 type Model = "installed" | "available" | "downloading" | "unsupported";
@@ -140,7 +141,7 @@ export class VoiceInput {
         return this.show({
           phase: "recording",
           ms: event.ms,
-          levels: [...state.levels.slice(-19), event.level],
+          levels: [...state.levels.slice(1 - maxBars), event.level],
         });
       case "stopped":
         if (state.phase !== "stopping") return;
