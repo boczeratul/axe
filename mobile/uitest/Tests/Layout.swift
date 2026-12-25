@@ -3,14 +3,16 @@ import XCTest
 extension ChatTests {
     func testBubbleLayout() async throws {
         if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = .pi }
-        // The isolated server starts with a single direct chat.
+        // Use the first direct chat on the isolated server.
         let direct = try await api("chats/1")
         let members = try XCTUnwrap(direct["members"] as? [[String: Any]])
         let sender = try XCTUnwrap(members.compactMap { $0["principal"] as? String }.first { $0.hasPrefix("bot:") })
         let main = try XCTUnwrap(direct["id"] as? Int)
         let post = "chats/\(main)/messages"
         // Give the list room to scroll even on the unfolded display.
-        try await api(post, ["actor": sender, "text": String(repeating: "Trail marker\n", count: 80), "client": "fixture"])
+        for _ in 0..<6 {
+            try await api(post, ["actor": sender, "text": "Trail marker", "client": "fixture"])
+        }
         let root = try await api(post, ["actor": sender, "text": "Trail notes", "client": "fixture"])
         let message = try XCTUnwrap(root["id"] as? Int)
         let result = try await api("\(post)/\(message)/thread", ["title": "Trail notes"])
@@ -54,6 +56,9 @@ extension ChatTests {
         XCTAssertTrue(control("time-\(ids[1])").waitForExistence(timeout: 8))
         capture("Code blocks in conversation")
         for id in app.frame.width >= 640 ? ids : [ids[1]] {
+            // Measure the natural gaps with all Markdown visible.
+            let toggle = control("toggle-\(id)")
+            if toggle.exists && toggle.label == "Show more" { toggle.tap() }
             let bubble = control("bubble-\(id)")
             let time = control("time-\(id)")
             XCTAssertEqual(time.frame.minY - bubble.frame.minY, 10, accuracy: 1)

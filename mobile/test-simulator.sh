@@ -8,7 +8,7 @@ work=$(mktemp -d /tmp/axe-ios.XXXXXXXX)
 device=
 server=
 relay=
-tests=(-only-testing:Check/ChatTests/testConversation -only-testing:Check/ChatTests/testBubbleLayout)
+tests=(-only-testing:Check/ChatTests/testCollapse -only-testing:Check/ChatTests/testConversation -only-testing:Check/ChatTests/testBubbleLayout)
 auth_flag=--no-auth
 mode=${1:-}
 if [[ "$mode" == --overviews ]]; then
@@ -84,6 +84,8 @@ if [[ -z "$auth_flag" ]]; then
 else
   fixture bot add cedar
   fixture chat send cedar "Welcome"
+  fixture bot add birch
+  fixture chat send birch "Second chat"
 fi
 
 device=$(xcrun simctl create "axe-ios-test-$$" \
