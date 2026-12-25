@@ -1,0 +1,17 @@
+name: Check
+targets:
+  Check:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Tests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.axe-os.check
+      GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Check:
+    build:
+      targets:
+        Check: test
+    test:
+      targets: [Check]
