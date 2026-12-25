@@ -1,6 +1,6 @@
 # Axe for iPhone and iPad
 
-This Expo app connects to one Axe server. It runs the same TypeScript data hub as Axe Desktop inside Hermes. The iOS build uses a small local Expo module to read the screen regions UIKit reserves for a fold, so use a native build instead of Expo Go.
+This Expo app connects to one Axe server. It runs the same TypeScript data hub as Axe Desktop inside Hermes. Local Expo modules handle the connection, web views and the screen regions UIKit reserves for a fold. Use a native build instead of Expo Go.
 
 ## Build and run
 
@@ -33,6 +33,20 @@ The app saves the connection and drafts in the iOS Keychain. To clear them, tap 
 
 The available width after safe area insets determines the layout. Below 640 points, navigate from list to chat to thread and swipe from the left edge to go back. At 640 points a thread opens alongside the main chat, with a drawer for the list. At 1,000 points the list stays visible. Each conversation keeps its own list and composer as the window changes size.
 
+## Canvas and the Control Plane
+
+Choose **Control Plane** from the Chats menu. The app opens the portal signed in to the connected server. Links to routines, goals, services and settings use the same session. Use **Page actions** to sign out of the portal without disconnecting chat. The app remembers that choice until you tap **Sign in**. If the session expires, the app tries to renew it once before asking you to sign in.
+
+Tap a link or attachment for a preview sheet. Swipe down to dismiss it. **Open in pane** keeps what you were reading beside the current pane. If both places are taken, it replaces the selected pane. **New tab** keeps the current tab intact. Long-press a link for the same choices. Chat and bot references take you to the conversation.
+
+- On a phone, use the back arrow or swipe from the left edge to return to chat. Tap **Canvas** to go back to your tabs. On wider screens you can switch between a thread and Canvas beside the chat.
+- When Canvas itself has at least 640 points, drag the divider to resize two panes. In a smaller window, tap the pane names to switch between them. Both return when the window widens.
+- Documents have a contents list for Markdown, version history, comments and file information. Tasks include the spec, artifacts, events and runs. Select a run to filter the trace, expand tool calls or load older history.
+- Pinch to zoom an image. Use Share or the system preview for other files. The inline text limit is 512 KiB. Document previews stop at 256 Ki characters or 512 KiB. Files over 32 MiB have no local preview.
+- Web and tunnel links open in an isolated browser. Its toolbar has back, forward, address and reload controls. **Page actions** offers **Open in Safari** and **Share**. Safari has its own sign-in. Sealed form links open in Safari because the portal view has no Desktop sealing bridge and its private scheme cannot guarantee a secure WebCrypto context.
+
+The app saves tabs, pane selections and split sizes in Keychain for the current connection. Disconnect clears them, the drafts, the cached files and the credential. Hidden panes release their subscriptions and web views. Returning to a pane reloads its data. Web pages also reload after memory pressure. Page history and unsent web form input can be lost.
+
 ## Test
 
 From the repository root, run the mobile checks.
@@ -41,6 +55,8 @@ From the repository root, run the mobile checks.
 npm run typecheck -w mobile
 npm run lint -w mobile
 npm test -w mobile
+xcrun swiftc mobile/modules/axe-layout/ios/Origin.swift mobile/native-tests/main.swift -o "$TMPDIR/axe-origin-tests"
+"$TMPDIR/axe-origin-tests"
 ```
 
 For the Release UI test, also install the repository's Rust toolchain, Python 3, XcodeGen and GNU coreutils (`brew install xcodegen coreutils`). Use the default simulator settings with the software keyboard enabled.
@@ -48,12 +64,18 @@ For the Release UI test, also install the repository's Rust toolchain, Python 3,
 ```sh
 ./mobile/test-simulator.sh
 ./mobile/test-simulator.sh iPhone-17 iOS-27-3
+./mobile/test-simulator.sh --canvas iPhone-17
 ```
 
 The default is an iPhone Duo on iOS 27.3. The script builds Axe with `scripts/cargo_shared.sh`, starts an isolated, unauthenticated server on a free loopback port and creates a disposable simulator. It checks connection, Keychain restore, live messages, replies and server-side archive state. On Duo it also checks live updates in both panes and drafts through folding and rotation. The script shuts down the server and deletes its temporary data and simulator on exit. Set `AXE_IOS_DERIVED` to choose the Xcode build cache.
+
+With `--canvas`, the script also builds the portal, enables server authentication and generates a disposable API key. The tests open chat links, switch tabs, relaunch, check sign-out and visit the main portal pages. A loopback fixture expires one session and checks that an outside page receives no key or cookie. It supplies sample log lines in place of a running node. The script checks the temporary database for unrevoked sessions before cleanup.
 
 ## Shared code and limits
 
 - `@axe-os/data-hub` owns subscriptions, paging, message and chat state, read cursors and actions. `@axe-os/api-types` supplies types and decoders. The app imports Desktop's shared frame parser, server and pairing validation, and icon. Metro resolves the mobile copy of React for the native renderer.
 - The HTTP and WebSocket transport, Keychain storage, navigation, Markdown rendering and touch controls live here. There is no Electron IPC or desktop DOM. iOS handles WebSocket control frames internally. The app pings every 15 seconds and resumes from the last delivered message after 45 seconds without a visible frame, even on a quiet connection.
-- Sealed forms, tasks and docs open in the browser, which may require a separate login. There is no embedded node, canvas, voice UI, settings section or Android build. The server has no APNs support, so the app cannot notify you while closed.
+- Add routes in `src/canvas/links.ts` and panes in `src/canvas/registry.tsx`. The app imports the Desktop reference parser, browser URL checks, split calculations and the shared document and run transcript helpers. Mobile has two panes per tab, read-only viewers and plain monospaced code. It does not run Desktop widgets.
+- Swift handles API key entry, pairing and Keychain migration. The portal uses a private WebKit scheme. Native code sends the bearer key to `POST /api/session` and keeps the returned HttpOnly cookie outside WebKit. It checks scheme, host and effective port on every authenticated request and refuses redirects. Sign-out, replacement and disconnect attempt `POST /api/session-end` before dropping the session. If the server is unreachable, local data is cleared but server revocation cannot be confirmed.
+- Ordinary browser panes have nonpersistent WebKit storage and no app bridge. HTTP is allowed for web content. This setting does not relax App Transport Security for native API requests. Prefer HTTPS.
+- There is no embedded node, voice UI or Android build. The server has no APNs support, so the app cannot notify you while closed.
