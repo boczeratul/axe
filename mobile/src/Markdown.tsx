@@ -99,7 +99,12 @@ export const Markdown = memo(function Markdown({
                 <Label style={[s.small, s.flex]}>{t.lang || "Code"}</Label>
                 <Icon name="doc.on.doc" label="Copy code" onPress={() => setStringAsync(t.text)} />
               </View>
-              <ScrollView horizontal contentContainerStyle={{ paddingBottom: 12, paddingRight: 12 }}>
+              {/* ScrollView defaults to flexGrow: 1, which inflates vertically measured Markdown rows. */}
+              <ScrollView
+                horizontal
+                style={{ flexGrow: 0 }}
+                contentContainerStyle={{ paddingBottom: 12, paddingRight: 12 }}
+              >
                 <Label selectable style={{ fontFamily: "Menlo", fontSize: 14 }}>
                   {t.text}
                 </Label>
