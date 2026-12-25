@@ -11,51 +11,35 @@ import {
 } from "react-native";
 import { SymbolView, type SFSymbol } from "expo-symbols";
 
-// Quiet surfaces, in the same order as brand-tokens.css and desktop-tokens.css.
-export const useColors = () =>
-  useColorScheme() === "dark"
-    ? {
-        bg: "#090a0b",
-        nav: "#141414",
-        bot: "#1b1b1b",
-        own: "#303030",
-        ink: "#f5f6f8",
-        sub: "#a6a8af",
-        line: "#333538",
-        accent: "#75d6c1",
-        tint: "#1b3530",
-        danger: "#ff948d",
-      }
-    : {
-        bg: "#ffffff",
-        nav: "#f8f8f8",
-        bot: "#f4f4f4",
-        own: "#e8e8e8",
-        ink: "#161719",
-        sub: "#666a71",
-        line: "#dedfe1",
-        accent: "#007565",
-        tint: "#e4f1ee",
-        danger: "#ba342c",
-      };
+import { dark, light, metrics as m } from "./tokens";
+export const useColors = () => (useColorScheme() === "dark" ? dark : light);
+export const touch = 44;
+export const inputSize = 16;
 export const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   row: { flexDirection: "row", alignItems: "center" },
-  title: { fontWeight: "600", fontSize: 17 },
-  small: { fontSize: 13 },
+  title: { fontWeight: "600", fontSize: m.textBody },
+  small: { fontSize: m.textCaption },
   field: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 14,
-    paddingHorizontal: 14,
+    borderRadius: m.radiusSm,
+    paddingHorizontal: m.space12px,
     paddingVertical: 12,
-    fontSize: 17,
-    minHeight: 46,
+    fontSize: inputSize,
+    minHeight: touch,
   },
-  pill: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, alignSelf: "flex-start" },
+  pill: {
+    minHeight: touch,
+    justifyContent: "center",
+    paddingHorizontal: m.space12px,
+    paddingVertical: m.space1,
+    borderRadius: m.radiusSm,
+    alignSelf: "flex-start",
+  },
 });
 export function Label({ style, ...props }: TextProps) {
   const c = useColors();
-  return <Text {...props} style={[{ color: c.ink, fontSize: 16 }, style]} />;
+  return <Text {...props} style={[{ color: c.ink, fontSize: m.textBody }, style]} />;
 }
 export function Hint({ style, ...props }: TextProps) {
   const c = useColors();
@@ -67,7 +51,12 @@ export function Bar({ children, style }: ViewProps) {
     <View
       style={[
         styles.row,
-        { minHeight: 55, paddingHorizontal: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line },
+        {
+          minHeight: touch,
+          paddingHorizontal: 5,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderColor: c.line,
+        },
         style,
       ]}
     >
@@ -99,14 +88,18 @@ export function Icon({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
-        width: 44,
-        height: 44,
+        width: touch,
+        height: touch,
         alignItems: "center",
         justifyContent: "center",
         opacity: disabled ? 0.35 : pressed ? 0.5 : 1,
       })}
     >
-      <SymbolView name={name} tintColor={color ?? c.ink} size={name === "arrow.up.circle.fill" ? 30 : 20} />
+      <SymbolView
+        name={name}
+        tintColor={color ?? c.ink}
+        size={name === "arrow.up.circle.fill" ? 28 : m.canvasActionIcon}
+      />
     </Pressable>
   );
 }
