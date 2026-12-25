@@ -95,6 +95,7 @@ export function Message({ m, readOnly, quoted, answered, onReply, onThread, foll
     >
       <Pressable
         accessible={false}
+        testID={`bubble-${m.id}`}
         onLongPress={f.deleted ? undefined : menu}
         style={{
           maxWidth: "94%",
@@ -179,7 +180,7 @@ export function Message({ m, readOnly, quoted, answered, onReply, onThread, foll
             )}
           </>
         )}
-        <Hint style={{ fontSize: 12 }}>
+        <Hint testID={`time-${m.id}`} style={{ fontSize: 12 }}>
           {own ? "" : m.sender.replace(/^bot:/, "") + "  "}
           {new Date(m.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
           {f.edited_at && !f.deleted ? " · edited" : ""}
