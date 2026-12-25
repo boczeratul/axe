@@ -30,6 +30,32 @@ afterEach(() => {
 });
 
 describe("HTTP", () => {
+  it("sends the same search, task, history and log parameters as Desktop", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ items: [] }))
+      .mockResolvedValueOnce(Response.json({ tasks: [{ state: "done" }, { state: "pending" }] }))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({ text: "All clear" }))
+      .mockResolvedValueOnce(Response.json({ items: [] }));
+    vi.stubGlobal("fetch", fetch);
+    const api = transport(auth);
+    await api.searchResources!({ kinds: ["doc", "task"], q: "a+b", limit: 40 });
+    expect(await api.listTasks!({ state: "done", owner: "bot:cedar" })).toEqual({
+      ok: true,
+      value: [{ state: "done" }],
+    });
+    await api.getStats!("history", { stepDays: 1, heatmapDays: 14, tz: "Etc/UTC" });
+    expect(await api.getServiceLog!("a/b", 100)).toMatchObject({ value: { text: "All clear" } });
+    expect(await api.listRuns!({ live: true, limit: 100 })).toMatchObject({ ok: false, status: 502 });
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+      "search?kinds=doc%2Ctask&q=a%2Bb&limit=40",
+      "tasks?fields=list&owner=bot%3Acedar&all=1&state=done",
+      "stats/history?tz=Etc%2FUTC&step_days=1&heatmap_days=14",
+      "services/a%2Fb/logs?lines=100",
+      "runs?live=1&limit=100",
+    ]);
+  });
   it("validates lists, preserves query cursors and distinguishes a bad key", async () => {
     const fetch = vi
       .fn()
