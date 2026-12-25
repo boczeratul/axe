@@ -1,3 +1,4 @@
+import { metrics as k } from "../../tokens";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ActionSheetIOS, FlatList, Pressable, ScrollView, View } from "react-native";
 import type { PulseHost } from "../../../../desktop/src/renderer/canvas/presets/pulse-data";
@@ -36,10 +37,20 @@ export function useNow(interval = 60000) {
 export function Header({ pane, detail, children }: { pane: Props; detail?: string; children?: ReactNode }) {
   return (
     <View style={{ gap: 12 }}>
-      <Label accessibilityRole="header" style={{ fontSize: 26, fontWeight: "700", letterSpacing: -0.6 }}>
-        {overviews[pane.resource.name]}
-      </Label>
-      {!!detail && <Hint>{detail}</Hint>}
+      <View style={[s.row, { gap: k.space1, flexWrap: "wrap" }]}>
+        <Label
+          accessibilityRole="header"
+          style={{
+            fontSize: k.textCaption,
+            fontWeight: "600",
+            letterSpacing: 0.5,
+            textTransform: "uppercase",
+          }}
+        >
+          {overviews[pane.resource.name]}
+        </Label>
+        {!!detail && <Hint>{detail}</Hint>}
+      </View>
       {children}
     </View>
   );
@@ -63,15 +74,16 @@ export function Stats({
             flexBasis: 74,
             paddingVertical: 10,
             paddingHorizontal: 7,
-            borderRadius: 12,
-            backgroundColor: c.nav,
+            borderRadius: k.radiusMd,
+            backgroundColor: c.bot,
             gap: 4,
           }}
         >
+          <Hint>● {label}</Hint>
           <Label
             style={{
               fontWeight: "600",
-              fontSize: 21,
+              fontSize: k.textH2,
               fontVariant: ["tabular-nums"],
               color:
                 ready &&
@@ -83,7 +95,6 @@ export function Stats({
           >
             {ready ? (n ?? "–") : "–"}
           </Label>
-          <Hint>{label}</Hint>
         </View>
       ))}
     </View>
@@ -104,13 +115,17 @@ export function Choices({ items, value, set }: { items: string[]; value: string;
             flexGrow: 1,
             minHeight: 44,
             paddingHorizontal: 9,
-            borderRadius: 13,
+            borderRadius: k.radiusSm,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: x === value ? c.tint : c.nav,
+            backgroundColor: x === value ? c.selected : c.bot,
           }}
         >
-          <Label style={{ color: x === value ? c.accent : c.sub, fontSize: 14, fontWeight: "600" }}>{x}</Label>
+          <Label
+            style={{ color: x === value ? c.accent : c.sub, fontSize: k.textControl, fontWeight: "500" }}
+          >
+            {x}
+          </Label>
         </Pressable>
       ))}
     </View>
@@ -173,14 +188,14 @@ export function Row({
   const content = (
     <>
       {!!status && <Hint style={{ color, fontWeight: "600" }}>● {status}</Hint>}
-      <Label style={{ fontSize: 17, fontWeight: "600", lineHeight: 23 }}>{title}</Label>
-      {!!detail && <Label style={{ fontSize: 15 }}>{detail}</Label>}
+      <Label style={{ fontSize: k.textBody, fontWeight: "500", lineHeight: k.lhBody }}>{title}</Label>
+      {!!detail && <Label style={{ fontSize: k.textControl }}>{detail}</Label>}
       {!!meta && <Hint>{meta}</Hint>}
     </>
   );
-  const style = { gap: 5, paddingVertical: 13 };
+  const style = { gap: 4, minHeight: 44, padding: k.space1 };
   return (
-    <View style={{ borderBottomWidth: 0.5, borderColor: c.line }}>
+    <View style={{ backgroundColor: c.bot, borderRadius: k.radiusSm, marginTop: k.space1 }}>
       {onPress ? (
         <Pressable
           testID={id}
@@ -214,7 +229,11 @@ export function Problem({ snap }: { snap?: Snapshot | null }) {
     </Pressable>
   ) : null;
 }
-const scroll = { keyboardShouldPersistTaps: "handled", keyboardDismissMode: "on-drag", style: s.flex } as const;
+const scroll = {
+  keyboardShouldPersistTaps: "handled",
+  keyboardDismissMode: "on-drag",
+  style: s.flex,
+} as const;
 export function Page({ pane, children }: { pane: Props; children: ReactNode }) {
   return (
     <ScrollView

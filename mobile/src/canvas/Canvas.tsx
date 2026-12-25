@@ -1,3 +1,4 @@
+import { metrics as k } from "../tokens";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Modal, Pressable, ScrollView, View } from "react-native";
 import { useSession } from "../session";
@@ -20,7 +21,12 @@ export function Preview({
 }) {
   const c = useColors();
   return (
-    <Modal presentationStyle="pageSheet" animationType="slide" allowSwipeDismissal onRequestClose={() => set()}>
+    <Modal
+      presentationStyle="pageSheet"
+      animationType="slide"
+      allowSwipeDismissal
+      onRequestClose={() => set()}
+    >
       <View style={[s.flex, { backgroundColor: c.bg, paddingBottom: 16 }]}>
         <Bar>
           <Icon name="xmark" label="Close preview" onPress={() => set()} />
@@ -84,7 +90,9 @@ export function Canvas({
     const current = live.tabs[live.active];
     if (!current?.panes.some((p) => p.id === id)) return;
     canvas.set(
-      edit(live, { panes: current.panes.map((p) => (p.id === id ? { ...p, view: { ...p.view, ...view } } : p)) }),
+      edit(live, {
+        panes: current.panes.map((p) => (p.id === id ? { ...p, view: { ...p.view, ...view } } : p)),
+      }),
     );
   };
   const close = (i: number) => {
@@ -97,7 +105,7 @@ export function Canvas({
       style={[s.flex, { borderLeftWidth: 0.5, borderColor: c.line, backgroundColor: c.bg }]}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
     >
-      <Bar>
+      <Bar style={{ backgroundColor: c.nav }}>
         <Icon name="chevron.left" label={thread ? "Show thread" : "Back to chats"} onPress={back} />
         <ScrollView
           ref={tabs}
@@ -125,13 +133,17 @@ export function Canvas({
                 justifyContent: "center",
                 minHeight: 44,
                 maxWidth: state.tabs.length > slots ? undefined : Math.min(tabWidth || 190, 190),
-                borderRadius: 12,
-                backgroundColor: state.active === i ? c.tint : c.bg,
+                borderRadius: k.canvasTabRadius,
+                backgroundColor: state.active === i ? c.selected : c.nav,
               }}
             >
               <Label
                 numberOfLines={1}
-                style={{ fontSize: 15, color: state.active === i ? c.accent : c.sub, fontWeight: "600" }}
+                style={{
+                  fontSize: k.textControl,
+                  color: state.active === i ? c.accent : c.sub,
+                  fontWeight: "600",
+                }}
               >
                 {paneTitle(item.panes[item.focus])}
               </Label>
@@ -183,7 +195,21 @@ export function Canvas({
                   if (i !== tab.focus) canvas.set(edit(canvas.get(), { focus: i }));
                 }}
               >
-                <ViewerPane pane={pane} change={(v) => patch(pane.id, v)} follow={follow} />
+                <View
+                  style={[
+                    s.flex,
+                    {
+                      margin: k.canvasInset,
+                      borderRadius: k.canvasPaneRadius,
+                      overflow: "hidden",
+                      backgroundColor: c.overlay,
+                      borderWidth: 1,
+                      borderColor: c.line,
+                    },
+                  ]}
+                >
+                  <ViewerPane pane={pane} change={(v) => patch(pane.id, v)} follow={follow} />
+                </View>
               </View>
             );
           })}
@@ -212,7 +238,7 @@ export function Canvas({
             }}
             onResponderMove={(e) => resize((e.nativeEvent.pageX - drag.current) / (width - gutter))}
           >
-            <View style={{ borderRadius: 4, width: 4, height: 36, backgroundColor: c.sub }} />
+            <View style={{ borderRadius: 4, width: 2, height: 36, backgroundColor: c.sub }} />
           </View>
         )}
       </View>

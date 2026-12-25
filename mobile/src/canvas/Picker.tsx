@@ -1,3 +1,4 @@
+import { metrics as k } from "../tokens";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
 import {
@@ -30,12 +31,12 @@ function Result({
       accessibilityLabel={[title, detail].filter(Boolean).join(", ")}
       testID={"pick-" + title}
       style={({ pressed }) => ({
-        backgroundColor: pressed ? c.tint : c.nav,
+        backgroundColor: pressed ? c.selected : c.surface,
         paddingHorizontal: 14,
         paddingVertical: 12,
-        minHeight: 48,
+        minHeight: 44,
         justifyContent: "center",
-        borderRadius: 12,
+        borderRadius: k.radiusSm,
         gap: 3,
       })}
       onPress={() => open(resource)}
@@ -162,7 +163,9 @@ export function WidgetPane({ resource: { id }, view, change }: Viewer<"widget">)
   if (!current)
     return (
       <Notice
-        text={listing.error || detail.error || (detail.status === "ready" ? "Invalid widget manifest." : null)}
+        text={
+          listing.error || detail.error || (detail.status === "ready" ? "Invalid widget manifest." : null)
+        }
       />
     );
   return (
