@@ -368,7 +368,7 @@ export function Meter({ value, high = false }: { value: number; high?: boolean }
     </View>
   );
 }
-export function Bars({ values, labels }: { values: number[]; labels: string[] }) {
+export function Bars({ values, labels, start }: { values: number[]; labels: string[]; start?: string }) {
   const c = useColors();
   const max = Math.max(0.01, ...values);
   const [picked, pick] = useState<number>();
@@ -393,7 +393,10 @@ export function Bars({ values, labels }: { values: number[]; labels: string[] })
           </Pressable>
         ))}
       </View>
-      <Hint>{labels[picked ?? values.length - 1]}</Hint>
+      <Controls>
+        {start && <Hint>{start}</Hint>}
+        <Hint>{labels[picked ?? values.length - 1]}</Hint>
+      </Controls>
     </View>
   );
 }

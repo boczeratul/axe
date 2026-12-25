@@ -365,8 +365,12 @@ export function Cost(pane: Props) {
           </Card>
           {range !== "24h" && data.buckets.length > 0 && (
             <Card>
-              <Label style={s.title}>Daily</Label>
+              <Controls>
+                <Label style={s.title}>Daily</Label>
+                <Hint>Peak {usd(Math.max(...data.buckets.map((b) => b.cost)))}</Hint>
+              </Controls>
               <Bars
+                start={day(data.buckets[0].start)}
                 values={data.buckets.map((b) => b.cost)}
                 labels={data.buckets.map((b) => [day(b.start), usd(b.cost), b.runs + " runs"].join(" · "))}
               />

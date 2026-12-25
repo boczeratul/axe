@@ -294,47 +294,70 @@ export function NodeCard({ node, snap }: { node: NodeSummary; snap?: NodeMetrics
     </Card>
   );
 }
-export function Runtimes({ groups, now }: { groups: readonly NodeRuntimes[]; now: number }) {
+function FleetHeading({ title, count }: { title: string; count?: number }) {
+  return (
+    <View style={[s.row, { gap: 8 }]}>
+      <Label style={s.title}>{title}</Label>
+      {count != null && <Hint>{count}</Hint>}
+    </View>
+  );
+}
+
+export function Runtimes({
+  groups,
+  now,
+  count,
+}: {
+  groups: readonly NodeRuntimes[];
+  now: number;
+  count?: number;
+}) {
   return (
     <View style={{ gap: 12 }}>
-      <Label style={s.title}>Runtimes</Label>
-      {groups.map((g) => (
-        <View key={g.key}>
-          {groups.length > 1 && <Hint>{g.node ? nodeTitle(g.node) : g.key}</Hint>}
-          {!g.runtimes.length && <Hint>{GROUP_NOTE[g.state]}</Hint>}
-          {g.runtimes.map((r) => {
-            const st = runtimeStatus(r);
-            const q = r.quota;
-            return (
-              <Row
-                key={r.name}
-                title={r.name}
-                status={st.word}
-                active={st.tone === "ok"}
-                warn={st.tone === "failed"}
-                meta={[r.harness, r.in_use && r.in_use + " running"].filter(Boolean).join(" · ")}
-                detail={r.state !== "ok" ? r.last_failure?.message : undefined}
-              >
-                {q?.utilization != null && (
-                  <View style={{ gap: 6, paddingBottom: 8 }}>
-                    <Meter value={q.utilization * 100} high={q.utilization >= 0.85} />
-                    <Hint>
-                      {[
-                        Math.round(q.utilization * 100) + "% quota used",
-                        q.group,
-                        q.window?.replace(/_/g, " "),
-                        q.resets_at && "resets " + relTime(q.resets_at, now),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </Hint>
-                  </View>
-                )}
-              </Row>
-            );
-          })}
-        </View>
-      ))}
+      <FleetHeading title="Runtimes" count={count} />
+      {count === 0 && groups.every((g) => g.state === "ready") ? (
+        <Card>
+          <Hint>No runtimes yet.</Hint>
+        </Card>
+      ) : (
+        groups.map((g) => (
+          <View key={g.key}>
+            {groups.length > 1 && <Hint>{g.node ? nodeTitle(g.node) : g.key}</Hint>}
+            {!g.runtimes.length && <Hint>{GROUP_NOTE[g.state]}</Hint>}
+            {g.runtimes.map((r) => {
+              const st = runtimeStatus(r);
+              const q = r.quota;
+              return (
+                <Row
+                  key={r.name}
+                  title={r.name}
+                  status={st.word}
+                  active={st.tone === "ok"}
+                  warn={st.tone === "failed"}
+                  meta={[r.harness, r.in_use && r.in_use + " running"].filter(Boolean).join(" · ")}
+                  detail={r.state !== "ok" ? r.last_failure?.message : undefined}
+                >
+                  {q?.utilization != null && (
+                    <View style={{ gap: 6, paddingBottom: 8 }}>
+                      <Meter value={q.utilization * 100} high={q.utilization >= 0.85} />
+                      <Hint>
+                        {[
+                          Math.round(q.utilization * 100) + "% quota used",
+                          q.group,
+                          q.window?.replace(/_/g, " "),
+                          q.resets_at && "resets " + relTime(q.resets_at, now),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Hint>
+                    </View>
+                  )}
+                </Row>
+              );
+            })}
+          </View>
+        ))
+      )}
     </View>
   );
 }
@@ -376,12 +399,16 @@ export function Fleet(pane: Props) {
         />
       </Header>
       <Problem snap={snap} />
-      <Label style={s.title}>Nodes</Label>
+      <FleetHeading title="Nodes" count={snap.status === "ready" ? list.length : undefined} />
       {list.map((n) => (
         <NodeCard key={n.name} node={n} snap={metrics[n.name]} />
       ))}
-      {!list.length && !snap.error && <Hint>{snap.status === "ready" ? "No nodes yet." : "Loading…"}</Hint>}
-      <Runtimes groups={groups} now={now} />
+      {!list.length && !snap.error && (
+        <Card>
+          <Hint>{snap.status === "ready" ? "No nodes yet." : "Loading…"}</Hint>
+        </Card>
+      )}
+      <Runtimes groups={groups} now={now} count={known ? rts.length : undefined} />
     </Page>
   );
 }
