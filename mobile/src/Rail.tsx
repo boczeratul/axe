@@ -19,21 +19,21 @@ function useMinute() {
   }, []);
   return now;
 }
-export function Filter({
-  q,
-  setQ,
-  placeholder,
-}: {
-  q: string;
-  setQ: (q: string) => void;
-  placeholder: string;
-}) {
+export function Filter({ q, setQ, placeholder }: { q: string; setQ: (q: string) => void; placeholder: string }) {
   const c = useColors();
   return (
     <View
       style={[
         s.row,
-        { backgroundColor: c.tile, borderRadius: m.radiusSm, paddingHorizontal: 12, gap: 8, margin: 12 },
+        {
+          backgroundColor: c.surface,
+          borderWidth: 1,
+          borderColor: c.line,
+          borderRadius: m.radiusSm,
+          paddingHorizontal: 12,
+          gap: 8,
+          margin: 12,
+        },
       ]}
     >
       <SymbolView name="magnifyingglass" size={16} tintColor={c.sub} />
@@ -89,13 +89,20 @@ function Tile({ name, active, working }: { name: string; active?: boolean; worki
     </View>
   );
 }
+function raised(c: ReturnType<typeof useColors>) {
+  return {
+    experimental_backgroundImage: c.selectionGradient,
+    boxShadow: c.selectionHighlight + ", " + c.selectionShadow,
+  };
+}
+
 function Section({ name, count }: { name: string; count: number }) {
   return (
     <View
       accessible
       accessibilityRole="header"
       accessibilityLabel={name + ", " + count}
-      style={[s.row, { paddingHorizontal: 12, paddingVertical: 8 }]}
+      style={[s.row, { paddingHorizontal: 10, paddingTop: 14, paddingBottom: 4 }]}
     >
       <Hint style={[s.flex, { fontWeight: "500" }]}>{name}</Hint>
       <Hint style={{ fontVariant: ["tabular-nums"] }}>{count}</Hint>
@@ -151,14 +158,22 @@ function ThreadRow({
           borderRadius: m.radiusSm,
           paddingHorizontal: 12,
           paddingVertical: 6,
-          backgroundColor: selected || pressed ? c.selected : "transparent",
+          backgroundColor: pressed ? c.selected : "transparent",
+          ...(selected && raised(c)),
         },
       ]}
     >
-      <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: unread ? c.info : c.sub }} />
+      <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: unread ? c.info : "transparent" }} />
       <Label
         numberOfLines={2}
-        style={[s.flex, { fontSize: m.textControl, fontWeight: unread || selected ? "600" : "400" }]}
+        style={[
+          s.flex,
+          {
+            color: unread || selected ? c.ink : c.secondary,
+            fontSize: m.textControl,
+            fontWeight: unread || selected ? "600" : "400",
+          },
+        ]}
       >
         {title(chat)}
       </Label>
@@ -190,9 +205,7 @@ function InlineThreads({
   const c = useColors();
   const page = useView({ kind: "chat.threads", parentChatId: parent.id, limit: 12 });
   const byId = new Map([...fallback, ...page.chats].map((t) => [t.id, t]));
-  const threads = [...byId.values()]
-    .filter((t) => !t.archived_at && t.last_message)
-    .sort(activity(retained?.id));
+  const threads = [...byId.values()].filter((t) => !t.archived_at && t.last_message).sort(activity(retained?.id));
   return (
     <View style={{ marginLeft: 12, borderLeftWidth: 1, borderColor: c.line }}>
       {threads.slice(0, 4).map((t) => (
@@ -303,7 +316,9 @@ export function Rail({
         {close && <Icon name="xmark" label="Close list" onPress={close} />}
       </Bar>
       {search && <Filter q={q} setQ={setQ} placeholder="Chats, bots and threads" />}
-      <Section name={archived ? "Archived" : "Chats"} count={count} />
+      <View style={{ paddingHorizontal: m.space1 }}>
+        <Section name={archived ? "Archived" : "Chats"} count={count} />
+      </View>
       <FlatList
         data={rows}
         keyExtractor={(r) =>
@@ -319,11 +334,23 @@ export function Rail({
               <Pressable
                 accessibilityRole="button"
                 onPress={() => pair(row.bot.name)}
-                style={[s.row, { minHeight: m.chatRailPrimaryHeight, padding: 10, gap: 10 }]}
+                style={[
+                  s.row,
+                  {
+                    minHeight: m.chatRailPrimaryHeight,
+                    margin: 1,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    gap: 10,
+                  },
+                ]}
               >
                 <Tile name={row.bot.name} working={!!row.bot.live_run} />
-                <View style={s.flex}>
-                  <Label numberOfLines={1} style={{ fontWeight: "500" }}>
+                <View style={[s.flex, { gap: 2 }]}>
+                  <Label
+                    numberOfLines={1}
+                    style={{ fontWeight: "500", color: c.secondary, fontSize: m.textControl }}
+                  >
                     {row.bot.name}
                   </Label>
                   <Hint>Start a chat</Hint>
@@ -347,9 +374,9 @@ export function Rail({
                 style={[
                   s.row,
                   {
-                    backgroundColor: active ? c.surface : "transparent",
+                    ...(active && raised(c)),
                     borderWidth: 1,
-                    borderColor: active ? c.line : "transparent",
+                    borderColor: "transparent",
                     borderRadius: m.chatRailRadius,
                   },
                 ]}
@@ -357,9 +384,7 @@ export function Rail({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
-                  accessibilityLabel={
-                    ro ? title(item) + ", Read-only, " + ago(item.updated_at, now) : undefined
-                  }
+                  accessibilityLabel={ro ? title(item) + ", Read-only, " + ago(item.updated_at, now) : undefined}
                   testID={"chat-" + item.id}
                   onPress={() => open(item)}
                   style={({ pressed }) => [
@@ -383,6 +408,7 @@ export function Rail({
                     <Label
                       numberOfLines={2}
                       style={{
+                        fontSize: m.textControl,
                         fontWeight: active || ancestor || unread ? "600" : "500",
                         color: active || ancestor || unread ? c.ink : c.secondary,
                       }}
