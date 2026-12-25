@@ -92,11 +92,14 @@ final class ChatFlow: XCTestCase {
             replyField.tap()
             replyField.typeText("Thread draft")
             hinge.angle = 0
-            XCTAssertTrue(mainField.waitForNonExistence(timeout: 8))
+            // The underlying chat stays mounted to retain its scroll position.
+            XCTAssertTrue(mainField.wait(for: \.isHittable, toEqual: false, timeout: 8))
+            XCTAssertLessThan(app.frame.width, 640)
             XCTAssertTrue(replyField.isHittable)
             replyField.typeText(" kept")
             hinge.angle = .pi
-            XCTAssertTrue(mainField.waitForExistence(timeout: 8))
+            XCTAssertTrue(mainField.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertGreaterThanOrEqual(app.frame.width, 640)
             XCTAssertEqual(mainField.value as? String, "Main draft")
             XCTAssertEqual(replyField.value as? String, "Thread draft kept")
             XCUIDevice.shared.orientation = .landscapeLeft
