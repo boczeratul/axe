@@ -1,5 +1,6 @@
 import { metrics as k } from "./tokens";
-import { useEffect, useState } from "react";
+import { Preview } from "./Preview";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 import { attachmentsOf, flagsOf, refsOf, type ChatMessage } from "@axe-os/api-types";
 import { randomUUID } from "expo-crypto";
@@ -52,6 +53,7 @@ export function Message({
 }: Props) {
   const { hub } = useSession();
   const c = useColors();
+  const row = useRef<React.ElementRef<typeof View>>(null);
   const own = m.sender === "owner";
   const f = flagsOf(m);
   const original = useMessage(m.chat_id, m.reply_to, quoted);
@@ -99,6 +101,7 @@ export function Message({
   const align = own ? "flex-end" : "flex-start";
   return (
     <View
+      ref={row}
       style={{
         alignItems: align,
         width: "100%",
@@ -180,16 +183,18 @@ export function Message({
           <Hint>Message deleted</Hint>
         ) : (
           <>
-            {!!m.text && <Markdown text={f.press?.label ?? m.text} follow={follow} />}
-            {attachmentsOf(m).map((file, i) => (
-              <Attachment
-                key={i}
-                href={"/b/" + file.sha256 + "/" + encodeURIComponent(file.name)}
-                name={file.name}
-                image={file.mime?.startsWith("image/") ?? false}
-                follow={follow}
-              />
-            ))}
+            <Preview text={f.press?.label ?? m.text} id={m.id} row={row} color={own ? c.own : c.bot}>
+              {!!m.text && <Markdown text={f.press?.label ?? m.text} follow={follow} />}
+              {attachmentsOf(m).map((file, i) => (
+                <Attachment
+                  key={i}
+                  href={"/b/" + file.sha256 + "/" + encodeURIComponent(file.name)}
+                  name={file.name}
+                  image={file.mime?.startsWith("image/") ?? false}
+                  follow={follow}
+                />
+              ))}
+            </Preview>
             {refsOf(m).map((ref) => (
               <Pressable
                 key={ref}
@@ -221,6 +226,7 @@ export function Message({
                   return (
                     <Pressable
                       key={data}
+                      accessibilityRole="button"
                       disabled={pending || !!answer || readOnly}
                       onPress={() => press(data)}
                       style={[

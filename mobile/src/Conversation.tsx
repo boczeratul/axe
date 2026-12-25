@@ -1,5 +1,7 @@
 import { metrics as k } from "./tokens";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Previews } from "./Preview";
+import { anchoredOffset, minimumCap, previewCap } from "./collapse";
+import { useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, FlatList, Pressable, useWindowDimensions, View } from "react-native";
 import { botsOf, flagsOf, isReadOnly, type Chat, type ChatMessage } from "@axe-os/api-types";
 import { useSession, useView } from "./session";
@@ -37,6 +39,49 @@ export function Conversation(props: Props) {
   const readOnly = !!chat && (!!chat.archived_at || isReadOnly(chat));
   const scroll = useRef<FlatList<ChatMessage>>(null);
   const end = useCallback(() => scroll.current?.scrollToOffset({ offset: 0, animated: false }), []);
+  const [atEnd, setAtEnd] = useState(true);
+  const readingHistory = useRef(false);
+  // Workspace keys each conversation by chat. Keep the IDs here across edits
+  // and virtualization, including the root rendered in the thread footer.
+  const [expanded, setExpanded] = useState(new Set<number>());
+  const [cap, setCap] = useState(minimumCap);
+  const anchor = useRef<{ row: React.ElementRef<typeof View>; top: number; opening: boolean } | null>(null);
+  const previews = useMemo(
+    () => ({
+      cap,
+      expanded,
+      toggle(id: number, row: React.ElementRef<typeof View> | null) {
+        const opening = !expanded.has(id);
+        const pane = scroll.current?.getNativeScrollRef();
+        if (row && pane && chat) {
+          readingHistory.current = true;
+          setAtEnd(false);
+          anchor.current = {
+            row,
+            top: row.getBoundingClientRect().top - pane.getBoundingClientRect().top,
+            opening,
+          };
+        } else if (!opening) end();
+        const next = new Set(expanded);
+        if (opening) next.add(id);
+        else next.delete(id);
+        setExpanded(next);
+      },
+    }),
+    [cap, expanded, chat, end],
+  );
+  // Read the actual displacement after Yoga layout, before paint. Only a
+  // user toggle needs these measurements. Never animate the correction.
+  useLayoutEffect(() => {
+    const saved = anchor.current;
+    const pane = scroll.current?.getNativeScrollRef();
+    if (!saved || !pane) return;
+    anchor.current = null;
+    const top = saved.row.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    const offset = anchoredOffset(pane.scrollTop, saved.top, top, saved.opening);
+    setAtEnd(offset < 45);
+    scroll.current?.scrollToOffset({ offset, animated: false });
+  }, [expanded]);
   const header = root ? (
     <View>
       <Message m={root} readOnly follow={follow} showRoot={showRoot} />
@@ -50,24 +95,38 @@ export function Conversation(props: Props) {
   ) : undefined;
   return (
     <View style={s.flex}>
-      {chat ? (
-        <History {...props} chat={chat} list={scroll} header={header} readOnly={readOnly} />
-      ) : (
-        <View style={s.flex}>
-          <FlatList
-            data={[]}
-            renderItem={() => null}
-            ListHeaderComponent={header}
-            ListFooterComponent={
-              <Hint style={{ padding: 18, textAlign: "center" }}>
-                {target.kind === "new"
-                  ? "Send the first message to start a new thread."
-                  : "Your first reply will create this thread."}
-              </Hint>
-            }
-          />
+      <Previews.Provider value={previews}>
+        <View style={s.flex} onLayout={(e) => setCap(previewCap(e.nativeEvent.layout.height))}>
+          {chat ? (
+            <History
+              {...props}
+              chat={chat}
+              list={scroll}
+              atEnd={atEnd}
+              setAtEnd={setAtEnd}
+              readingHistory={readingHistory}
+              header={header}
+              readOnly={readOnly}
+            />
+          ) : (
+            <View style={s.flex}>
+              <FlatList<ChatMessage>
+                ref={scroll}
+                data={[]}
+                renderItem={() => null}
+                ListHeaderComponent={header}
+                ListFooterComponent={
+                  <Hint style={{ padding: 18, textAlign: "center" }}>
+                    {target.kind === "new"
+                      ? "Send the first message to start a new thread."
+                      : "Your first reply will create this thread."}
+                  </Hint>
+                }
+              />
+            </View>
+          )}
         </View>
-      )}
+      </Previews.Provider>
       {/* Reserve the same line while idle so the inverted list keeps its anchor. */}
       {!!status && (
         <View
@@ -113,17 +172,31 @@ type HistoryProps = Props & {
   chat: Chat;
   readOnly: boolean;
   list: React.RefObject<FlatList<ChatMessage> | null>;
+  atEnd: boolean;
+  setAtEnd: (value: boolean) => void;
+  readingHistory: React.RefObject<boolean>;
   header?: React.ReactElement;
 };
-function History({ chat, active, readOnly, list, header, onThread, follow, target, jump }: HistoryProps) {
+function History({
+  atEnd,
+  setAtEnd,
+  readingHistory,
+  chat,
+  active,
+  readOnly,
+  list,
+  header,
+  onThread,
+  follow,
+  target,
+  jump,
+}: HistoryProps) {
   const { hub, drafts } = useSession();
   const c = useColors();
   const page = useView({ kind: "chat.messages", chatId: chat.id, limit: 50 });
   // Invert the native list so offset zero is always the latest message,
   // even when changing pane widths reflows hundreds of variable-height rows.
   const messages = useMemo(() => [...page.messages].reverse(), [page.messages]);
-  const [atEnd, setAtEnd] = useState(true);
-  const readingHistory = useRef(false);
   const [highlight, mark] = useState<number>();
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const newest = messages[0]?.id;
@@ -159,7 +232,7 @@ function History({ chat, active, readOnly, list, header, onThread, follow, targe
       setAtEnd(false);
       mark(id);
     },
-    [hub, chat.id],
+    [hub, chat.id, readingHistory, setAtEnd],
   );
   useEffect(() => {
     if (jump) void locate(jump.id);
