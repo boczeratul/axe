@@ -35,11 +35,13 @@ The available width after safe area insets determines the layout. Below 640 poin
 
 ## Canvas and the Control Plane
 
-Choose **Control Plane** from the Chats menu. The app opens the portal signed in to the connected server. Links to routines, goals, services and settings use the same session. Use **Page actions** to sign out of the portal without disconnecting chat. The app remembers that choice until you tap **Sign in**. If the session expires, the app tries to renew it once before asking you to sign in.
+Tap the grid in Chats to open the Canvas picker. Search for an overview, a store widget, Control Plane, a document or a task. Each choice opens a tab. Tap **+** in Canvas for the same picker, or swipe across the tab names to find another tab. From a chat or thread, **Canvas** returns to the saved tabs and opens the picker if there are none.
+
+Choose **Control Plane** from the picker or the Chats menu. The app opens the portal signed in to the connected server. Links to routines, goals, services and settings use the same session. Use **Page actions** to sign out of the portal without disconnecting chat. The app remembers that choice until you tap **Sign in**. If the session expires, the app tries to renew it once before asking you to sign in.
 
 Tap a link or attachment for a preview sheet. Swipe down to dismiss it. **Open in pane** keeps what you were reading beside the current pane. If both places are taken, it replaces the selected pane. **New tab** keeps the current tab intact. Long-press a link for the same choices. Chat and bot references take you to the conversation.
 
-- On a phone, use the back arrow or swipe from the left edge to return to chat. Tap **Canvas** to go back to your tabs. On wider screens you can switch between a thread and Canvas beside the chat.
+- On a phone, use the back arrow or swipe from the left edge to return to chat. Tap **Canvas** to go back to your tabs. On wider screens Canvas opens beside the thread you are writing in, or beside the chat if no thread is open. The back arrow hides Canvas and brings back the conversation layout.
 - When Canvas itself has at least 640 points, drag the divider to resize two panes. In a smaller window, tap the pane names to switch between them. Both return when the window widens.
 - Documents have a contents list for Markdown, version history, comments and file information. Tasks include the spec, artifacts, events and runs. Select a run to filter the trace, expand tool calls or load older history.
 - Pinch to zoom an image. Use Share or the system preview for other files. The inline text limit is 512 KiB. Document previews stop at 256 Ki characters or 512 KiB. Files over 32 MiB have no local preview.
@@ -47,13 +49,29 @@ Tap a link or attachment for a preview sheet. Swipe down to dismiss it. **Open i
 
 The app saves tabs, pane selections and split sizes in Keychain for the current connection. Disconnect clears them, the drafts, the cached files and the credential. Hidden panes release their subscriptions and web views. Returning to a pane reloads its data. Web pages also reload after memory pressure. Page history and unsent web form input can be lost.
 
+### Read-only overviews
+
+Each overview follows server changes through the shared data hub. Its filters are saved with the pane. Tap a task to preview it or hold it for pane and tab options. Make changes in chat or the Control Plane.
+
+- **Tasks** shows counts, owner, label, search and sort controls and up to 200 matches. **Runs** combines the latest 100 task runs and 100 bot runs. Tap a task run to see its trace.
+- **Cost & Usage** shows estimated spend by model, runtime or bot. Tap a daily bar for the amount. **Attention** shows escalations and unrated cards. Both have 24-hour, 7-day and 30-day ranges.
+- **Services** opens the last 100 log lines under the service you tap. **Fleet** shows node load, runtime health and quotas.
+- **Goals** expands to show intent and budget. Switch to **Routines** for schedules and links to the latest tasks.
+- **Pulse** puts each live run on a line from its bot to its node. Tap a task line to open it. Filter by bot or scroll down for nodes, runtimes, 14 days of activity, tasks, services and routines. Reduce Motion keeps the dots still. The animation stops when you scroll past it or leave the view.
+
+### Store widgets
+
+The picker lists valid store manifests. Tap a `widget:` pill in chat to see the title and version. **Update available** acknowledges a new version or bundle. If the manifest disappears, the open pane shows a removal notice and is left out of the next saved layout.
+
+Open the widget in Axe Desktop to run it. Desktop can block outbound requests independently of the page. Public WebKit scheme handlers on iOS cannot intercept built-in HTTP and HTTPS requests, so this app only displays native details. It never loads a widget bundle or gives it a web view, message bridge, key or portal session.
+
 ## Voice input
 
 Tap the microphone in a chat or thread. The red dot, level meter and timer show that recording has started. Tap the checkmark to transcribe or **×** to cancel. You can also cancel during transcription. Speech is appended to your draft. Review or edit the text and tap Send yourself. The app drops clips shorter than one second and silent recordings, and stops automatically just before five minutes.
 
 Tap the chevron next to the microphone to select English, Mandarin, Cantonese, Japanese or Korean. The choice is remembered on the device. The first choice follows the device language when supported, otherwise English. There is no automatic language detection. Mandarin uses the Taiwan model for Traditional Chinese or a Taiwan region. The app also converts Chinese text to the preferred script. Mixed speech can lose words. In a generated Mandarin sample containing “check the calendar” and “meeting”, Apple’s Taiwan dictation model on a Mac kept “Calendar” and “meeting” but missed “check the”.
 
-Audio stays in a temporary file on the device. The app deletes it after transcription, cancellation or failure. Switching conversations, opening a thread, backgrounding and audio interruptions cancel voice input. Folding or rotating keeps the active controls with their draft. If permission is denied, use **Open Settings**.
+Audio stays in a temporary file on the device. The app deletes it after transcription, cancellation or failure. Switching conversations, opening a thread, backgrounding and audio interruptions cancel voice input. Folding or rotating keeps the draft. Voice input stops if a sheet or the compact Canvas layout hides the recording controls. If permission is denied, use **Open Settings**.
 
 On iOS 26 and later, Apple’s SpeechAnalyzer uses SpeechTranscriber or an on-device DictationTranscriber when its model is already installed or the newer transcriber is unavailable. If a download is needed, choose **Download & use** and wait for it to finish, then close options and tap the microphone. You can cancel a download. **Release model** drops Axe’s reservation when it has one. iOS manages shared files and decides when to delete them. Earlier iOS versions require speech permission and a recognizer with on-device support. Axe enforces local recognition and never retries over the network. iOS chooses the microphone. Desktop’s model picker, input device picker and keyboard shortcut are unavailable here.
 
@@ -75,11 +93,15 @@ For the Release UI test, also install the repository's Rust toolchain, Python 3,
 ./mobile/test-simulator.sh
 ./mobile/test-simulator.sh iPhone-17 iOS-27-3
 ./mobile/test-simulator.sh --canvas iPhone-17
+./mobile/test-simulator.sh --overviews iPhone-17
+./mobile/test-simulator.sh --overviews iPhone-Duo
 ```
 
 The default is an iPhone Duo on iOS 27.3. The script builds Axe with `scripts/cargo_shared.sh`, starts an isolated, unauthenticated server on a free loopback port and creates a disposable simulator. It checks connection, Keychain restore, live messages, replies and server-side archive state. On Duo it also checks live updates in both panes and drafts through folding and rotation. The script shuts down the server and deletes its temporary data and simulator on exit. Set `AXE_IOS_DERIVED` to choose the Xcode build cache.
 
 With `--canvas`, the script also builds the portal, enables server authentication and generates a disposable API key. The tests open chat links, switch tabs, relaunch, check sign-out and visit the main portal pages. A loopback fixture expires one session and checks that an outside page receives no key or cookie. It supplies sample log lines in place of a running node. The script checks the temporary database for unrevoked sessions before cleanup.
+
+With `--overviews`, an authenticated loopback fixture supplies made-up operational data and sends change events to the app. The tests check each live overview, Pulse task navigation, a service log, search and a thread draft alongside Canvas. They open both ordinary and hostile widget references, check updates and removal and fail if the app requests either bundle. On wide devices they exercise microphone denial and rotation, and on Duo they also fold to the cover. Screenshots are attachments in the Xcode test result. Set `AXE_IOS_DERIVED` to a directory outside the temporary fixture to keep them.
 
 ### Voice checks
 
@@ -93,7 +115,7 @@ On a real phone, grant and deny microphone access and, on older iOS, speech reco
 
 - `@axe-os/data-hub` owns subscriptions, paging, message and chat state, read cursors and actions. `@axe-os/api-types` supplies types and decoders. The app imports Desktop's shared frame parser, server and pairing validation, voice languages and time limits, and icon. Metro resolves the mobile copy of React for the native renderer.
 - The HTTP and WebSocket transport, Keychain storage, navigation, Markdown rendering and touch controls live here. There is no Electron IPC or desktop DOM. iOS handles WebSocket control frames internally. The app pings every 15 seconds and resumes from the last delivered message after 45 seconds without a visible frame, even on a quiet connection.
-- Add routes in `src/canvas/links.ts` and panes in `src/canvas/registry.tsx`. The app imports the Desktop reference parser, browser URL checks, split calculations and the shared document and run transcript helpers. Mobile has two panes per tab, read-only viewers and plain monospaced code. It does not run Desktop widgets.
+- Add routes in `src/canvas/links.ts` and panes in `src/canvas/registry.tsx`. The app imports the Desktop reference parser, browser URL checks, split calculations and the shared document and run transcript helpers. The overview screens import Desktop’s pure models, Pulse data and statistics, and node runtime subscriptions. Mobile has two panes per tab, read-only viewers and plain monospaced code. It does not run Desktop widgets.
 - Swift handles API key entry, pairing and Keychain migration. The portal uses a private WebKit scheme. Native code sends the bearer key to `POST /api/session` and keeps the returned HttpOnly cookie outside WebKit. It checks scheme, host and effective port on every authenticated request and refuses redirects. Sign-out, replacement and disconnect attempt `POST /api/session-end` before dropping the session. If the server is unreachable, local data is cleared but server revocation cannot be confirmed.
 - Ordinary browser panes have nonpersistent WebKit storage and no app bridge. HTTP is allowed for web content. This setting does not relax App Transport Security for native API requests. Prefer HTTPS.
 - There is no embedded node or Android build. The server has no APNs support, so the app cannot notify you while closed.
