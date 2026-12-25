@@ -56,11 +56,19 @@ final class ChatTests: XCTestCase {
         let id = "compose-chat-\(chat)"
         tap(id)
         control(id).typeText(text)
-        // On an unfolded Duo the trailing button can lie outside XCTest's
-        // portrait app frame. Target its center in the button's coordinate space.
+        // The keyboard can still be entering when Send first appears. A tap
+        // at the old button position types a key instead of sending the draft.
         let send = control("send-chat-\(chat)")
-        XCTAssertTrue(send.waitForExistence(timeout: 8))
-        send.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let keyboard = app.keyboards.firstMatch
+        let window = app.windows.firstMatch
+        let ready = NSPredicate { _, _ in
+            guard keyboard.exists, send.exists else { return false }
+            let top = keyboard.frame.minY
+            return top < window.frame.maxY && send.frame.maxY <= top && send.isHittable
+        }
+        expectation(for: ready, evaluatedWith: send)
+        waitForExpectations(timeout: 8)
+        send.tap()
         XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 8))
     }
 
