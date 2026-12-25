@@ -41,7 +41,13 @@ final class ChatTests: XCTestCase {
         app.launch()
         if control("server").waitForExistence(timeout: 2) {
             tap("server")
-            for part in ["ht", "tp://", String(server.dropFirst(7))] { control("server").typeText(part) }
+            // Wait for UIKit to finish moving the field before typing the repeated t.
+            let field = control("server")
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            field.typeText("h")
+            expectation(for: NSPredicate(format: "value == %@", "h"), evaluatedWith: field)
+            waitForExpectations(timeout: 3)
+            field.typeText(String(server.dropFirst()))
             XCTAssertEqual(control("server").value as? String, server)
             tap("key")
             control("key").typeText(ProcessInfo.processInfo.environment["FIXTURE_KEY"] ?? "fixture")

@@ -80,7 +80,7 @@ it("restores a resizable pair and hidden selection without changing the tree on 
   });
   const pair = edit(place(place(empty, pane("1")), pane("2")), { focus: 0, ratio: 0.6 });
   expect(geometry(pair.tabs[0], 466)).toBeNull();
-  expect(geometry(pair.tabs[0], 820)?.panes.get("left")?.w).toBe(480);
+  expect(geometry(pair.tabs[0], 820)?.panes.get("left")?.w).toBeCloseTo((820 - 44) * 0.6, 0);
   const state = place(pair, pane("3"), true);
   const raw = JSON.stringify({ ...state, server });
   expect(restore(raw, "https://other.example")).toEqual(empty);

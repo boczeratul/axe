@@ -1,3 +1,4 @@
+import { metrics } from "../tokens";
 import { isStoreWidgetId } from "../../../desktop/src/shared/canvas/store-widgets";
 import { overviews } from "./catalog";
 import { computePixelLayout } from "../../../desktop/src/renderer/canvas/canvas-layout";
@@ -51,9 +52,9 @@ export function closePane(state: CanvasState, index: number): CanvasState {
   const tabs = state.tabs.filter((_, i) => i !== state.active);
   return { tabs, active: Math.max(0, Math.min(state.active, tabs.length - 1)) };
 }
-export const gutter = 20;
+export const gutter = metrics.touch;
 export function geometry(tab: Tab, width: number) {
-  if (tab.panes.length < 2 || width < 640) return null;
+  if (tab.panes.length < 2 || width < 600 + gutter) return null;
   const min = 300 / (width - gutter);
   const ratio = Math.max(min, Math.min(1 - min, clampRatio(tab.ratio)));
   return computePixelLayout(

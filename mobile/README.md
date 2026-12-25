@@ -116,7 +116,7 @@ On a real phone, grant and deny microphone access and, on older iOS, speech reco
 
 ## Design tokens
 
-Run `node mobile/tokens.mjs` from the repository root when Quiet or Desktop CSS changes. It resolves the default dark and light palettes and emits `mobile/src/tokens.ts` for Metro. Mobile lint checks that the generated file matches its inputs. Keep native touch sizes and input minimums in `src/ui.tsx`.
+Run `node mobile/tokens.mjs` from the repository root when Quiet or Desktop CSS changes. It resolves the default dark and light palettes and emits `mobile/src/tokens.ts` for Metro. Mobile lint checks that the generated file matches its inputs. Desktop defines the palettes, selection effects and shape tokens. Edit the phone scale in `mobile/tokens.mjs` for type, icons, spacing and touch targets. Regenerate the file and run the mobile tests to check type sizes and contrast.
 
 ## Shared code and limits
 
