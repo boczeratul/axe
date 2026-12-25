@@ -16,7 +16,7 @@ extension Color {
         })
     }
     static let nav = quiet(0xf8f8f8, 0x141414)
-    static let canvas = quiet(0xffffff, 0x101010)
+    static let canvas = quiet(0xffffff, 0x090a0b)
     static let bot = quiet(0xf4f4f4, 0x1b1b1b)
     static let own = quiet(0xe8e8e8, 0x303030)
     static let ink = quiet(0x161719, 0xf5f6f8)
@@ -141,12 +141,14 @@ struct ConnectionView: View {
 extension Workspace {
     func chatLink(_ url: URL) -> Int? {
         let parts = url.pathComponents.filter { $0 != "/" }
+        let thread = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "thread" })?.value.flatMap(Int.init)
         if url.scheme == "chat" { return Int(url.path) }
         if url.scheme == "axe", ["chat", "chats"].contains(url.host), let first = parts.first {
-            return Int(first)
+            return thread ?? Int(first)
         }
         if url.host == client.base.host, url.port == client.base.port, parts.count == 2,
-           ["chat", "chats"].contains(parts[0]) { return Int(parts[1]) }
+           ["chat", "chats"].contains(parts[0]) { return thread ?? Int(parts[1]) }
         return nil
     }
 

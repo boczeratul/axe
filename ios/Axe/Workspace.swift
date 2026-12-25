@@ -33,6 +33,7 @@ final class Workspace {
     private var feed = Feed()
     private var refreshTask: Task<Void, Never>?
     private var reading: Set<Int> = []
+    private var changedRoots: [Int: Int] = [:]
     private var revision = 0
     private var closed = false
     private var lastActivity = Date()
@@ -175,7 +176,9 @@ final class Workspace {
         guard !draft.empty, sending.insert(lane).inserted else { return }
         defer { sending.remove(lane) }
         let previous = failures[lane]
-        let delivery = retry && previous?.draft == draft ? previous! : Delivery(draft: draft)
+        let delivery: Delivery
+        if retry, let previous, previous.draft == draft { delivery = previous }
+        else { delivery = Delivery(draft: draft) }
         do {
             let destination: Int
             var opened: Chat?
@@ -236,14 +239,23 @@ final class Workspace {
             refreshTask = nil
             guard !Task.isCancelled else { return }
             await refresh()
-            if let main, thread != nil { await load(main) }
+            let roots = changedRoots
+            changedRoots.removeAll()
+            for (root, parent) in roots where message(root, in: parent) != nil {
+                if let updated: Message = try? await client.request("chats/\(parent)/messages/\(root)") {
+                    accept(updated)
+                }
+            }
         }
     }
 
     private func receive(_ frame: Frame) {
         feed.receive(frame)
-        if let who = frame.principal { principal = who }
+        if frame.type == "hello", let who = frame.principal { principal = who }
         if let message = frame.message { accept(message) }
+        if let root = frame.rootMessageId, let parent = frame.parentChatId {
+            changedRoots[root] = parent
+        }
         if frame.type == "chat_removed", let id = frame.chatId {
             histories[id] = nil
             quotes = quotes.filter { $0.value.chatId != id }
@@ -302,7 +314,7 @@ final class Workspace {
                     if code == 4004 { expired = true; return }
                     if code == 4000 { await refresh() }
                     if status.isEmpty { delay = 1 }
-                    status = "Reconnecting…"
+                    status = "Can’t reach server · Reconnecting…"
                     // A handshake can fail before the server sends a close code.
                     do { _ = try await client.chats() }
                     catch Failure.key { expired = true; return }

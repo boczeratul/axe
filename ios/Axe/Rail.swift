@@ -60,7 +60,7 @@ struct Rail: View {
                             ThreadRow(store: store, chat: child).padding(.leading, 20)
                         }
                         Button("All \(children.count) threads · Filter…") { store.browser = chat }
-                            .font(.subheadline).foregroundStyle(Color.accent).padding(.leading, 20)
+                            .font(.subheadline).foregroundStyle(Color.accent).padding(.leading, 20).listRowBackground(Color.clear)
                     }
                 }
                 if archived || !search.isEmpty {
@@ -80,7 +80,7 @@ struct Rail: View {
                                     Spacer()
                                     Text(bot.state ?? "").font(.caption).foregroundStyle(.secondary)
                                 }
-                            }
+                            }.listRowBackground(Color.clear)
                         }
                     }
                 }
@@ -126,6 +126,7 @@ struct Rail: View {
 struct ThreadRow: View {
     let store: Workspace
     let chat: Chat
+    var inBrowser = false
     var body: some View {
         Button { store.select(chat) } label: {
             HStack {
@@ -137,7 +138,7 @@ struct ThreadRow: View {
                 Unread(count: chat.unread)
             }.font(.subheadline).frame(minHeight: 32).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityIdentifier("thread-\(chat.id)")
+        .buttonStyle(.plain).accessibilityIdentifier((inBrowser ? "browser-" : "thread-") + String(chat.id))
         .listRowBackground(store.thread?.chatID == chat.id ? Color.own : Color.clear)
         .swipeActions {
             Button(chat.archived ? "Unarchive" : "Archive") {
@@ -170,7 +171,7 @@ struct ThreadBrowser: View {
                 Toggle("Include archived", isOn: $archived)
                 ForEach(store.children(parent.id, archived: archived).filter {
                     query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)
-                }) { chat in ThreadRow(store: store, chat: chat) }
+                }) { chat in ThreadRow(store: store, chat: chat, inBrowser: true) }
             }.searchable(text: $query, prompt: "Filter threads")
                 .navigationTitle("Threads").navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Done") { dismiss() } }

@@ -20,7 +20,7 @@ struct Conversations: View {
                 let hasThread = store.thread != nil
                 let split = columns != .compact && hasThread
                 let rail = columns == .expanded || (columns == .split && !hasThread)
-                let sidebar = rail ? (vertical?.minX ?? min(315, width * 0.29)) : 0
+                let sidebar = rail ? (vertical?.minX ?? min(315, max(265, width * 0.29))) : 0
                 let available = width - sidebar
                 let gap = split ? max(1, vertical?.width ?? 1) : 0
                 let left = split ? (vertical?.minX ?? (available - gap) / 2) : available
@@ -55,7 +55,12 @@ struct Conversations: View {
                     compactMain = new == .compact && focus != nil && focus?.chatID == store.main
                     if new == .expanded { store.drawer = false }
                 }
-                .onChange(of: store.thread) { compactMain = false }
+                .onChange(of: store.thread) {
+                    compactMain = false
+                    if columns == .compact && store.thread != nil && focus?.chatID == store.main {
+                        focus = nil
+                    }
+                }
                 .coordinateSpace(name: "workspace")
                 .environment(\.horizontalDivision, horizontal)
                 .simultaneousGesture(DragGesture(minimumDistance: 25).onEnded { drag in
@@ -238,7 +243,7 @@ struct Conversation: View {
                     if history.loaded && history.messages.isEmpty && root == nil {
                         Text("No messages yet").foregroundStyle(.secondary)
                     }
-                    Color.clear.frame(height: 1).id("end")
+                    Color.clear.frame(height: 8).id("end")
                 }
                 .scrollTargetLayout().padding(.horizontal, 12).padding(.top, 12)
             }
@@ -250,7 +255,7 @@ struct Conversation: View {
                 value.contentSize.height - value.visibleRect.maxY < 48
             } action: { _, end in atEnd = end }
             .onChange(of: history.messages.last?.id) { old, _ in
-                if old == nil || atEnd || history.messages.last?.sender == store.principal {
+                if (old == nil && store.anchors[lane] == nil) || atEnd || history.messages.last?.sender == store.principal {
                     proxy.scrollTo("end", anchor: .bottom)
                 }
             }

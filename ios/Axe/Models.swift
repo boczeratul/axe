@@ -84,7 +84,7 @@ struct Message: Decodable, Identifiable {
 
 struct Frame: Decodable {
     let type: String
-    let last, chatId: Int?
+    let last, chatId, parentChatId, rootMessageId: Int?
     let message: Message?
     let principal: String?
 }
