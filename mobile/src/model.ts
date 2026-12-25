@@ -77,3 +77,11 @@ export function chatLink(input: string, server: string) {
     return;
   }
 }
+
+// The fraction is relative to the safe space after the Chats rail.
+export function threadSplit(space: number, fraction: number) {
+  const min = 320;
+  const max = space - min;
+  const preferred = Number.isFinite(fraction) ? fraction : 0.5;
+  return { min, max, left: Math.max(min, Math.min(max, Math.round(space * preferred))) };
+}

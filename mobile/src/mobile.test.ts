@@ -4,7 +4,7 @@ import { AxeDataHub } from "@axe-os/data-hub";
 import { pairingLink } from "../../desktop/src/shared/profiles";
 import { Live } from "./live";
 import { transport } from "./transport";
-import { blank, chatLink, draftId, layout, panes, submit, type Target } from "./model";
+import { blank, chatLink, draftId, layout, panes, threadSplit, submit, type Target } from "./model";
 
 import { native } from "./native";
 vi.mock("./native", () => ({
@@ -159,4 +159,13 @@ it("accepts pairing and chat links for their intended host", () => {
   for (const href of ["chat:1?thread=2", "/chats/1?thread=2", "axe://thread/2"])
     expect(chatLink(href, auth.server)).toBe(2);
   expect(chatLink("https://other.example/chats/1", auth.server)).toBeUndefined();
+});
+
+it("keeps both panes usable when restoring the split at another width", () => {
+  expect(threadSplit(800, 0.5).left).toBe(400);
+  expect(threadSplit(800, 0.6).left).toBe(480);
+  expect(threadSplit(680, 0.6).left).toBe(360);
+  expect(threadSplit(680, 0.4).left).toBe(320);
+  expect(threadSplit(640, 0.9).left).toBe(320);
+  expect(threadSplit(800, NaN).left).toBe(400);
 });

@@ -5,14 +5,80 @@ public class AxeLayoutModule: Module {
   public func definition() -> ModuleDefinition {
     Name("AxeLayout")
     View(RegionView.self) {
-      Events("onRegion")
+      Events("onRegion", "onResize")
+      Prop("divider") { (view: RegionView, bounds: [Double]) in
+        view.divider = bounds.map { CGFloat($0) }
+      }
     }
   }
 }
 
 // UIKit supplies the interactive margins in the region's frame. Query in
 // window coordinates on each layout, including after a scene resize.
-final class RegionView: ExpoView {
+final class RegionView: ExpoView, UIGestureRecognizerDelegate {
+  let onResize = EventDispatcher()
+  private let guide = UIView()
+  private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(drag))
+  private lazy var reset = UITapGestureRecognizer(target: self, action: #selector(restore))
+  // Left limit, current position, right limit, in workspace points.
+  var divider: [CGFloat] = [] {
+    didSet {
+      guard oldValue != divider else { return }
+      guide.removeFromSuperview()
+      pan.isEnabled = false
+      pan.isEnabled = divider.count == 3
+      reset.isEnabled = pan.isEnabled
+    }
+  }
+
+  override func willMove(toWindow next: UIWindow?) {
+    super.willMove(toWindow: next)
+    for recognizer in [pan as UIGestureRecognizer, reset] {
+      recognizer.view?.removeGestureRecognizer(recognizer)
+      recognizer.delegate = self
+      recognizer.delaysTouchesBegan = false
+      recognizer.delaysTouchesEnded = false
+      next?.addGestureRecognizer(recognizer)
+    }
+    reset.numberOfTapsRequired = 2
+    reset.cancelsTouchesInView = false
+    pan.maximumNumberOfTouches = 1
+  }
+
+  // Observe the strip on the window so normal touches hit the views below.
+  func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    let point = touch.location(in: self)
+    return divider.count == 3 && bounds.contains(point) && abs(point.x - divider[1]) <= 22
+  }
+
+  override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+    guard recognizer === pan else { return true }
+    let v = pan.velocity(in: self)
+    return abs(v.x) > abs(v.y)
+  }
+
+  @objc private func restore() { onResize(["x": -1]) }
+
+  @objc private func drag() {
+    guard divider.count == 3 else { return }
+    let x = min(divider[2], max(divider[0], divider[1] + pan.translation(in: self).x))
+    switch pan.state {
+    case .began, .changed:
+      if pan.state == .began {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        guide.backgroundColor = .systemBlue
+        guide.isUserInteractionEnabled = false
+        addSubview(guide)
+      }
+      guide.frame = CGRect(x: x - 1, y: 0, width: 2, height: bounds.height)
+    case .ended:
+      guide.removeFromSuperview()
+      onResize(["x": x])
+    default:
+      guide.removeFromSuperview()
+    }
+  }
+
   let onRegion = EventDispatcher()
   private var previous: CGRect?
 

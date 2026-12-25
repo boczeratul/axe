@@ -473,12 +473,16 @@ export function Threads({
   retained,
   open,
   close,
+  compact,
+  create,
 }: {
   parent: Chat;
   selected?: Chat;
   retained?: Chat;
   open: (chat: Chat) => void;
   close: () => void;
+  compact: boolean;
+  create: () => void;
 }) {
   const [q, setQ] = useState("");
   const [archived, setArchived] = useState(false);
@@ -491,10 +495,13 @@ export function Threads({
   return (
     <View style={[s.flex, { backgroundColor: c.nav }]}>
       <Bar>
-        <Icon name="chevron.left" label="Close threads" onPress={close} />
+        <Icon name={compact ? "chevron.left" : "xmark"} label="Close threads" onPress={close} />
         <Label numberOfLines={1} style={[s.title, s.flex]}>
-          Back
+          Threads
         </Label>
+        {!parent.archived_at && !isReadOnly(parent) && (
+          <Icon name="square.and.pencil" label="New thread" onPress={create} />
+        )}
         <Icon
           name={archived ? "archivebox.fill" : "archivebox"}
           color={archived ? c.accent : c.ink}
@@ -516,6 +523,7 @@ export function Threads({
       <Filter q={q} setQ={setQ} placeholder={"Filter " + title(parent) + " threads…"} />
       {archived && <Hint style={{ marginHorizontal: 18 }}>Including archived threads</Hint>}
       <FlatList
+        testID="thread-list"
         keyboardShouldPersistTaps="handled"
         data={page.chats.filter((t) => t.last_message).sort(activity(retained?.id))}
         keyExtractor={(t) => String(t.id)}
