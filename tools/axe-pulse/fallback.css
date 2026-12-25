@@ -1,0 +1,6 @@
+[data-default-only] [data-testid="pulse-runtimes"]::after {
+  content: "Default node only. Per-node runtimes need a newer Axe Desktop.";
+  display: block;
+  color: var(--text-secondary);
+  margin-top: var(--space-2);
+}
