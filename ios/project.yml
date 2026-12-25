@@ -1,0 +1,63 @@
+name: Axe
+options:
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ""
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: 1
+targets:
+  Axe:
+    type: application
+    platform: iOS
+    sources: [Axe]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.axe-os.mobile
+    info:
+      path: Axe/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSLocalNetworkUsageDescription: Connect to the Axe server you choose on your local network.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [axe-desktop, axe-desktop-edge, axe]
+  AxeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Axe
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.axe-os.mobile.tests
+  AxeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Axe
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.axe-os.mobile.uitests
+schemes:
+  Axe:
+    build:
+      targets:
+        Axe: all
+    test:
+      targets: [AxeTests, AxeUITests]
