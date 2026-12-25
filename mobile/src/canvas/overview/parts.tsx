@@ -50,7 +50,7 @@ export function Header({ pane, detail, children }: { pane: Props; detail?: strin
             textTransform: "uppercase",
           }}
         >
-          {overviews[pane.resource.name]}
+          {pane.resource.name === "cost" ? "Cost" : overviews[pane.resource.name]}
         </Label>
         {!!detail && <Hint style={{ color: c.ink, fontWeight: "500", fontSize: k.textLabel }}>{detail}</Hint>}
       </View>
@@ -113,6 +113,11 @@ export function Stats({
         </View>
       ))}
     </View>
+  );
+}
+export function Controls({ children }: { children: ReactNode }) {
+  return (
+    <View style={[s.row, { flexWrap: "wrap", justifyContent: "space-between", gap: k.space1 }]}>{children}</View>
   );
 }
 export function Choices({ items, value, set }: { items: string[]; value: string; set: (v: string) => void }) {
@@ -320,6 +325,7 @@ export function Rows<T>({
   snap: Snapshot;
   empty: string;
 }) {
+  const c = useColors();
   return (
     <FlatList
       {...scroll}
@@ -335,7 +341,9 @@ export function Rows<T>({
         </>
       }
       ListEmptyComponent={
-        <Hint style={{ paddingVertical: 25 }}>
+        <Hint
+          style={{ padding: k.space2, marginTop: k.space1, borderRadius: k.radiusMd, backgroundColor: c.inset }}
+        >
           {snap.error ? "" : snap.status === "ready" ? empty : "Loading…"}
         </Hint>
       }

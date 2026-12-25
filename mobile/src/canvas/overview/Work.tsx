@@ -30,7 +30,21 @@ import { Label, Hint, styles as s, useColors } from "../../ui";
 import { Card } from "../common";
 import type { Follow } from "../links";
 import { taskSpec, matchesRun } from "./filters";
-import { Header, Row, Rows, Page, Menu, Choices, Meter, Bars, Stats, useNow, Problem, type Props } from "./parts";
+import {
+  Header,
+  Row,
+  Rows,
+  Page,
+  Menu,
+  Choices,
+  Controls,
+  Meter,
+  Bars,
+  Stats,
+  useNow,
+  Problem,
+  type Props,
+} from "./parts";
 export function TaskRow({ task: t, now, follow }: { task: TaskSummary; now: number; follow: Follow }) {
   const ref = "task:" + t.id;
   const c = useColors();
@@ -188,9 +202,9 @@ export function Runs(pane: Props) {
       rows={rows}
       id={(r) => r.source + r.id}
       snap={snap}
-      empty="No runs match."
+      empty={view.source || (view.filter && view.filter !== "All") ? "No runs match." : "No runs yet."}
       header={
-        <Header pane={pane}>
+        <Header pane={pane} detail={view.filter ?? "All"}>
           <Stats
             ready={snap.status === "ready"}
             items={{
@@ -200,18 +214,20 @@ export function Runs(pane: Props) {
               Failed: counts.failed,
             }}
           />
-          <Choices
-            items={["All", "Running", "Failed"]}
-            value={view.filter ?? "All"}
-            set={(filter) => change({ filter, offset: 0 })}
-          />
-          <Menu
-            title="Task and bot runs"
-            items={["task", "bot"]}
-            value={view.source}
-            set={(source) => change({ source, offset: 0 })}
-            format={(v) => (v === "task" ? "Task runs" : "Bot runs")}
-          />
+          <Controls>
+            <Choices
+              items={["All", "Running", "Failed"]}
+              value={view.filter ?? "All"}
+              set={(filter) => change({ filter, offset: 0 })}
+            />
+            <Menu
+              title="Task and bot runs"
+              items={["task", "bot"]}
+              value={view.source}
+              set={(source) => change({ source, offset: 0 })}
+              format={(v) => (v === "task" ? "Task runs" : "Bot runs")}
+            />
+          </Controls>
         </Header>
       }
       render={(r) => {
@@ -265,7 +281,7 @@ export function Attention(pane: Props) {
   const oldest = Math.min(...escalated.map((e) => Date.parse(e.since)));
   return (
     <Page pane={pane}>
-      <Header pane={pane}>
+      <Header pane={pane} detail={"Asks · " + range}>
         <Stats
           items={{
             Escalated: tasks.status === "ready" ? escalated.length : undefined,
@@ -320,7 +336,10 @@ export function Cost(pane: Props) {
   const rows = topRows(data?.breakdowns[breakdown === "Bot" ? "owner" : breakdown.toLowerCase()] ?? []);
   return (
     <Page pane={pane}>
-      <Header pane={pane}>
+      <Header
+        pane={pane}
+        detail={range === "24h" ? "Last 24 hours" : range === "7d" ? "Last 7 days" : "Last 30 days"}
+      >
         <Range {...pane} />
       </Header>
       <Problem snap={snap} />
@@ -329,7 +348,7 @@ export function Cost(pane: Props) {
         <>
           <Card>
             <Hint>Estimated spend</Hint>
-            <Label style={{ fontSize: 34, fontWeight: "700" }}>{usd(data.total.cost)}</Label>
+            <Label style={{ fontSize: k.textH1, fontWeight: "600" }}>{usd(data.total.cost)}</Label>
             <Stats
               items={{
                 Runs: data.total.runs,
@@ -343,34 +362,42 @@ export function Cost(pane: Props) {
                 nothing here.
               </Hint>
             )}
-            {range !== "24h" && data.buckets.length > 0 && (
+          </Card>
+          {range !== "24h" && data.buckets.length > 0 && (
+            <Card>
+              <Label style={s.title}>Daily</Label>
               <Bars
                 values={data.buckets.map((b) => b.cost)}
                 labels={data.buckets.map((b) => [day(b.start), usd(b.cost), b.runs + " runs"].join(" · "))}
               />
-            )}
-          </Card>
-          <Choices
-            items={["Model", "Runtime", "Bot"]}
-            value={breakdown}
-            set={(breakdown) => change({ breakdown })}
-          />
-          {!rows.length && <Hint>No runs in this period.</Hint>}
-          {rows.map((r) => {
-            const share = data.total.cost ? r.cost / data.total.cost : 0;
-            return (
-              <View key={r.key} style={{ gap: 6 }}>
-                <View style={s.row}>
-                  <Label style={[s.title, s.flex]}>{r.key}</Label>
-                  <Label>{usd(r.cost)}</Label>
+            </Card>
+          )}
+          <Card>
+            <Controls>
+              <Label style={s.title}>By {breakdown.toLowerCase()}</Label>
+              <Choices
+                items={["Model", "Runtime", "Bot"]}
+                value={breakdown}
+                set={(breakdown) => change({ breakdown })}
+              />
+            </Controls>
+            {!rows.length && <Hint>No runs in this period.</Hint>}
+            {rows.map((r) => {
+              const share = data.total.cost ? r.cost / data.total.cost : 0;
+              return (
+                <View key={r.key} style={{ gap: 6 }}>
+                  <View style={s.row}>
+                    <Label style={[s.title, s.flex]}>{r.key}</Label>
+                    <Label>{usd(r.cost)}</Label>
+                  </View>
+                  <Meter value={share * 100} />
+                  <Hint>
+                    {sharePct(share)} · {r.runs} runs
+                  </Hint>
                 </View>
-                <Meter value={share * 100} />
-                <Hint>
-                  {sharePct(share)} · {r.runs} runs
-                </Hint>
-              </View>
-            );
-          })}
+              );
+            })}
+          </Card>
         </>
       )}
     </Page>

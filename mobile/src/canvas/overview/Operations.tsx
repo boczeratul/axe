@@ -44,6 +44,7 @@ import {
   Page,
   Menu,
   Choices,
+  Controls,
   Meter,
   Stats,
   useNow,
@@ -111,7 +112,7 @@ export function Services(pane: Props) {
       rows={rows}
       id={(t) => t.name}
       header={
-        <Header pane={pane}>
+        <Header pane={pane} detail={pane.view.filter ?? "All"}>
           <Stats
             ready={snap.status === "ready"}
             items={{
@@ -121,18 +122,20 @@ export function Services(pane: Props) {
               Stopped: counts.stopped,
             }}
           />
-          <Choices
-            items={["All", "Long-running", "Scheduled", "Failing"]}
-            value={pane.view.filter ?? "All"}
-            set={(filter) => pane.change({ filter, offset: 0 })}
-          />
-          <Menu
-            title="All nodes"
-            items={snap.services.flatMap((t) => (t.node && name(t.node) !== "No node" ? [t.node] : [])).sort()}
-            format={name}
-            value={pane.view.node}
-            set={(node) => pane.change({ node, offset: 0 })}
-          />
+          <Controls>
+            <Choices
+              items={["All", "Long-running", "Scheduled", "Failing"]}
+              value={pane.view.filter ?? "All"}
+              set={(filter) => pane.change({ filter, offset: 0 })}
+            />
+            <Menu
+              title="All nodes"
+              items={snap.services.flatMap((t) => (t.node && name(t.node) !== "No node" ? [t.node] : [])).sort()}
+              format={name}
+              value={pane.view.node}
+              set={(node) => pane.change({ node, offset: 0 })}
+            />
+          </Controls>
         </Header>
       }
       render={(t) => <ServiceRow service={t} node={t.node ? name(t.node) : ""} now={now} pane={pane} />}
@@ -176,8 +179,7 @@ export function Goals(pane: Props) {
     r = routineCounts(routines.routines);
   const isGoals = section === "Goals";
   const header = (
-    <Header pane={pane}>
-      <Choices items={["Goals", "Routines"]} value={section} set={(section) => change({ section, offset: 0 })} />
+    <Header pane={pane} detail={section + " · " + filter}>
       <Stats
         ready={(isGoals ? goals : routines).status === "ready"}
         items={
@@ -191,7 +193,10 @@ export function Goals(pane: Props) {
               }
         }
       />
-      <Choices items={["Open", "All"]} value={filter} set={(filter) => change({ filter, offset: 0 })} />
+      <Controls>
+        <Choices items={["Goals", "Routines"]} value={section} set={(section) => change({ section, offset: 0 })} />
+        <Choices items={["Open", "All"]} value={filter} set={(filter) => change({ filter, offset: 0 })} />
+      </Controls>
     </Header>
   );
   if (!isGoals)
@@ -371,6 +376,7 @@ export function Fleet(pane: Props) {
         />
       </Header>
       <Problem snap={snap} />
+      <Label style={s.title}>Nodes</Label>
       {list.map((n) => (
         <NodeCard key={n.name} node={n} snap={metrics[n.name]} />
       ))}

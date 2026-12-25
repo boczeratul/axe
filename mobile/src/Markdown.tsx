@@ -96,7 +96,7 @@ export const Markdown = memo(function Markdown({
         case "table": {
           const columns = t.header.length;
           return (
-            <ScrollView key={i} horizontal style={{ flexGrow: 0 }} contentContainerStyle={{ minWidth: "100%" }}>
+            <ScrollView key={i} horizontal style={{ flexGrow: 0 }}>
               <View style={{ flexGrow: 1, minWidth: columns * 80 }}>
                 {[t.header, ...t.rows].map((row: { tokens: Token[] }[], r: number) => (
                   <View
