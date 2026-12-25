@@ -1,6 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import type { Credentials } from "../native";
-import { empty, restore, type CanvasState } from "./state";
+import { empty, forStorage, restore, type CanvasState } from "./state";
 
 export class CanvasStore {
   private state = empty;
@@ -28,9 +28,13 @@ export class CanvasStore {
     this.pending = this.pending
       .then(async () => {
         if (!this.disposed && state === this.state)
-          await SecureStore.setItemAsync(this.name, JSON.stringify({ ...state, server: this.auth.server }), {
-            keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-          });
+          await SecureStore.setItemAsync(
+            this.name,
+            JSON.stringify({ ...forStorage(state), server: this.auth.server }),
+            {
+              keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+            },
+          );
       })
       .catch(() => {});
   };

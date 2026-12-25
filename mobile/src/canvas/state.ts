@@ -19,6 +19,7 @@ export type Selection = {
   lens?: "you" | "runs";
   run?: number;
   version?: string;
+  removed?: boolean;
   filter?: string;
   url?: string;
   expanded?: string[];
@@ -68,6 +69,19 @@ export function geometry(tab: Tab, width: number) {
     1,
     gutter,
   );
+}
+// A removed widget stays visible until dismissed, and may return while the
+// app is running. Keep its neighbour and the active tab across relaunch.
+export function forStorage(state: CanvasState): CanvasState {
+  let active = state.active;
+  const tabs: Tab[] = [];
+  state.tabs.forEach((t, i) => {
+    const panes = t.panes.filter((p) => p.resource.kind !== "widget" || !p.view.removed);
+    if (panes.length === t.panes.length) tabs.push(t);
+    else if (panes.length) tabs.push({ ...t, panes, focus: 0 });
+    else if (i < state.active) active--;
+  });
+  return { tabs, active: Math.max(0, Math.min(active, tabs.length - 1)) };
 }
 export function restore(raw: string | null, server: string): CanvasState {
   try {

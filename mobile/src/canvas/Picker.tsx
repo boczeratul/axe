@@ -154,8 +154,11 @@ export function WidgetPane({ resource: { id }, view, change }: Viewer<"widget">)
   useEffect(() => {
     if (revision && !first) change({ version: revision });
   }, [first, revision, change]);
-  if (listing.status === "ready" && !listing.docs.some((d) => d.path === path))
-    return <Notice text="This widget was removed." />;
+  const removed = listing.status === "ready" ? !listing.docs.some((d) => d.path === path) : view.removed;
+  useEffect(() => {
+    if (!!removed !== !!view.removed) change({ removed });
+  }, [removed, view.removed, change]);
+  if (removed) return <Notice text="This widget was removed." />;
   if (!current)
     return (
       <Notice
