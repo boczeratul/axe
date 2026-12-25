@@ -8,6 +8,7 @@ struct Composer: View {
     let focus: FocusState<Lane?>.Binding
     @State private var photo: PhotosPickerItem?
     @State private var importing = false
+    @State private var choosingPhoto = false
     @State private var uploading = false
 
     private var draft: Draft { store.drafts[lane.key] ?? Draft() }
@@ -38,7 +39,7 @@ struct Composer: View {
             }
             HStack(alignment: .bottom, spacing: 3) {
                 Menu {
-                    PhotosPicker(selection: $photo, matching: .images) { Label("Photo", systemImage: "photo") }
+                    Button { choosingPhoto = true } label: { Label("Photo", systemImage: "photo") }
                     Button { importing = true } label: { Label("File", systemImage: "folder") }
                 } label: {
                     Image(systemName: "plus").frame(width: 40, height: 44)
@@ -63,6 +64,7 @@ struct Composer: View {
             .shadow(color: .black.opacity(0.045), radius: 4, y: 1)
         }
         .padding(10)
+        .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
             Task {
                 do {

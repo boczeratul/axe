@@ -149,6 +149,8 @@ struct MarkdownText: View {
         }
     }
 
+    private static let links = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
     private func styled(_ part: String) -> AttributedString {
         var result = AttributedString()
         for (index, raw) in part.components(separatedBy: "\n").enumerated() {
@@ -160,6 +162,13 @@ struct MarkdownText: View {
             if line.hasPrefix("> ") { line = "│ " + line.dropFirst(2) }
             var text = (try? AttributedString(markdown: line, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
                 ?? AttributedString(line)
+            let plain = String(text.characters)
+            for match in Self.links?.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) ?? [] {
+                if let range = Range(match.range, in: text), text[range].link == nil,
+                   text[range].inlinePresentationIntent?.contains(.code) != true {
+                    text[range].link = match.url
+                }
+            }
             if heading > 0 { text.font = .headline }
             result += text
         }
