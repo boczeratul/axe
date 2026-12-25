@@ -19,7 +19,8 @@ export function DocPane(props: Props) {
   const section = view.section ?? "Document";
   if (!doc) return <Notice text={error} />;
   const text = doc.content ?? "";
-  const large = text.length > 262144 || (doc.size ?? 0) > 524288;
+  const length = doc.files?.reduce((n, f) => n + f.content.length, 0) ?? text.length;
+  const large = length > 262144 || (doc.size ?? 0) > 524288;
   const kind = large ? "binary" : docKind(path, text, doc.content_type);
   return (
     <View style={s.flex}>
@@ -49,9 +50,31 @@ export function DocPane(props: Props) {
         <Notice text="Document too large for inline preview." />
       ) : doc.kind === "folder" ? (
         <ScrollView contentContainerStyle={body}>
-          {doc.files?.map((f) => (
-            <Action key={f.path} title={f.path} onPress={() => props.follow("/d/" + path + "/" + f.path)} />
-          ))}
+          {!doc.files?.length && <Hint>No files in this folder.</Hint>}
+          {doc.files?.map((f) => {
+            const type = docKind(f.path, f.content);
+            return (
+              <Card key={f.path}>
+                <Label style={s.title}>{f.path}</Label>
+                {type === "markdown" ? (
+                  <Markdown text={f.content} follow={props.follow} />
+                ) : type === "image" ? (
+                  <Image
+                    style={{ height: 200 }}
+                    resizeMode="contain"
+                    source={{ uri: imageSrc(f.path, f.content) ?? "" }}
+                    accessibilityLabel={f.path}
+                  />
+                ) : type === "binary" ? (
+                  <Hint>No text preview for this file.</Hint>
+                ) : (
+                  <Label selectable style={{ fontFamily: "Menlo", fontSize: 14 }}>
+                    {f.content}
+                  </Label>
+                )}
+              </Card>
+            );
+          })}
         </ScrollView>
       ) : kind === "binary" || typeof doc.content !== "string" ? (
         <Notice text="No text preview for this document." />
@@ -94,17 +117,17 @@ function Reading({ resource, view, change, follow, text }: Props & { text: strin
     requestAnimationFrame(() => scroll.current?.scrollTo({ y: positions.current.get(key) ?? 0 }));
   };
   const contents = view.section === "Contents";
+  const headings = contents
+    ? marked.lexer(text).filter((t): t is import("marked").Tokens.Heading => t.type === "heading")
+    : [];
   return (
     <View style={s.flex}>
       {contents && (
         <ScrollView contentContainerStyle={body}>
-          {marked
-            .lexer(text)
-            .filter((t): t is import("marked").Tokens.Heading => t.type === "heading")
-            .map((h, i) => (
-              <Action key={i} title={h.text} onPress={() => jump(h.text)} />
-            ))}
-          {!positions.current.size && <Hint>No headings</Hint>}
+          {headings.map((h, i) => (
+            <Action key={i} title={h.text} onPress={() => jump(h.text)} />
+          ))}
+          {!headings.length && <Hint>No headings</Hint>}
         </ScrollView>
       )}
       <ScrollView

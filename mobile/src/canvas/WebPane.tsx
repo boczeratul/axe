@@ -52,7 +52,7 @@ export function WebPane({ resource, view, change, follow }: Viewer<"web" | "port
   }, [auth.id, resource]);
   const command = (action: string) => {
     if (["reload", "signIn", "signOut"].includes(action)) set({});
-    void page.current?.command(action);
+    void page.current?.command(action === "reload" && current.error ? "retry" : action);
   };
   const handoff = valid.ok && valid.parsed.pathname === "/__axe_tunnel_auth";
   function go(value: string) {
@@ -109,10 +109,10 @@ export function WebPane({ resource, view, change, follow }: Viewer<"web" | "port
         style={current.signIn || current.error ? { height: 0 } : s.flex}
         source={portal ? { url: initial, profile: auth.id } : { url: initial }}
         onChange={({ nativeEvent: e }) => {
-          if (e.url) {
-            set(e);
-            if (!handoff || resource.kind !== "tunnel") change({ url: e.url });
-          } else set((old) => ({ ...old, ...e }));
+          // WebKit reports the previous URL again after a rejected navigation.
+          // Only the next user action should dismiss the error or sign-in prompt.
+          set((old) => ({ ...old, ...e }));
+          if (e.url && resource.kind !== "tunnel") change({ url: e.url });
         }}
         onLink={(e) => follow(e.nativeEvent.url)}
       />

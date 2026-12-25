@@ -57,7 +57,10 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
   }
 
   @objc private func sessionChanged() {
-    if portal != nil { reloadView() }
+    if portal != nil {
+      onChange(["signIn": false, "error": false])
+      reloadView()
+    }
   }
 
   private func reloadView() {
@@ -94,6 +97,9 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
     switch action {
     case "back": web?.goBack()
     case "forward": web?.goForward()
+    case "retry":
+      last = nil
+      reloadView()
     case "reload":
       if let web, web.url != nil { web.reload() } else { reloadView() }
     case "signIn": try? portal?.connection.signIn()
