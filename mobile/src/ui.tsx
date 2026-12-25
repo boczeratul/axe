@@ -13,8 +13,8 @@ import { SymbolView, type SFSymbol } from "expo-symbols";
 
 import { dark, light, metrics as m } from "./tokens";
 export const useColors = () => (useColorScheme() === "dark" ? dark : light);
-export const touch = 44;
-export const inputSize = 16;
+export const touch = m.touch;
+export const inputSize = m.textBody;
 export const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   row: { flexDirection: "row", alignItems: "center" },
@@ -29,6 +29,8 @@ export const styles = StyleSheet.create({
     minHeight: touch,
   },
   pill: {
+    minWidth: touch,
+    maxWidth: "100%",
     minHeight: touch,
     justifyContent: "center",
     paddingHorizontal: m.space12px,
@@ -52,8 +54,8 @@ export function Bar({ children, style }: ViewProps) {
       style={[
         styles.row,
         {
-          minHeight: touch,
-          paddingHorizontal: 5,
+          minHeight: m.barHeight,
+          paddingHorizontal: m.space1,
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderColor: c.line,
         },
@@ -98,7 +100,7 @@ export function Icon({
       <SymbolView
         name={name}
         tintColor={color ?? c.ink}
-        size={name === "arrow.up.circle.fill" ? 28 : m.canvasActionIcon}
+        size={name === "arrow.up.circle.fill" ? m.sendIcon : m.canvasActionIcon}
       />
     </Pressable>
   );

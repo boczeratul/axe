@@ -104,7 +104,7 @@ export function Message({
         width: "100%",
         maxWidth: k.bubbleMax + k.bubbleGap + k.space12px,
         alignSelf: align,
-        paddingVertical: 6,
+        paddingVertical: k.space1,
         paddingLeft: own ? k.bubbleGap : k.space12px,
         paddingRight: own ? k.space12px : k.bubbleGap,
         gap: 5,
@@ -130,7 +130,7 @@ export function Message({
               },
             ]}
           >
-            <SymbolView name="arrowshape.turn.up.left" size={12} tintColor={c.secondary} />
+            <SymbolView name="arrowshape.turn.up.left" size={k.inlineIcon} tintColor={c.secondary} />
             <Hint numberOfLines={2} style={{ flexShrink: 1, fontSize: k.textLabel }}>
               {original && (
                 <Hint style={{ color: c.secondary, fontSize: k.textLabel, fontWeight: "500" }}>
@@ -155,8 +155,8 @@ export function Message({
         style={{
           maxWidth: "100%",
           alignSelf: align,
-          paddingHorizontal: k.space12px,
-          paddingVertical: k.space1,
+          paddingHorizontal: k.bubbleInset,
+          paddingVertical: k.rowInset,
           gap: 4,
           backgroundColor: own ? c.own : c.bot,
           borderRadius: k.messageRadius,
@@ -250,7 +250,7 @@ export function Message({
             accessibilityRole="button"
             style={[s.row, { alignSelf: "flex-start", minHeight: 44, paddingHorizontal: k.space1, gap: 4 }]}
           >
-            <SymbolView name="arrow.turn.down.right" size={12} tintColor={c.secondary} />
+            <SymbolView name="arrow.turn.down.right" size={k.inlineIcon} tintColor={c.secondary} />
             <Label style={{ fontSize: k.textLabel, color: c.secondary, fontWeight: "500" }}>
               {thread.reply_count} {thread.reply_count === 1 ? "reply" : "replies"}
               {unread ? " · " + unread + " unread" : ""}

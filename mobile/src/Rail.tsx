@@ -36,13 +36,13 @@ export function Filter({ q, setQ, placeholder }: { q: string; setQ: (q: string) 
         },
       ]}
     >
-      <SymbolView name="magnifyingglass" size={16} tintColor={c.sub} />
+      <SymbolView name="magnifyingglass" size={m.canvasActionIcon} tintColor={c.sub} />
       <TextInput
         accessibilityLabel={placeholder}
         autoCapitalize="none"
         autoCorrect={false}
         clearButtonMode="while-editing"
-        style={[s.flex, { minHeight: 44, paddingVertical: 8, color: c.ink, fontSize: 16 }]}
+        style={[s.flex, { minHeight: 44, paddingVertical: 8, color: c.ink, fontSize: m.textBody }]}
         defaultValue={q}
         placeholder={placeholder}
         placeholderTextColor={c.sub}
@@ -157,20 +157,27 @@ function ThreadRow({
           gap: 8,
           borderRadius: m.radiusSm,
           paddingHorizontal: 12,
-          paddingVertical: 6,
+          paddingVertical: m.rowInset,
           backgroundColor: pressed ? c.selected : "transparent",
           ...(selected && raised(c)),
         },
       ]}
     >
-      <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: unread ? c.info : "transparent" }} />
+      <View
+        style={{
+          width: m.unreadDot,
+          height: m.unreadDot,
+          borderRadius: m.unreadDot,
+          backgroundColor: unread ? c.info : "transparent",
+        }}
+      />
       <Label
         numberOfLines={2}
         style={[
           s.flex,
           {
             color: unread || selected ? c.ink : c.secondary,
-            fontSize: m.textControl,
+            fontSize: m.textBody,
             fontWeight: unread || selected ? "600" : "400",
           },
         ]}
@@ -216,7 +223,7 @@ function InlineThreads({
         onPress={() => browse(parent)}
         style={[s.row, { minHeight: 44, paddingHorizontal: 12, gap: 8 }]}
       >
-        <SymbolView name="magnifyingglass" size={12} tintColor={c.sub} />
+        <SymbolView name="magnifyingglass" size={m.inlineIcon} tintColor={c.sub} />
         <Hint style={s.flex}>
           All {total} {total === 1 ? "thread" : "threads"} · Filter…
         </Hint>
@@ -340,17 +347,14 @@ export function Rail({
                     minHeight: m.chatRailPrimaryHeight,
                     margin: 1,
                     paddingHorizontal: 10,
-                    paddingVertical: 6,
+                    paddingVertical: m.rowInset,
                     gap: 10,
                   },
                 ]}
               >
                 <Tile name={row.bot.name} working={!!row.bot.live_run} />
                 <View style={[s.flex, { gap: 2 }]}>
-                  <Label
-                    numberOfLines={1}
-                    style={{ fontWeight: "500", color: c.secondary, fontSize: m.textControl }}
-                  >
+                  <Label numberOfLines={1} style={{ fontWeight: "500", color: c.secondary, fontSize: m.textBody }}>
                     {row.bot.name}
                   </Label>
                   <Hint>Start a chat</Hint>
@@ -394,13 +398,13 @@ export function Rail({
                       minHeight: ro ? 44 : m.chatRailPrimaryHeight,
                       gap: 10,
                       paddingHorizontal: 10,
-                      paddingVertical: 6,
+                      paddingVertical: m.rowInset,
                       opacity: pressed ? 0.6 : 1,
                     },
                   ]}
                 >
                   {ro ? (
-                    <SymbolView name="eye" size={14} tintColor={c.sub} />
+                    <SymbolView name="eye" size={m.inlineIcon} tintColor={c.sub} />
                   ) : (
                     <Tile name={title(item)} active={active || ancestor} working={working} />
                   )}
@@ -408,14 +412,14 @@ export function Rail({
                     <Label
                       numberOfLines={2}
                       style={{
-                        fontSize: m.textControl,
+                        fontSize: m.textBody,
                         fontWeight: active || ancestor || unread ? "600" : "500",
                         color: active || ancestor || unread ? c.ink : c.secondary,
                       }}
                     >
                       {title(item)}
                     </Label>
-                    {!ro && <Hint>{subtitle(item, total)}</Hint>}
+                    {!ro && <Hint style={{ fontSize: m.textControl }}>{subtitle(item, total)}</Hint>}
                   </View>
                   {!ro && working && <ActivityIndicator color={c.warning} accessibilityLabel="Working" />}
                   <View style={{ alignItems: "flex-end" }}>

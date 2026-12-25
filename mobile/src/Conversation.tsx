@@ -79,7 +79,14 @@ export function Conversation(props: Props) {
           {status === "Working…" ? (
             <ActivityIndicator color={c.warning} size="small" />
           ) : status === "Waiting to start" ? (
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.warning }} />
+            <View
+              style={{
+                width: k.statusDot,
+                height: k.statusDot,
+                borderRadius: k.statusDot,
+                backgroundColor: c.warning,
+              }}
+            />
           ) : null}
           {chat && (
             <Hint numberOfLines={1} style={{ fontWeight: "600", flexShrink: 1 }}>

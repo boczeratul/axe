@@ -114,7 +114,7 @@ export function Composer({
         </View>
       ))}
       {draft.error && (
-        <Pressable onPress={send} style={{ padding: 8 }}>
+        <Pressable onPress={send} style={{ minHeight: k.touch, padding: k.space1, justifyContent: "center" }}>
           <Label style={{ color: c.danger }}>Send failed · {draft.error} · Retry</Label>
         </Pressable>
       )}
@@ -156,7 +156,7 @@ export function Composer({
             s.flex,
             {
               color: c.ink,
-              fontSize: 16,
+              fontSize: k.textBody,
               minHeight: 44,
               maxHeight: k.composerMaxHeight,
               paddingVertical: 11,
