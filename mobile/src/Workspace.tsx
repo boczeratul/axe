@@ -225,6 +225,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
     <Rail
       chats={summary.chats}
       selected={thread ?? chat}
+      retained={side?.kind === "chat" && side.chat.unread > 0 && !thread?.archived_at ? side.chat : undefined}
       open={open}
       browse={(t) => {
         setDrawer(false);
