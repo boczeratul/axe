@@ -90,7 +90,7 @@ if [[ ! -d ios/Axe.xcworkspace ]]; then
 fi
 derived="${AXE_IOS_DERIVED:-$work/derived}"
 NODE_ENV=production xcodebuild -workspace ios/Axe.xcworkspace -scheme Axe -configuration Release \
-  -derivedDataPath "$derived" -destination "id=$device" build
+  -derivedDataPath "$derived" -destination "id=$device" ONLY_ACTIVE_ARCH=YES build
 xcrun simctl install "$device" "$derived/Build/Products/Release-iphonesimulator/Axe.app"
 cd uitest
 xcodegen generate
@@ -106,4 +106,21 @@ if [[ -z "$auth_flag" ]]; then
   if grep -qE '^(leak|redirected)$' "$work/outside"; then exit 1; fi
   [[ $(sqlite3 "$work/fixture.db" "SELECT count(*) FROM tokens WHERE kind='session' AND revoked_at IS NULL") == 0 ]]
   echo "Signed in and recovered once, outside request clean, redirects refused, all fixture sessions revoked."
+fi
+check() {
+  TEST_RUNNER_FIXTURE_PORT="$port" xcodebuild test -scheme Check -destination "id=$device" \
+    -derivedDataPath "$derived-check" -parallel-testing-enabled NO -only-testing:Check/ChatTests/"$1"
+}
+if [[ -n "$auth_flag" && "${AXE_IOS_VOICE_TESTS:-}" == 1 ]]; then
+  xcrun simctl privacy "$device" revoke microphone io.axe-os.mobile
+  check testVoiceDenied
+  # Bundle the UI fixture separately. Leave the Release product untouched.
+  cd ..
+  cp -R "$derived/Build/Products/Release-iphonesimulator/Axe.app" "$work/Axe.app"
+  NODE_ENV=production npx expo export:embed --platform ios --dev false \
+    --entry-file uitest/voice-entry.tsx --bundle-output "$work/Axe.app/main.jsbundle"
+  codesign --force --sign - "$work/Axe.app"
+  xcrun simctl install "$device" "$work/Axe.app"
+  cd uitest
+  check testVoiceControls
 fi

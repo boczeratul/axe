@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useContext,
+  useLayoutEffect,
+  useSyncExternalStore,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   Keyboard,
@@ -23,6 +31,7 @@ import { draftId, layout, panes, type Focus, type Target } from "./model";
 import { request } from "./transport";
 import { Bar, Icon, Hint, Label, actionSheet, styles as s, useColors, problem } from "./ui";
 import { Rail, Threads, title } from "./Rail";
+import { VoiceContext } from "./VoiceControls";
 import { Conversation } from "./Conversation";
 
 type Region = { x: number; y: number; width: number; height: number };
@@ -50,9 +59,14 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const insets = useSafeAreaInsets();
   const width = window.width - insets.left - insets.right;
   const mode = layout(width);
+  const voice = useContext(VoiceContext);
+  const owner = useSyncExternalStore(voice.subscribe, voice.activeKey);
+  const sideId = side && draftId(side);
+  // Keep the recording controls reachable across a fold, even after keyboard blur.
   const visible = displayed
     ? { rail: mode === "three", main: mode !== "compact", thread: false }
-    : panes(width, !!side, focus);
+    : panes(width, !!side, owner ? (owner === sideId ? "thread" : "main") : focus);
+  useLayoutEffect(() => () => voice.cancel(), [voice, selected?.id, sideId, drawer, browser, displayed, !!preview]);
   const chat =
     selected && (summary.chats.find((x) => x.id === selected.id) ?? hub.getChat(selected.id) ?? selected);
   const thread =
@@ -241,7 +255,11 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       }}
     >
       {Regions && (
-        <Regions pointerEvents="none" style={StyleSheet.absoluteFill} onRegion={(e) => setRegion(e.nativeEvent)} />
+        <Regions
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          onRegion={(e) => setRegion(e.nativeEvent)}
+        />
       )}
       {!!summary.error && (
         <Pressable onPress={() => hub.applyEvent({ type: "resync" })}>

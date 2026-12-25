@@ -1,6 +1,6 @@
 # Axe for iPhone and iPad
 
-This Expo app connects to one Axe server. It runs the same TypeScript data hub as Axe Desktop inside Hermes. Local Expo modules handle the connection, web views and the screen regions UIKit reserves for a fold. Use a native build instead of Expo Go.
+This Expo app connects to one Axe server. It runs the same TypeScript data hub as Axe Desktop inside Hermes. Local Expo modules handle the connection, voice input, web views and the screen regions UIKit reserves for a fold. Use a native build instead of Expo Go.
 
 ## Build and run
 
@@ -47,6 +47,16 @@ Tap a link or attachment for a preview sheet. Swipe down to dismiss it. **Open i
 
 The app saves tabs, pane selections and split sizes in Keychain for the current connection. Disconnect clears them, the drafts, the cached files and the credential. Hidden panes release their subscriptions and web views. Returning to a pane reloads its data. Web pages also reload after memory pressure. Page history and unsent web form input can be lost.
 
+## Voice input
+
+Tap the microphone in a chat or thread. The red dot, level meter and timer show that recording has started. Tap the checkmark to transcribe or **×** to cancel. You can also cancel during transcription. Speech is appended to your draft. Review or edit the text and tap Send yourself. The app drops clips shorter than one second and silent recordings, and stops automatically just before five minutes.
+
+Tap the chevron next to the microphone to select English, Mandarin, Cantonese, Japanese or Korean. The choice is remembered on the device. The first choice follows the device language when supported, otherwise English. There is no automatic language detection. Mandarin uses the Taiwan model for Traditional Chinese or a Taiwan region. The app also converts Chinese text to the preferred script. Mixed speech can lose words. In a generated Mandarin sample containing “check the calendar” and “meeting”, Apple’s Taiwan dictation model on a Mac kept “Calendar” and “meeting” but missed “check the”.
+
+Audio stays in a temporary file on the device. The app deletes it after transcription, cancellation or failure. Switching conversations, opening a thread, backgrounding and audio interruptions cancel voice input. Folding or rotating keeps the active controls with their draft. If permission is denied, use **Open Settings**.
+
+On iOS 26 and later, Apple’s SpeechAnalyzer uses SpeechTranscriber or an on-device DictationTranscriber when its model is already installed or the newer transcriber is unavailable. If a download is needed, choose **Download & use** and wait for it to finish, then close options and tap the microphone. You can cancel a download. **Release model** drops Axe’s reservation when it has one. iOS manages shared files and decides when to delete them. Earlier iOS versions require speech permission and a recognizer with on-device support. Axe enforces local recognition and never retries over the network. iOS chooses the microphone. Desktop’s model picker, input device picker and keyboard shortcut are unavailable here.
+
 ## Test
 
 From the repository root, run the mobile checks.
@@ -71,11 +81,19 @@ The default is an iPhone Duo on iOS 27.3. The script builds Axe with `scripts/ca
 
 With `--canvas`, the script also builds the portal, enables server authentication and generates a disposable API key. The tests open chat links, switch tabs, relaunch, check sign-out and visit the main portal pages. A loopback fixture expires one session and checks that an outside page receives no key or cookie. It supplies sample log lines in place of a running node. The script checks the temporary database for unrevoked sessions before cleanup.
 
+### Voice checks
+
+Run `AXE_IOS_VOICE_TESTS=1 ./mobile/test-simulator.sh` for the conversation test plus microphone denial and language selection in Release. A separate temporary copy uses `uitest/voice-entry.tsx` to drive the real controls with simulated levels and text, including cancel, Done and switching to a thread. The regular app does not import this entry.
+
+On Apple silicon with macOS 26 or later, run `./mobile/test-speech.sh` for a standalone Swift check, or pass a booted iOS 26+ simulator UDID. It generates English, Taiwan Mandarin and mixed clips with `say` and runs the same Swift transcriber as the app. It reports missing models and never downloads one. The iOS 27.3 simulator tested here had no usable models. It eventually listed English as installed but reported no compatible audio formats, and the analyzer rejected the file. The same files worked on macOS.
+
+On a real phone, grant and deny microphone access and, on older iOS, speech recognition. Download, cancel, retry and release a model. With networking off, check each language, Traditional characters and mixed speech. Try a short clip, silence and background noise. While recording, take a call, disconnect AirPods, switch apps, open another chat or thread and change orientation. Check that the microphone indicator goes out on cancellation, temporary recordings disappear and only the intended draft changes.
+
 ## Shared code and limits
 
-- `@axe-os/data-hub` owns subscriptions, paging, message and chat state, read cursors and actions. `@axe-os/api-types` supplies types and decoders. The app imports Desktop's shared frame parser, server and pairing validation, and icon. Metro resolves the mobile copy of React for the native renderer.
+- `@axe-os/data-hub` owns subscriptions, paging, message and chat state, read cursors and actions. `@axe-os/api-types` supplies types and decoders. The app imports Desktop's shared frame parser, server and pairing validation, voice languages and time limits, and icon. Metro resolves the mobile copy of React for the native renderer.
 - The HTTP and WebSocket transport, Keychain storage, navigation, Markdown rendering and touch controls live here. There is no Electron IPC or desktop DOM. iOS handles WebSocket control frames internally. The app pings every 15 seconds and resumes from the last delivered message after 45 seconds without a visible frame, even on a quiet connection.
 - Add routes in `src/canvas/links.ts` and panes in `src/canvas/registry.tsx`. The app imports the Desktop reference parser, browser URL checks, split calculations and the shared document and run transcript helpers. Mobile has two panes per tab, read-only viewers and plain monospaced code. It does not run Desktop widgets.
 - Swift handles API key entry, pairing and Keychain migration. The portal uses a private WebKit scheme. Native code sends the bearer key to `POST /api/session` and keeps the returned HttpOnly cookie outside WebKit. It checks scheme, host and effective port on every authenticated request and refuses redirects. Sign-out, replacement and disconnect attempt `POST /api/session-end` before dropping the session. If the server is unreachable, local data is cleared but server revocation cannot be confirmed.
 - Ordinary browser panes have nonpersistent WebKit storage and no app bridge. HTTP is allowed for web content. This setting does not relax App Transport Security for native API requests. Prefer HTTPS.
-- There is no embedded node, voice UI or Android build. The server has no APNs support, so the app cannot notify you while closed.
+- There is no embedded node or Android build. The server has no APNs support, so the app cannot notify you while closed.

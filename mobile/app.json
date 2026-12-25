@@ -10,6 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "io.axe-os.mobile",
       "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Turn speech into a draft on this device. Audio stays on this device.",
         "NSLocalNetworkUsageDescription": "Connect to your Axe server on the local network.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true,
@@ -23,7 +24,7 @@
         "expo-image-picker",
         {
           "cameraPermission": false,
-          "microphonePermission": false,
+          "microphonePermission": "Record your voice to dictate a draft. Audio stays on this device.",
           "photosPermission": "Choose photos to attach to messages."
         }
       ]

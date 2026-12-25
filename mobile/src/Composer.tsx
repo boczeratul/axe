@@ -6,6 +6,7 @@ import { File } from "expo-file-system";
 import type { Chat } from "@axe-os/api-types";
 import { useDraft, useSession } from "./session";
 import { draftId, type Target, type Draft } from "./model";
+import { useVoice, VoiceButtons, VoicePanel } from "./VoiceControls";
 import { upload } from "./transport";
 import { Hint, Icon, Label, actionSheet, styles as s, useColors, problem } from "./ui";
 
@@ -26,6 +27,7 @@ export function Composer({
   const draft = useDraft(target);
   const id = draftId(target);
   const c = useColors();
+  const voice = useVoice(id);
   const [uploading, setUploading] = useState(false);
   function change(patch: Partial<Draft>) {
     drafts.set(id, { ...drafts.get(id), ...patch, error: undefined, key: undefined });
@@ -60,8 +62,16 @@ export function Composer({
     if (!drafts.get(id).error) sent();
   }
   const disabled = draft.busy || uploading || (!draft.text.trim() && !draft.attachments.length);
+  if (voice && voice.phase !== "notice" && voice.phase !== "options") {
+    return (
+      <View style={{ paddingHorizontal: 10, paddingVertical: 8 }}>
+        <VoicePanel id={id} state={voice} />
+      </View>
+    );
+  }
   return (
     <View style={{ paddingHorizontal: 10, paddingTop: 6, paddingBottom: 8, gap: 4 }}>
+      {voice && <VoicePanel id={id} state={voice} />}
       {draft.quote && (
         <View style={[s.row, { paddingLeft: 12, borderLeftWidth: 3, borderColor: c.accent }]}>
           <Hint numberOfLines={2} style={s.flex}>
@@ -96,7 +106,13 @@ export function Composer({
       <View
         style={[
           s.row,
-          { alignItems: "flex-end", borderColor: c.line, borderWidth: 1, borderRadius: 23, backgroundColor: c.bg },
+          {
+            alignItems: "flex-end",
+            borderColor: c.line,
+            borderWidth: 1,
+            borderRadius: 23,
+            backgroundColor: c.bg,
+          },
         ]}
       >
         <Icon
@@ -119,6 +135,7 @@ export function Composer({
           }}
           style={[s.flex, { color: c.ink, fontSize: 17, minHeight: 44, maxHeight: 122, paddingVertical: 11 }]}
         />
+        {!draft.busy && !uploading && <VoiceButtons id={id} />}
         {draft.busy || uploading ? (
           <ActivityIndicator style={{ width: 44, height: 44 }} />
         ) : (

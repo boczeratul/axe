@@ -211,6 +211,7 @@ final class ChatTests: XCTestCase {
                 XCTAssertTrue(app.staticTexts["Live \(name) \(id)"].waitForExistence(timeout: 8))
             }
         }
+        capture("Chat and thread")
         if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
             let left = control("compose-chat-\(main)")
             let right = control("compose-chat-\(thread)")
@@ -222,12 +223,14 @@ final class ChatTests: XCTestCase {
             XCTAssertTrue(left.wait(for: \.isHittable, toEqual: false, timeout: 8))
             XCTAssertTrue(right.wait(for: \.isHittable, toEqual: true, timeout: 8))
             right.typeText(" kept")
+            capture("Cover draft")
             hinge.angle = .pi
             XCTAssertTrue(left.wait(for: \.isHittable, toEqual: true, timeout: 8))
             XCUIDevice.shared.orientation = .landscapeLeft
             XCTAssertTrue(left.isHittable && right.isHittable)
             XCTAssertEqual(left.value as? String, "Main draft")
             XCTAssertEqual(right.value as? String, "Thread draft kept")
+            capture("Landscape drafts")
             XCUIDevice.shared.orientation = .portrait
         }
         tap("Thread actions")
