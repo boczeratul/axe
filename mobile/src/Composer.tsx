@@ -145,29 +145,31 @@ export function Composer({
         ]}
       >
         {!large && attachButton}
-        <TextInput
-          testID={"compose-" + id}
-          accessibilityLabel="Message"
-          placeholder="Message"
-          placeholderTextColor={c.sub}
-          onFocus={onFocus}
-          onBlur={onBlur}
-          multiline
-          value={draft.text}
-          onChangeText={(text) => {
-            if (!draft.busy) change({ text });
-          }}
-          style={[
-            large ? { width: "100%", paddingHorizontal: k.bubbleInset } : s.flex,
-            {
-              color: c.ink,
-              fontSize: k.textBody,
-              minHeight: 44,
-              maxHeight: k.composerMaxHeight,
-              paddingVertical: 11,
-            },
-          ]}
-        />
+        <View style={large ? { width: "100%", paddingHorizontal: k.bubbleInset } : s.flex}>
+          <TextInput
+            testID={"compose-" + id}
+            accessibilityLabel="Message"
+            placeholder="Message"
+            placeholderTextColor={c.sub}
+            onFocus={onFocus}
+            onBlur={onBlur}
+            multiline
+            value={draft.text}
+            onChangeText={(text) => {
+              if (!draft.busy) change({ text });
+            }}
+            style={[
+              { alignSelf: "stretch" },
+              {
+                color: c.ink,
+                fontSize: k.textBody,
+                minHeight: 44,
+                maxHeight: k.composerMaxHeight,
+                paddingVertical: 11,
+              },
+            ]}
+          />
+        </View>
         {large && (
           <>
             {attachButton}
