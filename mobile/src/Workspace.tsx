@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Alert,
   Keyboard,
@@ -15,7 +15,11 @@ import { requireNativeView } from "expo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isReadOnly, isThread, threadTitleProblem, type Chat, type ChatMessage } from "@axe-os/api-types";
 import { useSession, useView } from "./session";
-import { chatLink, draftId, layout, panes, type Focus, type Target } from "./model";
+import { randomUUID } from "expo-crypto";
+import { Canvas, Preview } from "./canvas/Canvas";
+import { route } from "./canvas/links";
+import { place, type Pane } from "./canvas/state";
+import { draftId, layout, panes, type Focus, type Target } from "./model";
 import { request } from "./transport";
 import { Bar, Icon, Hint, Label, actionSheet, styles as s, useColors, problem } from "./ui";
 import { Rail, Threads, title } from "./Rail";
@@ -28,7 +32,11 @@ const Regions =
     : null;
 
 export default function Workspace({ link, disconnect }: { link: string; disconnect: () => void }) {
-  const { hub, auth } = useSession();
+  const { hub, auth, canvas } = useSession();
+  const saved = useSyncExternalStore(canvas.subscribe, canvas.get);
+  const [showing, show] = useState(!!saved.tabs.length);
+  const [preview, previewItem] = useState<Pane>();
+  const displayed = showing && !!saved.tabs.length;
   const summary = useView({ kind: "chats.summary" });
   const [selected, select] = useState<Chat>();
   const [side, setSide] = useState<Target>();
@@ -42,7 +50,9 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const insets = useSafeAreaInsets();
   const width = window.width - insets.left - insets.right;
   const mode = layout(width);
-  const visible = panes(width, !!side, focus);
+  const visible = displayed
+    ? { rail: mode === "three", main: mode !== "compact", thread: false }
+    : panes(width, !!side, focus);
   const chat =
     selected && (summary.chats.find((x) => x.id === selected.id) ?? hub.getChat(selected.id) ?? selected);
   const thread =
@@ -70,33 +80,64 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       setFocus(null);
       setDrawer(false);
       browse(undefined);
+      previewItem(undefined);
+      show(false);
       select(parent);
       setSide(isThread(next) ? { kind: "chat", chat: next } : undefined);
       setJump(undefined);
     },
     [resolve],
   );
+  const reveal = useCallback(() => {
+    Keyboard.dismiss();
+    setDrawer(false);
+    previewItem(undefined);
+    setFocus(null);
+    show(true);
+  }, []);
+  const put = useCallback(
+    (pane: Pane, newTab: boolean) => {
+      canvas.set(place(canvas.get(), pane, newTab));
+      reveal();
+    },
+    [canvas, reveal],
+  );
   const follow = useCallback(
-    async (raw: string) => {
-      const id = chatLink(raw, auth.server);
-      if (id) {
-        const target = await resolve(id);
-        if (target) await open(target);
-        return;
-      }
-      const href = raw
-        .replace(/^blob:([a-f0-9]{64})$/, "/b/$1")
-        .replace(/^task:(\d+)$/, "/tasks/$1")
-        .replace(/^doc:(.+)$/, "/d/$1");
-      try {
-        const url = new URL(href, auth.server);
-        if (["http:", "https:", "mailto:"].includes(url.protocol)) await Linking.openURL(url.href);
-        else problem("This link cannot be opened here.");
-      } catch {
-        problem("Could not open the link.");
+    async (raw: string, menu = false) => {
+      const link = route(raw, auth.server);
+      switch (link.kind) {
+        case "chat": {
+          const next = await resolve(link.id);
+          if (next) await open(next);
+          return;
+        }
+        case "bot": {
+          const result = await hub.action({ type: "pairChat", bot: link.name });
+          if (result.ok) await open(result.value);
+          else problem(result.error);
+          return;
+        }
+        case "external":
+          try {
+            if (await Linking.canOpenURL(link.url)) return await Linking.openURL(link.url);
+          } catch {
+            /* unavailable */
+          }
+          return problem("No app can open this link.");
+        case "anchor":
+          return;
+        case "denied":
+          return problem("This link cannot be opened here.");
+        default: {
+          const pane = { id: randomUUID(), resource: link, view: {} };
+          if (menu)
+            return actionSheet({ "Open in pane": () => put(pane, false), "New tab": () => put(pane, true) });
+          Keyboard.dismiss();
+          previewItem(pane);
+        }
       }
     },
-    [auth, resolve, open],
+    [auth.server, resolve, open, hub, put],
   );
   useEffect(() => {
     if (link) void follow(link);
@@ -109,6 +150,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const showThread = (next: Target) => {
     Keyboard.dismiss();
     setFocus(null);
+    show(false);
     setSide(next);
   };
   const close = () => {
@@ -158,11 +200,18 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
         setDrawer(false);
         browse(t);
       }}
+      controlPlane={() =>
+        put(
+          { id: randomUUID(), resource: { kind: "portal", url: new URL("/", auth.server).href }, view: {} },
+          true,
+        )
+      }
+      showCanvas={saved.tabs.length ? reveal : undefined}
       disconnect={disconnect}
       close={close}
     />
   );
-  const split = visible.thread && visible.main;
+  const split = (visible.thread || displayed) && visible.main;
   const vertical = region && region.height > region.width && region.height > 0 ? region : null;
   const mainWidth = vertical && split ? Math.max(0, vertical.x - insets.left) : undefined;
   // When UIKit reserves a horizontal band, keep both panes together in
@@ -185,7 +234,8 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       }}
       onTouchEnd={(e) => {
         if (mode === "compact" && gesture.current < 24 && e.nativeEvent.pageX - gesture.current > 75) {
-          if (side) close();
+          if (displayed) show(false);
+          else if (side) close();
           else select(undefined);
         }
       }}
@@ -199,7 +249,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
         </Pressable>
       )}
       <View style={[s.flex, { flexDirection: "row", overflow: "hidden" }]}>
-        {(visible.rail || !chat) && (
+        {(visible.rail || (!chat && (!displayed || mode !== "compact"))) && (
           <View
             style={
               visible.rail
@@ -214,7 +264,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
             {rail()}
           </View>
         )}
-        {!chat && visible.rail && (
+        {!chat && visible.rail && !displayed && (
           <View style={[s.flex, { alignItems: "center", justifyContent: "center" }]}>
             <Hint>Select a chat</Hint>
           </View>
@@ -224,7 +274,15 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
             key={"main-" + chat.id}
             accessibilityElementsHidden={!visible.main}
             pointerEvents={visible.main ? "auto" : "none"}
-            style={!visible.main ? hidden : mainWidth ? { width: mainWidth } : s.flex}
+            style={
+              !visible.main
+                ? hidden
+                : mainWidth
+                  ? { width: mainWidth }
+                  : displayed
+                    ? { width: Math.min(360, width * 0.48) }
+                    : s.flex
+            }
           >
             <Bar>
               {!visible.rail ? (
@@ -245,6 +303,9 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
               <Label numberOfLines={1} style={[s.title, s.flex]}>
                 {title(chat)}
               </Label>
+              {!!saved.tabs.length && !displayed && (
+                <Icon name="rectangle.split.2x1" label="Canvas" onPress={reveal} />
+              )}
               {chat.archived_at ? (
                 <Icon
                   name="tray.and.arrow.up"
@@ -301,6 +362,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                   {thread?.title ?? (side.kind === "reply" ? "Reply in thread" : "New thread")}
                 </Label>
               </View>
+              {!!saved.tabs.length && <Icon name="rectangle.split.2x1" label="Canvas" onPress={reveal} />}
               {thread && !isReadOnly(thread) && (
                 <Icon name="ellipsis.circle" label="Thread actions" onPress={() => menu(thread)} />
               )}
@@ -321,7 +383,18 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
             />
           </View>
         )}
+        {displayed && (
+          <View style={[s.flex, { marginLeft: vertical?.width ?? 0 }]}>
+            <Canvas
+              follow={follow}
+              back={() => show(false)}
+              thread={!!side}
+              covered={!!preview || !!browser || drawer}
+            />
+          </View>
+        )}
       </View>
+      {preview && <Preview key={preview.id} pane={preview} set={previewItem} follow={follow} place={put} />}
       {drawer && !visible.rail && (
         <View style={[StyleSheet.absoluteFill, { flexDirection: "row" }]} accessibilityViewIsModal>
           <View style={{ width: Math.min(355, width * 0.82) }}>{rail(() => setDrawer(false))}</View>

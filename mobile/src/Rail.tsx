@@ -112,9 +112,18 @@ export function Rail({
   selected,
   open,
   browse,
+  controlPlane,
+  showCanvas,
   disconnect,
   close,
-}: { chats: Chat[]; selected?: Chat; disconnect: () => void; close?: () => void } & Navigation) {
+}: {
+  chats: Chat[];
+  selected?: Chat;
+  controlPlane: () => void;
+  showCanvas?: () => void;
+  disconnect: () => void;
+  close?: () => void;
+} & Navigation) {
   const { hub, auth } = useSession();
   const c = useColors();
   const bots = useView({ kind: "bots.list" });
@@ -162,6 +171,8 @@ export function Rail({
           label="Connection"
           onPress={() =>
             Alert.alert("Connected to Axe", auth.server, [
+              { text: "Control Plane", onPress: controlPlane },
+              ...(showCanvas ? [{ text: "Canvas", onPress: showCanvas }] : []),
               { text: "Cancel" },
               { text: "Disconnect", style: "destructive", onPress: disconnect },
             ])

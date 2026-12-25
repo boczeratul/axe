@@ -1,10 +1,19 @@
+import { Attachment } from "./canvas/FilePane";
 import { memo, type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { marked, type Token } from "marked";
 import { setStringAsync } from "expo-clipboard";
 import { Icon, Label, styles as s, useColors } from "./ui";
 
-export const Markdown = memo(function Markdown({ text, follow }: { text: string; follow: (url: string) => void }) {
+export const Markdown = memo(function Markdown({
+  text,
+  follow,
+  heading,
+}: {
+  text: string;
+  heading?: (name: string, y: number) => void;
+  follow: import("./canvas/links").Follow;
+}) {
   const c = useColors();
   function inline(tokens: Token[]): ReactNode {
     return tokens.map((t, i) => {
@@ -41,6 +50,7 @@ export const Markdown = memo(function Markdown({ text, follow }: { text: string;
               key={i}
               accessibilityRole="link"
               style={{ color: c.accent, textDecorationLine: "underline" }}
+              onLongPress={() => follow(t.href, true)}
               onPress={() => follow(t.href)}
             >
               {children || t.href}
@@ -89,9 +99,31 @@ export const Markdown = memo(function Markdown({ text, follow }: { text: string;
               ))}
             </View>
           );
+        case "paragraph":
+          if (t.tokens?.some((token: Token) => token.type === "image"))
+            return (
+              <View key={i}>
+                {t.tokens.map((token: Token, n: number) =>
+                  token.type === "image" ? (
+                    <Attachment key={n} name={token.text || "Image"} href={token.href} follow={follow} />
+                  ) : (
+                    <Label key={n}>{inline([token])}</Label>
+                  ),
+                )}
+              </View>
+            );
+          return (
+            <Label key={i} style={{ fontSize: 17 }}>
+              {inline(t.tokens ?? [])}
+            </Label>
+          );
         case "heading":
           return (
-            <Label key={i} style={{ fontSize: t.depth < 3 ? 20 : 17, fontWeight: "700" }}>
+            <Label
+              key={i}
+              onLayout={(e) => heading?.(t.text, e.nativeEvent.layout.y)}
+              style={{ fontSize: t.depth < 3 ? 20 : 17, fontWeight: "700" }}
+            >
               {inline(t.tokens ?? [])}
             </Label>
           );

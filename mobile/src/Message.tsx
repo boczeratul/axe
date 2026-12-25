@@ -1,51 +1,15 @@
 import { useEffect, useState } from "react";
-import { Alert, Image, Pressable, View } from "react-native";
-import { attachmentsOf, flagsOf, refsOf, type Attachment, type ChatMessage } from "@axe-os/api-types";
+import { Alert, Pressable, View } from "react-native";
+import { attachmentsOf, flagsOf, refsOf, type ChatMessage } from "@axe-os/api-types";
 import { randomUUID } from "expo-crypto";
 import { setStringAsync } from "expo-clipboard";
-import { File, Paths } from "expo-file-system";
-import { shareAsync } from "expo-sharing";
+import { Attachment } from "./canvas/FilePane";
+
 import { SymbolView } from "expo-symbols";
-import { headers, request } from "./transport";
+import { request } from "./transport";
 import { useSession } from "./session";
 import { Markdown } from "./Markdown";
 import { actionSheet, Hint, Label, styles as s, useColors, problem } from "./ui";
-
-function AttachmentView({ file }: { file: Attachment }) {
-  const { auth } = useSession();
-  const c = useColors();
-  const source = { uri: auth.server + "/api/blobs/" + file.sha256, headers: headers(auth.key) };
-  async function view() {
-    try {
-      const destination = new File(
-        Paths.cache,
-        file.sha256 + "-" + file.name.replace(/[^a-z0-9._-]/gi, "_").slice(-100),
-      );
-      const local = await File.downloadFileAsync(source.uri, destination, {
-        headers: source.headers,
-        idempotent: true,
-      });
-      if (await File.canPreview(local)) await File.preview(local);
-      else await shareAsync(local.uri);
-    } catch {
-      problem("Could not open the attachment.");
-    }
-  }
-  return (
-    <Pressable onPress={view} accessibilityLabel={"Open " + file.name}>
-      {file.mime?.startsWith("image/") && (
-        <Image
-          source={source}
-          resizeMode="cover"
-          style={{ width: 204, maxWidth: "100%", height: 150, borderRadius: 10 }}
-        />
-      )}
-      <Label numberOfLines={2} style={{ color: c.accent, paddingVertical: 6 }}>
-        ↗ {file.name}
-      </Label>
-    </Pressable>
-  );
-}
 
 export function useMessage(chatId: number, id?: number | null, known?: ChatMessage) {
   const { auth } = useSession();
@@ -68,7 +32,7 @@ type Props = {
   answered?: string;
   onReply?: (m: ChatMessage) => void;
   onThread?: (m: ChatMessage) => void;
-  follow: (url: string) => void;
+  follow: import("./canvas/links").Follow;
   jump?: (id: number) => void;
   highlight?: boolean;
 };
@@ -161,10 +125,22 @@ export function Message({ m, readOnly, quoted, answered, onReply, onThread, foll
             )}
             {!!m.text && <Markdown text={f.press?.label ?? m.text} follow={follow} />}
             {attachmentsOf(m).map((file, i) => (
-              <AttachmentView key={i} file={file} />
+              <Attachment
+                key={i}
+                href={"/b/" + file.sha256 + "/" + encodeURIComponent(file.name)}
+                name={file.name}
+                image={file.mime?.startsWith("image/") ?? false}
+                follow={follow}
+              />
             ))}
             {refsOf(m).map((ref) => (
-              <Pressable key={ref} onPress={() => follow(ref)}>
+              <Pressable
+                key={ref}
+                accessibilityRole="link"
+                testID={ref}
+                onLongPress={() => follow(ref, true)}
+                onPress={() => follow(ref)}
+              >
                 <Label style={{ color: c.accent }}>{ref}</Label>
               </Pressable>
             ))}

@@ -15,7 +15,7 @@ type Props = {
   onBlur: () => void;
   onThread?: (root: ChatMessage) => void;
   created?: (chat: Chat) => void;
-  follow: (url: string) => void;
+  follow: import("./canvas/links").Follow;
   showRoot?: (id: number) => void;
   jump?: { id: number };
 };
