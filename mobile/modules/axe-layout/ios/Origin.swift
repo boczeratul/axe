@@ -48,3 +48,76 @@ struct SignInPolicy {
     return hasCookie && !expired ? .useCookie : .mint
   }
 }
+
+extension URL {
+  // The server drops empty path segments and decodes each segment. Match
+  // those routes for navigations only. Fetches and media still need the bytes.
+  var isPortalBlob: Bool {
+    let parts = path.split(separator: "/")
+    return (parts.count >= 2 && parts[0] == "b")
+      || (parts.count >= 3 && parts[0] == "api" && parts[1] == "blobs")
+  }
+
+  // Send the router a canonical path even for encoded segments and repeated
+  // slashes. Invalid file links must not fall back to another portal page.
+  var nativeBlobLink: URL? {
+    let route = "/" + path.split(separator: "/").joined(separator: "/")
+    guard
+      route.range(
+        of: "^/(b|api/blobs)/[a-fA-F0-9]{64}(/[^/]+)?$", options: .regularExpression
+      ) != nil
+    else { return nil }
+    var parts = URLComponents(url: self, resolvingAgainstBaseURL: false)
+    parts?.path = route
+    return parts?.url
+  }
+
+  var isDocumentExport: Bool {
+    path == "/api/docs/file"
+      && URLComponents(url: self, resolvingAgainstBaseURL: false)?.queryItems?
+        .contains(URLQueryItem(name: "download", value: "1")) == true
+  }
+}
+
+extension URLRequest {
+  // Never invent an Origin for a request that lacks one or upgrade an opaque caller.
+  mutating func prepareForPortal(server: URL) -> Bool {
+    for field in ["Authorization", "Cookie", "Referer"] {
+      setValue(nil, forHTTPHeaderField: field)
+    }
+    guard let origin = value(forHTTPHeaderField: "Origin") else {
+      return httpMethod == "GET" || httpMethod == "HEAD"
+    }
+    guard var parts = URLComponents(url: server, resolvingAgainstBaseURL: false) else {
+      return false
+    }
+    parts.path = ""
+    let remote = parts.string
+    parts.scheme = "axe-portal"
+    guard origin == parts.string else { return false }
+    setValue(remote, forHTTPHeaderField: "Origin")
+    return true
+  }
+}
+
+extension HTTPURLResponse {
+  var portalHeaders: [String: String] {
+    // URLSession owns transport headers and the session stays in native code.
+    var fields = [
+      "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+      "Content-Type": value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream",
+    ]
+    for name in [
+      "Content-Security-Policy", "Content-Disposition", "Content-Length",
+      "Content-Range", "Accept-Ranges",
+    ] {
+      fields[name] = value(forHTTPHeaderField: name)
+    }
+    return fields
+  }
+
+  var isAttachment: Bool {
+    value(forHTTPHeaderField: "Content-Disposition")?.split(separator: ";").first?
+      .trimmingCharacters(in: .whitespaces).lowercased() == "attachment"
+  }
+}
