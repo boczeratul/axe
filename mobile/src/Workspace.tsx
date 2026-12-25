@@ -1,0 +1,345 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Alert,
+  Keyboard,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type ViewProps,
+} from "react-native";
+import { requireNativeView } from "expo";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { isReadOnly, isThread, threadTitleProblem, type Chat, type ChatMessage } from "@axe-os/api-types";
+import { useSession, useView } from "./session";
+import { chatLink, draftId, layout, panes, type Focus, type Target } from "./model";
+import { request } from "./transport";
+import { Bar, Icon, Hint, Label, actionSheet, styles as s, useColors, problem } from "./ui";
+import { Rail, Threads, title } from "./Rail";
+import { Conversation } from "./Conversation";
+
+type Region = { x: number; y: number; width: number; height: number };
+const Regions =
+  Platform.OS === "ios"
+    ? requireNativeView<ViewProps & { onRegion: (event: { nativeEvent: Region }) => void }>("AxeLayout")
+    : null;
+
+export default function Workspace({ link, disconnect }: { link: string; disconnect: () => void }) {
+  const { hub, auth } = useSession();
+  const summary = useView({ kind: "chats.summary" });
+  const [selected, select] = useState<Chat>();
+  const [side, setSide] = useState<Target>();
+  const [browser, browse] = useState<Chat>();
+  const [drawer, setDrawer] = useState(false);
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const [jump, setJump] = useState<{ id: number }>();
+  const [region, setRegion] = useState<Region>();
+  const c = useColors();
+  const window = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const width = window.width - insets.left - insets.right;
+  const mode = layout(width);
+  const visible = panes(width, !!side, focus);
+  const chat =
+    selected && (summary.chats.find((x) => x.id === selected.id) ?? hub.getChat(selected.id) ?? selected);
+  const thread =
+    side?.kind === "chat"
+      ? (summary.chats.find((x) => x.id === side.chat.id) ?? hub.getChat(side.chat.id) ?? side.chat)
+      : undefined;
+  const resolve = useCallback(
+    async (id: number) => {
+      const known = hub.getChat(id);
+      if (known) return known;
+      const res = await request<Chat>(auth, "chats/" + id);
+      if (!res.ok) {
+        problem(res.error);
+        return;
+      }
+      return res.value;
+    },
+    [auth, hub],
+  );
+  const open = useCallback(
+    async (next: Chat) => {
+      const parent = next.parent_chat_id ? await resolve(next.parent_chat_id) : next;
+      if (!parent) return;
+      Keyboard.dismiss();
+      setFocus(null);
+      setDrawer(false);
+      browse(undefined);
+      select(parent);
+      setSide(isThread(next) ? { kind: "chat", chat: next } : undefined);
+      setJump(undefined);
+    },
+    [resolve],
+  );
+  const follow = useCallback(
+    async (raw: string) => {
+      const id = chatLink(raw, auth.server);
+      if (id) {
+        const target = await resolve(id);
+        if (target) await open(target);
+        return;
+      }
+      const href = raw
+        .replace(/^blob:([a-f0-9]{64})$/, "/b/$1")
+        .replace(/^task:(\d+)$/, "/tasks/$1")
+        .replace(/^doc:(.+)$/, "/d/$1");
+      try {
+        const url = new URL(href, auth.server);
+        if (["http:", "https:", "mailto:"].includes(url.protocol)) await Linking.openURL(url.href);
+        else problem("This link cannot be opened here.");
+      } catch {
+        problem("Could not open the link.");
+      }
+    },
+    [auth, resolve, open],
+  );
+  useEffect(() => {
+    if (link) void follow(link);
+  }, [link, follow]);
+  const mainId = visible.main && !drawer && !browser ? chat?.id : undefined;
+  const threadId = visible.thread && !drawer && !browser ? thread?.id : undefined;
+  useEffect(() => {
+    hub.setViewing([mainId, threadId].filter((id): id is number => !!id));
+  }, [hub, mainId, threadId]);
+  const showThread = (next: Target) => {
+    Keyboard.dismiss();
+    setFocus(null);
+    setSide(next);
+  };
+  const close = () => {
+    setSide(undefined);
+    setFocus(null);
+  };
+  const reply = (root: ChatMessage) => {
+    if (root.thread?.reply_count) void follow("chat:" + root.thread.chat_id);
+    else if (chat) showThread({ kind: "reply", parent: chat, root });
+  };
+  const update = async (target: Chat, body: { archived?: boolean; title?: string }) => {
+    const result = await hub.action({ type: "updateChat", chatId: target.id, body });
+    if (!result.ok) return problem(result.error);
+    if (isThread(target))
+      setSide((old) =>
+        old?.kind === "chat" && old.chat.id === target.id ? { kind: "chat", chat: result.value } : old,
+      );
+    else select(result.value);
+  };
+  const menu = (target: Chat) => {
+    const archive = target.archived_at ? "Unarchive" : "Archive";
+    actionSheet(
+      {
+        Rename: () =>
+          Alert.prompt(
+            "Rename thread",
+            "Enter a new title",
+            (value) => {
+              const error = threadTitleProblem(value);
+              if (error) problem(error);
+              else void update(target, { title: value.trim() });
+            },
+            "plain-text",
+            target.title,
+          ),
+        [archive]: () => update(target, { archived: !target.archived_at }),
+      },
+      target.archived_at ? undefined : archive,
+    );
+  };
+  const rail = (close?: () => void) => (
+    <Rail
+      chats={summary.chats}
+      selected={thread ?? chat}
+      open={open}
+      browse={(t) => {
+        setDrawer(false);
+        browse(t);
+      }}
+      disconnect={disconnect}
+      close={close}
+    />
+  );
+  const split = visible.thread && visible.main;
+  const vertical = region && region.height > region.width && region.height > 0 ? region : null;
+  const mainWidth = vertical && split ? Math.max(0, vertical.x - insets.left) : undefined;
+  // When UIKit reserves a horizontal band, keep both panes together in
+  // the larger unobstructed half. A flat device normally reserves no band.
+  const horizontal = region && region.width > region.height && region.height > 0 ? region : null;
+  const above = horizontal ? horizontal.y - insets.top : 0;
+  const below = horizontal ? window.height - insets.bottom - horizontal.y - horizontal.height : 0;
+  const usable = horizontal
+    ? above >= below
+      ? { maxHeight: above }
+      : { marginTop: above + horizontal.height }
+    : null;
+  const hidden = { position: "absolute", top: 0, bottom: 0, left: -width, width, opacity: 0 } as const;
+  const gesture = useRef(0);
+  return (
+    <View
+      style={[s.flex, usable]}
+      onTouchStart={(e) => {
+        gesture.current = e.nativeEvent.pageX;
+      }}
+      onTouchEnd={(e) => {
+        if (mode === "compact" && gesture.current < 24 && e.nativeEvent.pageX - gesture.current > 75) {
+          if (side) close();
+          else select(undefined);
+        }
+      }}
+    >
+      {Regions && (
+        <Regions pointerEvents="none" style={StyleSheet.absoluteFill} onRegion={(e) => setRegion(e.nativeEvent)} />
+      )}
+      {!!summary.error && (
+        <Pressable onPress={() => hub.applyEvent({ type: "resync" })}>
+          <Hint style={{ color: c.danger, padding: 10 }}>{summary.error} · Retry</Hint>
+        </Pressable>
+      )}
+      <View style={[s.flex, { flexDirection: "row", overflow: "hidden" }]}>
+        {(visible.rail || !chat) && (
+          <View
+            style={
+              visible.rail
+                ? {
+                    width: Math.min(310, width * 0.29),
+                    borderRightWidth: StyleSheet.hairlineWidth,
+                    borderColor: c.line,
+                  }
+                : s.flex
+            }
+          >
+            {rail()}
+          </View>
+        )}
+        {!chat && visible.rail && (
+          <View style={[s.flex, { alignItems: "center", justifyContent: "center" }]}>
+            <Hint>Select a chat</Hint>
+          </View>
+        )}
+        {chat && (
+          <View
+            key={"main-" + chat.id}
+            accessibilityElementsHidden={!visible.main}
+            pointerEvents={visible.main ? "auto" : "none"}
+            style={!visible.main ? hidden : mainWidth ? { width: mainWidth } : s.flex}
+          >
+            <Bar>
+              {!visible.rail ? (
+                <Icon
+                  name={mode === "compact" ? "chevron.left" : "sidebar.left"}
+                  label="Chats"
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    if (mode === "compact") {
+                      select(undefined);
+                      close();
+                    } else setDrawer(true);
+                  }}
+                />
+              ) : (
+                <View style={{ width: 10 }} />
+              )}
+              <Label numberOfLines={1} style={[s.title, s.flex]}>
+                {title(chat)}
+              </Label>
+              {chat.archived_at ? (
+                <Icon
+                  name="tray.and.arrow.up"
+                  label="Unarchive"
+                  onPress={() => update(chat, { archived: false })}
+                />
+              ) : (
+                <>
+                  <Icon name="bubble.left.and.bubble.right" label="Threads" onPress={() => browse(chat)} />
+                  {!isReadOnly(chat) && (
+                    <Icon
+                      name="square.and.pencil"
+                      label="New thread"
+                      onPress={() => showThread({ kind: "new", parent: chat })}
+                    />
+                  )}
+                </>
+              )}
+            </Bar>
+            <Conversation
+              target={{ kind: "chat", chat }}
+              active={visible.main && !drawer && !browser}
+              onFocus={() => setFocus("main")}
+              onBlur={() => setFocus((f) => (f === "main" ? null : f))}
+              onThread={reply}
+              follow={follow}
+              jump={jump}
+            />
+          </View>
+        )}
+        {chat && side && (
+          <View
+            key={draftId(side)}
+            accessibilityElementsHidden={!visible.thread}
+            pointerEvents={visible.thread ? "auto" : "none"}
+            style={
+              !visible.thread
+                ? hidden
+                : [
+                    s.flex,
+                    {
+                      marginLeft: vertical?.width ?? 0,
+                      borderLeftWidth: split ? StyleSheet.hairlineWidth : 0,
+                      borderColor: c.line,
+                    },
+                  ]
+            }
+          >
+            <Bar>
+              <Icon name={split ? "xmark" : "chevron.left"} label="Close thread" onPress={close} />
+              <View style={s.flex}>
+                <Hint numberOfLines={1}>Thread · {title(chat)}</Hint>
+                <Label numberOfLines={1} style={s.title}>
+                  {thread?.title ?? (side.kind === "reply" ? "Reply in thread" : "New thread")}
+                </Label>
+              </View>
+              {thread && !isReadOnly(thread) && (
+                <Icon name="ellipsis.circle" label="Thread actions" onPress={() => menu(thread)} />
+              )}
+            </Bar>
+            <Conversation
+              target={thread ? { kind: "chat", chat: thread } : side}
+              active={visible.thread && !drawer && !browser}
+              onFocus={() => setFocus("thread")}
+              onBlur={() => setFocus((f) => (f === "thread" ? null : f))}
+              follow={follow}
+              showRoot={(id) => {
+                if (mode === "compact") close();
+                setJump({ id });
+              }}
+              created={(next) =>
+                setSide((old) => (old && draftId(old) === draftId(side) ? { kind: "chat", chat: next } : old))
+              }
+            />
+          </View>
+        )}
+      </View>
+      {drawer && !visible.rail && (
+        <View style={[StyleSheet.absoluteFill, { flexDirection: "row" }]} accessibilityViewIsModal>
+          <View style={{ width: Math.min(355, width * 0.82) }}>{rail(() => setDrawer(false))}</View>
+          <Pressable
+            accessibilityLabel="Dismiss sidebar"
+            style={[s.flex, { backgroundColor: "#0005" }]}
+            onPress={() => setDrawer(false)}
+          />
+        </View>
+      )}
+      <Modal
+        visible={!!browser}
+        presentationStyle="pageSheet"
+        animationType="slide"
+        onRequestClose={() => browse(undefined)}
+      >
+        {browser && <Threads parent={browser} open={open} close={() => browse(undefined)} />}
+      </Modal>
+    </View>
+  );
+}
