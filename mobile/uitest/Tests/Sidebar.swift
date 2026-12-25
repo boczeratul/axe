@@ -36,8 +36,13 @@ extension ChatTests {
         XCTAssertTrue(control("thread-\(ids.last!)").waitForExistence(timeout: 5))
         filter.typeText("\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
-        list.swipeUp()
-        let row = try XCTUnwrap(ids.map { control("thread-\($0)") }.first { $0.isHittable })
+        // Stop in the middle so the test measures the scroll offset, independent
+        // of the bottom safe area as the reply keyboard disappears.
+        let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.75))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -220)),
+                    withVelocity: .slow, thenHoldForDuration: 0.4)
+        XCTAssertFalse(control("thread-\(ids.last!)").isHittable)
+        let row = try XCTUnwrap(ids.map { control("thread-\($0)") }.first { $0.isHittable && $0.frame.midY < list.frame.midY })
         let y = row.frame.minY
         let reply = control("compose-chat-" + row.identifier.dropFirst(7))
         row.tap()
