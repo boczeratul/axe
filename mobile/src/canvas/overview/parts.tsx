@@ -1,0 +1,319 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ActionSheetIOS, FlatList, Pressable, ScrollView, View } from "react-native";
+import type { PulseHost } from "../../../../desktop/src/renderer/canvas/presets/pulse-data";
+import { useSession } from "../../session";
+import { Hint, Label, styles as s, useColors } from "../../ui";
+import { Action, body, type Viewer } from "../common";
+import { overviews } from "../catalog";
+export type Props = Viewer<"overview">;
+export function useHost() {
+  const { hub } = useSession();
+  // Canvas only mounts a visible pane. Unmount tears down every subscription.
+  return useMemo<PulseHost>(
+    () => ({
+      visible: true,
+      onVisibilityChange: () => () => {},
+      hub: {
+        subscribe(spec, notify) {
+          const sub = hub.subscribe(spec, notify);
+          notify(sub.snapshot, sub.rev);
+          return sub.unsubscribe;
+        },
+        touch: (scope, opts) => hub.touch(scope, opts),
+      },
+    }),
+    [hub],
+  );
+}
+export function useNow(interval = 60000) {
+  const [now, set] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => set(Date.now()), interval);
+    return () => clearInterval(t);
+  }, [interval]);
+  return now;
+}
+export function Header({ pane, detail, children }: { pane: Props; detail?: string; children?: ReactNode }) {
+  return (
+    <View style={{ gap: 12 }}>
+      <Label accessibilityRole="header" style={{ fontSize: 26, fontWeight: "700", letterSpacing: -0.6 }}>
+        {overviews[pane.resource.name]}
+      </Label>
+      {!!detail && <Hint>{detail}</Hint>}
+      {children}
+    </View>
+  );
+}
+export function Stats({
+  items,
+  ready = true,
+}: {
+  items: Record<string, number | string | undefined>;
+  ready?: boolean;
+}) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+      {Object.entries(items).map(([label, n]) => (
+        <View
+          key={label}
+          accessible
+          style={{
+            flexGrow: 1,
+            flexBasis: 74,
+            paddingVertical: 10,
+            paddingHorizontal: 7,
+            borderRadius: 12,
+            backgroundColor: c.nav,
+            gap: 4,
+          }}
+        >
+          <Label
+            style={{
+              fontWeight: "600",
+              fontSize: 21,
+              fontVariant: ["tabular-nums"],
+              color:
+                ready &&
+                Number(n) > 0 &&
+                ["Escalated", "Decisions", "Failed", "Failing", "Need a look", "Over budget"].includes(label)
+                  ? c.danger
+                  : c.ink,
+            }}
+          >
+            {ready ? (n ?? "–") : "–"}
+          </Label>
+          <Hint>{label}</Hint>
+        </View>
+      ))}
+    </View>
+  );
+}
+export function Choices({ items, value, set }: { items: string[]; value: string; set: (v: string) => void }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+      {items.map((x) => (
+        <Pressable
+          key={x}
+          accessibilityLabel={x}
+          accessibilityRole="button"
+          accessibilityState={{ selected: value === x }}
+          onPress={() => set(x)}
+          style={{
+            flexGrow: 1,
+            minHeight: 44,
+            paddingHorizontal: 9,
+            borderRadius: 13,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: x === value ? c.tint : c.nav,
+          }}
+        >
+          <Label style={{ color: x === value ? c.accent : c.sub, fontSize: 14, fontWeight: "600" }}>{x}</Label>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+export function Menu({
+  title,
+  items,
+  value,
+  set,
+  format = (x) => x,
+}: {
+  title: string;
+  items: string[];
+  value?: string;
+  set: (v: string) => void;
+  format?: (s: string) => string;
+}) {
+  const choices = Array.from(new Set(["", ...items, ...(value ? [value] : [])]));
+  const options = choices.map((v) => (v ? format(v) : title));
+  return (
+    <Action
+      title={(value ? format(value) : title) + " ⌄"}
+      onPress={() =>
+        ActionSheetIOS.showActionSheetWithOptions(
+          { title, options: [...options, "Cancel"], cancelButtonIndex: choices.length },
+          (i) => {
+            if (i < choices.length) set(choices[i]);
+          },
+        )
+      }
+    />
+  );
+}
+export function Row({
+  title,
+  status,
+  meta,
+  detail,
+  warn,
+  active,
+  onPress,
+  onLongPress,
+  id,
+  children,
+}: {
+  title: string;
+  status?: string;
+  meta?: string;
+  detail?: string;
+  warn?: boolean;
+  active?: boolean;
+  onPress?: () => void;
+  onLongPress?: () => void;
+  id?: string;
+  children?: ReactNode;
+}) {
+  const c = useColors();
+  const color = warn ? c.danger : active ? c.accent : c.sub;
+  const content = (
+    <>
+      {!!status && <Hint style={{ color, fontWeight: "600" }}>● {status}</Hint>}
+      <Label style={{ fontSize: 17, fontWeight: "600", lineHeight: 23 }}>{title}</Label>
+      {!!detail && <Label style={{ fontSize: 15 }}>{detail}</Label>}
+      {!!meta && <Hint>{meta}</Hint>}
+    </>
+  );
+  const style = { gap: 5, paddingVertical: 13 };
+  return (
+    <View style={{ borderBottomWidth: 0.5, borderColor: c.line }}>
+      {onPress ? (
+        <Pressable
+          testID={id}
+          accessibilityRole="button"
+          accessibilityLabel={[status, title, detail, meta].filter(Boolean).join(", ")}
+          onPress={onPress}
+          onLongPress={onLongPress}
+          style={({ pressed }) => [style, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          {content}
+        </Pressable>
+      ) : (
+        <View style={style}>{content}</View>
+      )}
+      {children}
+    </View>
+  );
+}
+type Snapshot = { status: string; error: string | null };
+export function Problem({ snap }: { snap?: Snapshot | null }) {
+  const c = useColors();
+  const { hub } = useSession();
+  return snap?.error ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={snap.error + " Retry"}
+      onPress={() => hub.applyEvent({ type: "resync" })}
+      style={{ minHeight: 44, justifyContent: "center" }}
+    >
+      <Label style={{ color: c.danger }}>{snap.error} · Retry</Label>
+    </Pressable>
+  ) : null;
+}
+const scroll = { keyboardShouldPersistTaps: "handled", keyboardDismissMode: "on-drag", style: s.flex } as const;
+export function Page({ pane, children }: { pane: Props; children: ReactNode }) {
+  return (
+    <ScrollView
+      {...scroll}
+      testID={"overview-" + pane.resource.name}
+      contentContainerStyle={body}
+      contentOffset={{ x: 0, y: pane.view.offset ?? 0 }}
+      onScrollEndDrag={(e) => pane.change({ offset: Math.max(0, e.nativeEvent.contentOffset.y) })}
+      onMomentumScrollEnd={(e) => pane.change({ offset: Math.max(0, e.nativeEvent.contentOffset.y) })}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+export function Rows<T>({
+  pane,
+  header,
+  footer,
+  rows,
+  render,
+  id,
+  snap,
+  empty,
+}: {
+  pane: Props;
+  header: ReactNode;
+  footer?: ReactNode;
+  rows: T[];
+  render: (t: T) => ReactNode;
+  id: (t: T) => string;
+  snap: Snapshot;
+  empty: string;
+}) {
+  return (
+    <FlatList
+      {...scroll}
+      testID={"overview-" + pane.resource.name}
+      data={rows}
+      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 15, paddingBottom: 50 }}
+      keyExtractor={id}
+      renderItem={({ item }) => <>{render(item)}</>}
+      ListHeaderComponent={
+        <>
+          {header}
+          <Problem snap={snap} />
+        </>
+      }
+      ListEmptyComponent={
+        <Hint style={{ paddingVertical: 25 }}>
+          {snap.error ? "" : snap.status === "ready" ? empty : "Loading…"}
+        </Hint>
+      }
+      ListFooterComponent={<View style={{ marginTop: 12 }}>{footer}</View>}
+      onScrollEndDrag={(e) => pane.change({ offset: Math.max(0, e.nativeEvent.contentOffset.y) })}
+      onMomentumScrollEnd={(e) => pane.change({ offset: Math.max(0, e.nativeEvent.contentOffset.y) })}
+      contentOffset={{ x: 0, y: pane.view.offset ?? 0 }}
+    />
+  );
+}
+export function Meter({ value, high = false }: { value: number; high?: boolean }) {
+  const c = useColors();
+  return (
+    <View style={{ backgroundColor: c.own, height: 6, borderRadius: 3, overflow: "hidden" }}>
+      <View
+        style={{
+          backgroundColor: high ? "#cc8525" : c.accent,
+          height: 6,
+          width: `${Math.max(0, Math.min(100, value))}%`,
+        }}
+      />
+    </View>
+  );
+}
+export function Bars({ values, labels }: { values: number[]; labels: string[] }) {
+  const c = useColors();
+  const max = Math.max(0.01, ...values);
+  const [picked, pick] = useState<number>();
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={{ height: 92, flexDirection: "row", gap: 3 }}>
+        {values.map((v, i) => (
+          <Pressable
+            key={i}
+            accessibilityRole="button"
+            accessibilityLabel={labels[i]}
+            onPress={() => pick(i)}
+            style={{ flex: 1, justifyContent: "flex-end" }}
+          >
+            <View
+              style={{
+                height: Math.max(2, (v / max) * 90),
+                borderRadius: 3,
+                backgroundColor: i === picked ? c.ink : v ? c.accent : c.own,
+              }}
+            />
+          </Pressable>
+        ))}
+      </View>
+      <Hint>{labels[picked ?? values.length - 1]}</Hint>
+    </View>
+  );
+}
