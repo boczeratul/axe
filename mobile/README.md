@@ -26,7 +26,8 @@ Enter the server URL and API key, or run `axe token pair` on a trusted machine a
 
 The app saves the connection and drafts in the iOS Keychain. To clear them, tap the ellipsis in Chats and choose Disconnect. Disconnect before pairing a different server.
 
-- Search Chats or expand a chat for recent threads. Use the archive button for archived conversations.
+- **Chats** puts unread conversations first, including unread threads. Bots you can start a chat with follow the existing conversations. **Read-only** lists bot pairs by latest activity and disappears when empty.
+- Tap the magnifying glass to search chats, bots and threads. Expand a chat to see its four most recent or unread threads, or open the full thread list. Use the archive button for archived conversations.
 - Long-press a message to copy it, quote it, or reply in a thread. Your first reply creates the thread. Use the compose icon in the chat header to start a separate thread.
 - Tap a reply count or open the thread browser to switch threads. The thread menu offers rename, archive and unarchive. Tap **Show in chat** to find the root. The app also understands links such as `axe://thread/42` and same-server `/chats/1?thread=42`.
 - Use **+** to attach a photo or file. Tap an attachment to preview or share it. A failed send keeps the draft and reuses its idempotency key on retry.
@@ -112,6 +113,10 @@ Run `AXE_IOS_VOICE_TESTS=1 ./mobile/test-simulator.sh` for the conversation test
 On Apple silicon with macOS 26 or later, run `./mobile/test-speech.sh` for a standalone Swift check, or pass a booted iOS 26+ simulator UDID. It generates English, Taiwan Mandarin and mixed clips with `say` and runs the same Swift transcriber as the app. It reports missing models and never downloads one. The iOS 27.3 simulator tested here had no usable models. It eventually listed English as installed but reported no compatible audio formats, and the analyzer rejected the file. The same files worked on macOS.
 
 On a real phone, grant and deny microphone access and, on older iOS, speech recognition. Download, cancel, retry and release a model. With networking off, check each language, Traditional characters and mixed speech. Try a short clip, silence and background noise. While recording, take a call, disconnect AirPods, switch apps, open another chat or thread and change orientation. Check that the microphone indicator goes out on cancellation, temporary recordings disappear and only the intended draft changes.
+
+## Design tokens
+
+Run `node mobile/tokens.mjs` from the repository root when Quiet or Desktop CSS changes. It resolves the default dark and light palettes and emits `mobile/src/tokens.ts` for Metro. Mobile lint checks that the generated file matches its inputs. Keep native touch sizes and input minimums in `src/ui.tsx`.
 
 ## Shared code and limits
 

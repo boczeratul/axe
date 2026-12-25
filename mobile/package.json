@@ -8,7 +8,7 @@
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "lint": "eslint ."
+    "lint": "node tokens.mjs --check && eslint ."
   },
   "dependencies": {
     "@axe-os/api-types": "*",
