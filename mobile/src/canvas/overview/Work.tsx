@@ -1,4 +1,6 @@
-import { TextInput, View } from "react-native";
+import { metrics as k } from "../../tokens";
+import { SymbolView } from "expo-symbols";
+import { Pressable, TextInput, View } from "react-native";
 import type { TaskSummary } from "@axe-os/api-types";
 import { stateCounts } from "../../../../desktop/src/renderer/canvas/presets/tasks-model";
 import {
@@ -31,17 +33,46 @@ import { taskSpec, matchesRun } from "./filters";
 import { Header, Row, Rows, Page, Menu, Choices, Meter, Bars, Stats, useNow, Problem, type Props } from "./parts";
 export function TaskRow({ task: t, now, follow }: { task: TaskSummary; now: number; follow: Follow }) {
   const ref = "task:" + t.id;
+  const c = useColors();
+  const status = formatTaskStateLabel(t.state);
+  const color = t.state === "escalated" ? c.danger : t.state === "in_progress" ? c.ink : c.sub;
+  const meta = [ownerName(t.owner), ...t.labels, relTime(t.updated_at, now)].filter(Boolean).join("  ");
   return (
-    <Row
-      id={"work-" + t.id}
-      title={"#" + t.id + "  " + t.title}
-      status={formatTaskStateLabel(t.state)}
-      warn={t.state === "escalated"}
-      active={t.state === "in_progress"}
-      meta={[ownerName(t.owner), ...t.labels, relTime(t.updated_at, now)].filter(Boolean).join(" · ")}
+    <Pressable
+      testID={"work-" + t.id}
+      accessibilityRole="button"
+      accessibilityLabel={["#" + t.id, t.title, status, meta].join(", ")}
       onPress={() => follow(ref)}
       onLongPress={() => follow(ref, true)}
-    />
+      style={({ pressed }) => [
+        s.row,
+        {
+          minHeight: 44,
+          padding: k.space1,
+          gap: k.space1,
+          flexWrap: "wrap",
+          backgroundColor: pressed ? c.selected : c.inset,
+        },
+      ]}
+    >
+      <SymbolView
+        name={
+          t.state === "escalated"
+            ? "exclamationmark.triangle"
+            : t.state === "done"
+              ? "checkmark.circle"
+              : t.state === "in_progress"
+                ? "circle.lefthalf.filled"
+                : "circle"
+        }
+        size={12}
+        tintColor={color}
+      />
+      <Hint>#{t.id}</Hint>
+      <Label style={{ fontSize: k.textControl, fontWeight: "500", flexGrow: 1, flexBasis: 130 }}>{t.title}</Label>
+      <Hint style={{ color, fontWeight: "500" }}>{status}</Hint>
+      <Hint style={{ flexShrink: 1 }}>{meta}</Hint>
+    </Pressable>
   );
 }
 export function Tasks(pane: Props) {
@@ -79,22 +110,34 @@ export function Tasks(pane: Props) {
               Pending: counts.pending,
             }}
           />
-          <Choices
-            items={["Active", "Escalated", "Done", "All"]}
-            value={filter}
-            set={(filter) => change({ filter, offset: 0 })}
-          />
-          <TextInput
-            accessibilityLabel="Search tasks"
-            placeholder="Search tasks"
-            defaultValue={q ?? ""}
-            autoCorrect={false}
-            clearButtonMode="while-editing"
-            onChangeText={(q) => change({ q, offset: 0 })}
-            style={[s.field, { backgroundColor: c.nav, borderColor: c.line, color: c.ink }]}
-            placeholderTextColor={c.sub}
-          />
-          <View style={[s.row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
+          <View style={[s.row, { flexWrap: "wrap", gap: k.space1, marginBottom: k.space1 }]}>
+            <Choices
+              items={["Active", "Escalated", "Done", "All"]}
+              value={filter}
+              set={(filter) => change({ filter, offset: 0 })}
+            />
+            <TextInput
+              accessibilityLabel="Search tasks"
+              placeholder="Search tasks or #id"
+              defaultValue={q ?? ""}
+              autoCorrect={false}
+              clearButtonMode="while-editing"
+              onChangeText={(q) => change({ q, offset: 0 })}
+              style={[
+                s.field,
+                {
+                  flexGrow: 1,
+                  flexBasis: 160,
+                  maxWidth: 256,
+                  paddingVertical: 6,
+                  borderWidth: 1,
+                  borderColor: c.control,
+                  color: c.ink,
+                },
+              ]}
+              placeholderTextColor={c.sub}
+            />
+
             <Menu
               title="All owners"
               items={active.tasks.flatMap((t) => (t.owner ? [t.owner] : [])).sort()}

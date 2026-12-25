@@ -1,10 +1,11 @@
+import { SymbolView } from "expo-symbols";
 import { metrics as k } from "../../tokens";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ActionSheetIOS, FlatList, Pressable, ScrollView, View } from "react-native";
 import type { PulseHost } from "../../../../desktop/src/renderer/canvas/presets/pulse-data";
 import { useSession } from "../../session";
 import { Hint, Label, styles as s, useColors } from "../../ui";
-import { Action, body, type Viewer } from "../common";
+import { body, type Viewer } from "../common";
 import { overviews } from "../catalog";
 export type Props = Viewer<"overview">;
 export function useHost() {
@@ -35,8 +36,9 @@ export function useNow(interval = 60000) {
   return now;
 }
 export function Header({ pane, detail, children }: { pane: Props; detail?: string; children?: ReactNode }) {
+  const c = useColors();
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: k.space2 }}>
       <View style={[s.row, { gap: k.space1, flexWrap: "wrap" }]}>
         <Label
           accessibilityRole="header"
@@ -44,12 +46,13 @@ export function Header({ pane, detail, children }: { pane: Props; detail?: strin
             fontSize: k.textCaption,
             fontWeight: "600",
             letterSpacing: 0.5,
+            color: c.sub,
             textTransform: "uppercase",
           }}
         >
           {overviews[pane.resource.name]}
         </Label>
-        {!!detail && <Hint>{detail}</Hint>}
+        {!!detail && <Hint style={{ color: c.ink, fontWeight: "500", fontSize: k.textLabel }}>{detail}</Hint>}
       </View>
       {children}
     </View>
@@ -64,7 +67,7 @@ export function Stats({
 }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: k.space1 }}>
       {Object.entries(items).map(([label, n]) => (
         <View
           key={label}
@@ -75,11 +78,21 @@ export function Stats({
             paddingVertical: 10,
             paddingHorizontal: 7,
             borderRadius: k.radiusMd,
-            backgroundColor: c.bot,
+            backgroundColor: c.inset,
             gap: 4,
           }}
         >
-          <Hint>● {label}</Hint>
+          <View style={[s.row, { gap: 6 }]}>
+            <View
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 3,
+                backgroundColor: label === "Escalated" ? c.danger : label === "In progress" ? c.ink : c.sub,
+              }}
+            />
+            <Hint style={{ flexShrink: 1, fontWeight: "500" }}>{label}</Hint>
+          </View>
           <Label
             style={{
               fontWeight: "600",
@@ -90,7 +103,9 @@ export function Stats({
                 Number(n) > 0 &&
                 ["Escalated", "Decisions", "Failed", "Failing", "Need a look", "Over budget"].includes(label)
                   ? c.danger
-                  : c.ink,
+                  : n === 0
+                    ? c.sub
+                    : c.ink,
             }}
           >
             {ready ? (n ?? "–") : "–"}
@@ -103,7 +118,17 @@ export function Stats({
 export function Choices({ items, value, set }: { items: string[]; value: string; set: (v: string) => void }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+    <View
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignSelf: "flex-start",
+        borderRadius: 22,
+        backgroundColor: c.inset,
+        paddingHorizontal: 2,
+        gap: 2,
+      }}
+    >
       {items.map((x) => (
         <Pressable
           key={x}
@@ -112,17 +137,25 @@ export function Choices({ items, value, set }: { items: string[]; value: string;
           accessibilityState={{ selected: value === x }}
           onPress={() => set(x)}
           style={{
-            flexGrow: 1,
+            minWidth: 44,
             minHeight: 44,
-            paddingHorizontal: 9,
-            borderRadius: k.radiusSm,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: x === value ? c.selected : c.bot,
           }}
         >
           <Label
-            style={{ color: x === value ? c.accent : c.sub, fontSize: k.textControl, fontWeight: "500" }}
+            style={{
+              color: x === value ? c.ink : c.secondary,
+              fontSize: k.textLabel,
+              fontWeight: "500",
+              backgroundColor: x === value ? c.overlay : "transparent",
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: 16,
+              overflow: "hidden",
+              textAlign: "center",
+              minWidth: 44,
+            }}
           >
             {x}
           </Label>
@@ -144,11 +177,14 @@ export function Menu({
   set: (v: string) => void;
   format?: (s: string) => string;
 }) {
+  const c = useColors();
   const choices = Array.from(new Set(["", ...items, ...(value ? [value] : [])]));
   const options = choices.map((v) => (v ? format(v) : title));
   return (
-    <Action
-      title={(value ? format(value) : title) + " ⌄"}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={value ? format(value) : title}
+      style={{ minHeight: 44, minWidth: 44, maxWidth: "100%", justifyContent: "center", alignSelf: "flex-start" }}
       onPress={() =>
         ActionSheetIOS.showActionSheetWithOptions(
           { title, options: [...options, "Cancel"], cancelButtonIndex: choices.length },
@@ -157,7 +193,24 @@ export function Menu({
           },
         )
       }
-    />
+    >
+      <View
+        style={[
+          s.row,
+          {
+            borderRadius: k.radiusSm,
+            borderWidth: 1,
+            borderColor: c.control,
+            paddingHorizontal: 10,
+            paddingVertical: 7,
+            gap: k.space1,
+          },
+        ]}
+      >
+        <Label style={{ fontSize: k.textLabel, flexShrink: 1 }}>{value ? format(value) : title}</Label>
+        <SymbolView name="chevron.down" size={11} tintColor={c.sub} />
+      </View>
+    </Pressable>
   );
 }
 export function Row({
@@ -195,7 +248,7 @@ export function Row({
   );
   const style = { gap: 4, minHeight: 44, padding: k.space1 };
   return (
-    <View style={{ backgroundColor: c.bot, borderRadius: k.radiusSm, marginTop: k.space1 }}>
+    <View style={{ backgroundColor: c.inset, borderRadius: k.radiusSm, marginTop: k.space1 }}>
       {onPress ? (
         <Pressable
           testID={id}
