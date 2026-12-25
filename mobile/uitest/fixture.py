@@ -16,6 +16,9 @@ import time
 import urllib.parse
 import urllib.request
 
+from overviews import Samples, seed
+samples = Samples() if "--overviews" in sys.argv else None
+
 work = pathlib.Path(sys.argv[1])
 port = int(sys.argv[2])
 key = "axe_k_" + secrets.token_hex(22)[:43]
@@ -109,6 +112,21 @@ class Relay(http.server.BaseHTTPRequestHandler):
                     "cookie" if headers.get("Cookie") else "-",
                     file=out,
                 )
+        if samples and path.startswith("/api/fixture/"):
+            name = path.split("/")[-1]
+            if name == "update":
+                fixture("doc", "set", "widgets/distance/manifest.json", text=(work / "updated.json").read_text())
+            elif name == "remove":
+                fixture("doc", "rm", "widgets/distance/manifest.json")
+            samples.advance(name)
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+            return
+        if samples and headers.get("Authorization") == "Bearer " + key:
+            value = samples.read(target)
+            if value is not None:
+                data = json.dumps(value).encode()
+                self.wfile.write(f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {len(data)}\r\n\r\n".encode() + data)
+                return
         if path == "/routines" and not (work / "expired").exists():
             # Only this test owns this disposable database. Revoke its current
             # browser session and let the real portal detect the expiry.
@@ -153,9 +171,16 @@ class Relay(http.server.BaseHTTPRequestHandler):
             upstream.sendall(
                 first + b"".join(f"{k}: {v}\r\n".encode() for k, v in headers.items()) + b"\r\n"
             )
+            stream = samples and headers.get("Upgrade", "").lower() == "websocket"
+            sent = samples.seq if stream else 0
             while True:
-                ready, _, _ = select.select([upstream, self.connection], [], [], 90)
+                if stream and sent != samples.seq:
+                    sent = samples.seq
+                    self.connection.sendall(samples.frame())
+                ready, _, _ = select.select([upstream, self.connection], [], [], 0.2 if stream else 90)
                 if not ready:
+                    if stream:
+                        continue
                     return
                 for source in ready:
                     data = source.recv(65536)
@@ -223,5 +248,7 @@ fixture(
     "--file",
     str(image),
 )
+if samples:
+    seed(fixture, work)
 (work / "relay").write_text(str(relay.server_port))
 relay.serve_forever()

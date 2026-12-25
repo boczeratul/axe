@@ -26,7 +26,8 @@ final class ChatTests: XCTestCase {
         app.launch()
         if control("server").waitForExistence(timeout: 2) {
             tap("server")
-            control("server").typeText(server)
+            for part in ["ht", "tp://", String(server.dropFirst(7))] { control("server").typeText(part) }
+            XCTAssertEqual(control("server").value as? String, server)
             tap("key")
             control("key").typeText(ProcessInfo.processInfo.environment["FIXTURE_KEY"] ?? "fixture")
             tap("connect")

@@ -10,7 +10,13 @@ server=
 relay=
 tests=(-only-testing:Check/ChatTests/testConversation)
 auth_flag=--no-auth
-if [[ ${1:-} == --canvas ]]; then
+mode=${1:-}
+if [[ "$mode" == --overviews ]]; then
+  shift
+  tests=(-only-testing:Check/ChatTests/testOverviews -only-testing:Check/ChatTests/testThreadCanvas)
+  export TEST_RUNNER_FIXTURE_OVERVIEWS=1
+  auth_flag=
+elif [[ "$mode" == --canvas ]]; then
   shift
   tests=(-only-testing:Check/ChatTests/testCanvas -only-testing:Check/ChatTests/testPortal)
   auth_flag=
@@ -67,9 +73,9 @@ for _ in {1..100}; do
 done
 curl -fsS "$url/healthz" >/dev/null
 if [[ -z "$auth_flag" ]]; then
-  python3 uitest/fixture.py "$work" "$port" &
+  python3 -B uitest/fixture.py "$work" "$port" "$mode" &
   relay=$!
-  for _ in {1..100}; do
+  for _ in {1..400}; do
     if [[ -s "$work/relay" ]]; then break; fi
     sleep 0.1
   done
@@ -92,11 +98,17 @@ derived="${AXE_IOS_DERIVED:-$work/derived}"
 NODE_ENV=production xcodebuild -workspace ios/Axe.xcworkspace -scheme Axe -configuration Release \
   -derivedDataPath "$derived" -destination "id=$device" ONLY_ACTIVE_ARCH=YES build
 xcrun simctl install "$device" "$derived/Build/Products/Release-iphonesimulator/Axe.app"
+if [[ "$mode" == --overviews ]]; then
+  xcrun simctl privacy "$device" revoke microphone io.axe-os.mobile
+fi
 cd uitest
 xcodegen generate
 TEST_RUNNER_FIXTURE_PORT="$port" xcodebuild test -scheme Check -destination "id=$device" \
   -derivedDataPath "$derived/check" -parallel-testing-enabled NO "${tests[@]}"
-if [[ -z "$auth_flag" ]]; then
+if [[ "$mode" == --overviews ]]; then
+  # Metadata-only. Neither the good nor the hostile module was requested.
+  if grep -qFf "$work/widget-hashes" "$work/requests" || grep -q '/widget-' "$work/requests"; then exit 1; fi
+elif [[ "$mode" == --canvas ]]; then
   # Two fresh connections, one automatic recovery and one manual sign-in.
   [[ $(grep -c '^POST /api/session key -$' "$work/requests") == 4 ]]
   grep -q '^GET /redirect - cookie$' "$work/requests"
