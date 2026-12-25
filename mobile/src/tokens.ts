@@ -99,3 +99,20 @@ export const metrics = {
   "composerRadiusSingle": 24,
   "composerRadiusMulti": 18
 } as const;
+export const motion = {
+  "layout": 275,
+  "rail": 275,
+  "scrim": 200,
+  "easeLayout": [
+    0.2,
+    0.8,
+    0.2,
+    1
+  ],
+  "easeStandard": [
+    0.2,
+    0,
+    0,
+    1
+  ]
+} as const;

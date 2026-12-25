@@ -1,3 +1,4 @@
+import { useReducedMotion, useSlide } from "./useSlide";
 import { Surface } from "./Surface";
 import {
   useContext,
@@ -10,6 +11,7 @@ import {
 } from "react";
 import {
   Alert,
+  Animated,
   Keyboard,
   Linking,
   Modal,
@@ -53,7 +55,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const [selected, select] = useState<Chat>();
   const [side, setSide] = useState<Target>();
   const [browser, browse] = useState<Chat>();
-  const [drawer, setDrawer] = useState(false);
+  const [requestedDrawer, setDrawer] = useState(false);
   const [focus, setFocus] = useState<Focus | null>(null);
   const [jump, setJump] = useState<{ id: number }>();
   const [region, setRegion] = useState<Region>();
@@ -71,6 +73,8 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const visible = displayed
     ? { rail: mode === "three", main: mode !== "compact" && !besideThread, thread: besideThread }
     : panes(available, !!side, owner ? (owner === sideId ? "thread" : "main") : focus);
+  const drawer = requestedDrawer && mode === "split";
+  if (requestedDrawer && !drawer) setDrawer(false);
   const covered = !!preview || picking || !!browser || drawer;
   const hiddenComposer = displayed && mode === "compact";
   useLayoutEffect(() => () => voice.cancel(), [voice, selected?.id, sideId, covered, hiddenComposer]);
@@ -268,6 +272,19 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
           : { marginTop: horizontal.y + horizontal.height }
         : null;
   const hidden = { position: "absolute", top: 0, bottom: 0, left: -width, width, opacity: 0 } as const;
+  const compact = mode === "compact";
+  const reduced = useReducedMotion();
+  const geometry = [width, window.height, mode, region?.x, region?.y, region?.width, region?.height].join("/");
+  const drawerWidth = Math.min(310 + insets.left, width * 0.88);
+  const overlay = useSlide(drawer || undefined, geometry, reduced, -drawerWidth);
+  const page = useSlide(chat, geometry, reduced || !compact || displayed, width);
+  const main = page.content;
+  const threadWidth = compact
+    ? width
+    : width - railWidth - (mainWidth ?? (width - railWidth) / 2) - (vertical?.width ?? 0);
+  const companion = useSlide(side, geometry + "/" + chat?.id, reduced || displayed, threadWidth);
+  const pane = companion.content;
+  const paneChat = thread ?? (pane?.kind === "chat" ? pane.chat : undefined);
   const gesture = useRef(0);
   return (
     <View
@@ -310,8 +327,10 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
           },
         ]}
       >
-        {(visible.rail || (!chat && (!displayed || mode !== "compact"))) && (
+        {(visible.rail || (compact ? !displayed : !chat)) && (
           <View
+            pointerEvents={compact && chat ? "none" : "auto"}
+            accessibilityElementsHidden={compact && !!chat}
             style={
               visible.rail
                 ? {
@@ -330,21 +349,23 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
             <Hint>Select a chat</Hint>
           </View>
         )}
-        {chat && (
-          <View
-            key={"main-" + chat.id}
-            accessibilityElementsHidden={!visible.main}
-            pointerEvents={visible.main ? "auto" : "none"}
+        {main && (
+          <Animated.View
+            key={"main-" + main.id}
+            accessibilityElementsHidden={!chat || !visible.main || drawer}
+            pointerEvents={chat && visible.main ? "auto" : "none"}
             style={
-              !visible.main
-                ? hidden
-                : mainWidth
-                  ? { width: mainWidth }
-                  : displayed
-                    ? { width: Math.min(360, width * 0.48) }
-                    : visible.thread
-                      ? { width: (width - railWidth) / 2 }
-                      : s.flex
+              compact && !displayed
+                ? [StyleSheet.absoluteFill, { transform: [{ translateX: page.translateX }] }]
+                : !visible.main
+                  ? hidden
+                  : mainWidth
+                    ? { width: mainWidth }
+                    : displayed
+                      ? { width: Math.min(360, width * 0.48) }
+                      : visible.thread
+                        ? { width: (width - railWidth) / 2 }
+                        : s.flex
             }
           >
             <Surface fullHeight color={c.overlay}>
@@ -365,37 +386,37 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                   <View style={{ width: 10 }} />
                 )}
                 <Label numberOfLines={1} style={[s.title, s.flex]}>
-                  {title(chat)}
-                  {chat.thread_summary?.total ? (
+                  {title(main)}
+                  {main.thread_summary?.total ? (
                     <Hint>
                       {" "}
-                      · {chat.thread_summary.total} {chat.thread_summary.total === 1 ? "thread" : "threads"}
+                      · {main.thread_summary.total} {main.thread_summary.total === 1 ? "thread" : "threads"}
                     </Hint>
                   ) : null}
                 </Label>
                 {!displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
-                {chat.archived_at ? (
+                {main.archived_at ? (
                   <Icon
                     name="tray.and.arrow.up"
                     label="Unarchive"
-                    onPress={() => update(chat, { archived: false })}
+                    onPress={() => update(main, { archived: false })}
                   />
                 ) : (
                   <>
-                    <Icon name="bubble.left.and.bubble.right" label="Threads" onPress={() => browse(chat)} />
-                    {!isReadOnly(chat) && (
+                    <Icon name="bubble.left.and.bubble.right" label="Threads" onPress={() => browse(main)} />
+                    {!isReadOnly(main) && (
                       <Icon
                         name="square.and.pencil"
                         label="New thread"
-                        onPress={() => showThread({ kind: "new", parent: chat })}
+                        onPress={() => showThread({ kind: "new", parent: main })}
                       />
                     )}
                   </>
                 )}
               </Bar>
               <Conversation
-                target={{ kind: "chat", chat }}
-                active={visible.main && !covered}
+                target={{ kind: "chat", chat: main }}
+                active={!!chat && visible.main && !covered}
                 onFocus={() => setFocus("main")}
                 onBlur={() => setFocus((f) => (f === "main" ? null : f))}
                 onThread={reply}
@@ -403,42 +424,48 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                 jump={jump}
               />
             </Surface>
-          </View>
+          </Animated.View>
         )}
-        {chat && side && (
-          <View
-            key={draftId(side)}
-            accessibilityElementsHidden={!visible.thread}
+        {chat && pane && (
+          <Animated.View
+            key={draftId(pane)}
+            accessibilityElementsHidden={!visible.thread || drawer}
             pointerEvents={visible.thread ? "auto" : "none"}
             style={
-              !visible.thread
+              side && !visible.thread
                 ? hidden
-                : [
-                    besideThread ? { width: mainWidth || Math.min(360, width * 0.48) } : s.flex,
-                    {
-                      marginLeft: !split || besideThread ? 0 : (vertical?.width ?? 0),
-                      borderLeftWidth: split ? StyleSheet.hairlineWidth : 0,
+                : displayed
+                  ? besideThread
+                    ? { width: mainWidth || Math.min(360, width * 0.48) }
+                    : hidden
+                  : {
+                      position: "absolute",
+                      top: 0,
+                      bottom: 0,
+                      right: 0,
+                      width: threadWidth,
+                      borderLeftWidth: compact ? 0 : StyleSheet.hairlineWidth,
                       borderColor: c.line,
-                    },
-                  ]
+                      transform: [{ translateX: companion.translateX }],
+                    }
             }
           >
             <Surface fullHeight color={c.overlay}>
               <Bar>
-                <Icon name={split ? "xmark" : "chevron.left"} label="Close thread" onPress={close} />
+                <Icon name={!compact ? "xmark" : "chevron.left"} label="Close thread" onPress={close} />
                 <View style={s.flex}>
-                  {!split && <Hint numberOfLines={1}>Thread · {title(chat)}</Hint>}
+                  {compact && <Hint numberOfLines={1}>Thread · {title(chat)}</Hint>}
                   <Label numberOfLines={1} style={s.title}>
-                    {thread ? title(thread) : side.kind === "reply" ? "Reply in thread" : "New thread"}
+                    {paneChat ? title(paneChat) : pane.kind === "reply" ? "Reply in thread" : "New thread"}
                   </Label>
                 </View>
                 {!displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
-                {thread && !isReadOnly(thread) && (
-                  <Icon name="ellipsis.circle" label="Thread actions" onPress={() => menu(thread)} />
+                {paneChat && !isReadOnly(paneChat) && (
+                  <Icon name="ellipsis.circle" label="Thread actions" onPress={() => menu(paneChat)} />
                 )}
               </Bar>
               <Conversation
-                target={thread ? { kind: "chat", chat: thread } : side}
+                target={paneChat ? { kind: "chat", chat: paneChat } : pane}
                 active={visible.thread && !covered}
                 onFocus={() => setFocus("thread")}
                 onBlur={() => setFocus((f) => (f === "thread" ? null : f))}
@@ -449,11 +476,11 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                   setJump({ id });
                 }}
                 created={(next) =>
-                  setSide((old) => (old && draftId(old) === draftId(side) ? { kind: "chat", chat: next } : old))
+                  setSide((old) => (old && draftId(old) === draftId(pane) ? { kind: "chat", chat: next } : old))
                 }
               />
             </Surface>
-          </View>
+          </Animated.View>
         )}
         {displayed && (
           <View style={[s.flex, { marginLeft: split ? (vertical?.width ?? 0) : 0 }]}>
@@ -476,14 +503,19 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
         />
       )}
       {preview && <Preview key={preview.id} pane={preview} set={previewItem} follow={follow} place={put} />}
-      {drawer && !visible.rail && (
-        <View style={[StyleSheet.absoluteFill, { flexDirection: "row" }]} accessibilityViewIsModal>
-          <View style={{ width: Math.min(310 + insets.left, width * 0.88) }}>{rail(() => setDrawer(false))}</View>
-          <Pressable
-            accessibilityLabel="Dismiss sidebar"
-            style={[s.flex, { backgroundColor: "#0005" }]}
-            onPress={() => setDrawer(false)}
-          />
+      {overlay.content && (
+        <View
+          style={StyleSheet.absoluteFill}
+          accessibilityViewIsModal={drawer}
+          accessibilityElementsHidden={!drawer}
+          pointerEvents={drawer ? "auto" : "none"}
+        >
+          <Animated.View style={[StyleSheet.absoluteFill, { opacity: overlay.opacity, backgroundColor: "#0005" }]}>
+            <Pressable accessibilityLabel="Dismiss sidebar" style={s.flex} onPress={() => setDrawer(false)} />
+          </Animated.View>
+          <Animated.View style={{ width: drawerWidth, flex: 1, transform: [{ translateX: overlay.translateX }] }}>
+            {rail(() => setDrawer(false))}
+          </Animated.View>
         </View>
       )}
       <Modal

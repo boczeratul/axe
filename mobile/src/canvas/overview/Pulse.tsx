@@ -1,6 +1,7 @@
+import { useReducedMotion } from "../../useSlide";
 import { metrics as k } from "../../tokens";
 import { useContext, useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, View } from "react-native";
+import { Animated, Easing, Pressable, ScrollView, View } from "react-native";
 import {
   buildFlow,
   nameStrands,
@@ -31,22 +32,8 @@ import { TaskRow } from "./Work";
 import { NodeCard, Runtimes, ServiceRow, RoutineRow } from "./Operations";
 
 function useMotion(shown: boolean) {
-  const [reduce, setReduce] = useState(true);
+  const reduce = useReducedMotion();
   const progress = useMemo(() => new Animated.Value(0.5), []);
-  useEffect(() => {
-    let current = true;
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", (value) => {
-      current = false;
-      setReduce(value);
-    });
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-      if (current) setReduce(value);
-    });
-    return () => {
-      current = false;
-      sub.remove();
-    };
-  }, []);
   useEffect(() => {
     if (!shown || reduce) {
       progress.setValue(0.5);
