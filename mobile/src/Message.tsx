@@ -35,6 +35,7 @@ type Props = {
   onThread?: (m: ChatMessage) => void;
   follow: import("./canvas/links").Follow;
   jump?: (id: number) => void;
+  showRoot?: (id: number) => void;
   highlight?: boolean;
 };
 export function Message({
@@ -46,6 +47,7 @@ export function Message({
   onThread,
   follow,
   jump,
+  showRoot,
   highlight,
 }: Props) {
   const { hub } = useSession();
@@ -67,12 +69,12 @@ export function Message({
   };
   const menu = () => {
     const options: Record<string, () => void> = { Copy: () => setStringAsync(m.text) };
+    if (showRoot) options["Show in chat"] = () => showRoot(m.id);
     if (!readOnly && onReply) options.Reply = () => onReply(m);
     if (onThread && (!readOnly || thread?.reply_count))
       options[thread?.reply_count ? "Open thread" : "Reply in thread"] = () => onThread(m);
     if (!readOnly && own) {
-      options.Edit = () =>
-        Alert.prompt("Edit message", undefined, (text) => edit({ text }), "plain-text", m.text);
+      options.Edit = () => Alert.prompt("Edit message", undefined, (text) => edit({ text }), "plain-text", m.text);
       options.Delete = () =>
         Alert.alert("Delete message?", "This will remove it for everyone.", [
           { text: "Cancel" },
@@ -112,7 +114,8 @@ export function Message({
       <Pressable
         accessible={false}
         testID={`bubble-${m.id}`}
-        onLongPress={f.deleted ? undefined : menu}
+        onPress={showRoot ? () => showRoot(m.id) : undefined}
+        onLongPress={f.deleted && !showRoot ? undefined : menu}
         style={{
           maxWidth: "100%",
           alignSelf: align,
@@ -123,6 +126,20 @@ export function Message({
           borderRadius: k.messageRadius,
         }}
       >
+        <Hint
+          accessibilityRole={showRoot ? "button" : undefined}
+          accessibilityHint={showRoot ? "Show in chat" : undefined}
+          onPress={showRoot ? () => showRoot(m.id) : undefined}
+          testID={`time-${m.id}`}
+          style={{ fontSize: k.textCaption, fontVariant: ["tabular-nums"] }}
+        >
+          <Hint style={{ color: c.ink, fontWeight: "600", fontSize: k.textControl }}>
+            {own ? "You" : m.sender.replace(/^bot:/, "")}
+          </Hint>
+          {"  "}
+          {new Date(m.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+          {f.edited_at && !f.deleted ? " · edited" : ""}
+        </Hint>
         {f.deleted ? (
           <Hint>Message deleted</Hint>
         ) : (
@@ -176,10 +193,7 @@ export function Message({
               </Pressable>
             ))}
             {f.form && (
-              <Pressable
-                style={[s.pill, { backgroundColor: c.surface }]}
-                onPress={() => follow(f.form!.link)}
-              >
+              <Pressable style={[s.pill, { backgroundColor: c.surface }]} onPress={() => follow(f.form!.link)}>
                 <Label style={{ color: c.accent }}>
                   {f.form.purpose} · {f.form.state}
                 </Label>
@@ -187,50 +201,48 @@ export function Message({
             )}
             {buttons.length > 0 && (
               <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
-                {buttons.map(([label, data]) => (
-                  <Pressable
-                    key={data}
-                    disabled={pending || !!answer || readOnly}
-                    onPress={() => press(data)}
-                    style={[
-                      s.pill,
-                      {
-                        backgroundColor: answer === data ? c.accent : answer || readOnly ? c.own : c.surface,
-                      },
-                    ]}
-                  >
-                    <Label style={{ fontSize: k.textControl, color: answer === data ? c.bg : c.ink }}>
-                      {answer === data ? "✓ " : ""}
-                      {label}
-                    </Label>
-                  </Pressable>
-                ))}
+                {buttons.map(([label, data], index) => {
+                  const solid = answer ? answer === data : index === 0 && !readOnly;
+                  return (
+                    <Pressable
+                      key={data}
+                      disabled={pending || !!answer || readOnly}
+                      onPress={() => press(data)}
+                      style={[
+                        s.pill,
+                        {
+                          borderWidth: 1,
+                          borderColor: solid ? c.ink : c.control,
+                          backgroundColor: solid ? c.ink : "transparent",
+                        },
+                      ]}
+                    >
+                      <Label style={{ fontSize: k.textControl, fontWeight: "500", color: solid ? c.bg : c.ink }}>
+                        {answer === data ? "✓ " : ""}
+                        {label}
+                      </Label>
+                    </Pressable>
+                  );
+                })}
               </View>
             )}
           </>
         )}
-        <Hint testID={`time-${m.id}`} style={{ fontSize: k.textCaption }}>
-          <Hint style={{ color: c.ink, fontWeight: "600", fontSize: k.textControl }}>
-            {own ? "You" : m.sender.replace(/^bot:/, "")}
-          </Hint>
-          {"  "}
-          {new Date(m.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
-          {f.edited_at && !f.deleted ? " · edited" : ""}
-        </Hint>
+        {onThread && thread && thread.reply_count > 0 && (
+          <Pressable
+            testID={"pill-" + thread.chat_id}
+            onPress={() => onThread(m)}
+            accessibilityRole="button"
+            style={[s.row, { alignSelf: "flex-start", minHeight: 44, paddingHorizontal: k.space1, gap: 4 }]}
+          >
+            <SymbolView name="arrow.turn.down.right" size={12} tintColor={c.secondary} />
+            <Label style={{ fontSize: k.textLabel, color: c.secondary, fontWeight: "500" }}>
+              {thread.reply_count} {thread.reply_count === 1 ? "reply" : "replies"}
+              {unread ? " · " + unread + " unread" : ""}
+            </Label>
+          </Pressable>
+        )}
       </Pressable>
-      {onThread && thread && thread.reply_count > 0 && (
-        <Pressable
-          testID={"pill-" + thread.chat_id}
-          onPress={() => onThread(m)}
-          style={[s.row, s.pill, { alignSelf: align, backgroundColor: c.bot, gap: 4 }]}
-        >
-          <SymbolView name="arrow.turn.down.right" size={12} tintColor={c.secondary} />
-          <Label style={{ fontSize: k.textLabel, color: c.secondary, fontWeight: "500" }}>
-            {thread.reply_count} {thread.reply_count === 1 ? "reply" : "replies"}
-            {unread ? " · " + unread + " unread" : ""}
-          </Label>
-        </Pressable>
-      )}
     </View>
   );
 }

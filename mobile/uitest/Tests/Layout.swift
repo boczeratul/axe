@@ -40,10 +40,10 @@ extension ChatTests {
         for id in app.frame.width >= 640 ? ids : [ids[1]] {
             let bubble = control("bubble-\(id)")
             let time = control("time-\(id)")
-            // Check both the trailing padding and the space inside Markdown.
-            // A growing code scroller can displace the refs and timestamp together.
-            XCTAssertEqual(bubble.frame.maxY - time.frame.maxY, 10, accuracy: 1)
+            XCTAssertEqual(time.frame.minY - bubble.frame.minY, 10, accuracy: 1)
+            // The final reference follows the Markdown. Check both gaps independently.
             let link = bubble.descendants(matching: .any)["doc:trails/reviews/seasonal/weather-report-december.md"]
+            XCTAssertEqual(bubble.frame.maxY - link.frame.maxY, 10, accuracy: 1)
             let paragraph = bubble.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '詳細資訊'")).firstMatch
             XCTAssertEqual(link.frame.minY - paragraph.frame.maxY, 6, accuracy: 1)
         }

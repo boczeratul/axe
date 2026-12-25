@@ -35,6 +35,8 @@ const colors = {
   secondary: "text-secondary",
   sub: "text-tertiary",
   line: "border-color",
+  control: "border-control-color",
+  inset: "canvas-inset-bg",
   accent: "text-primary",
   tint: "status-info-bg",
   info: "status-info",

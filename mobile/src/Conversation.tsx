@@ -39,18 +39,7 @@ export function Conversation(props: Props) {
   const end = useCallback(() => scroll.current?.scrollToOffset({ offset: 0, animated: false }), []);
   const header = root ? (
     <View>
-      <Message m={root} readOnly follow={follow} />
-      <Pressable
-        onPress={() => showRoot?.(root.id)}
-        style={{
-          alignSelf: "flex-start",
-          minHeight: 44,
-          justifyContent: "center",
-          paddingHorizontal: k.space12px,
-        }}
-      >
-        <Hint style={{ color: c.accent, fontWeight: "600" }}>Show in chat</Hint>
-      </Pressable>
+      <Message m={root} readOnly follow={follow} showRoot={showRoot} />
       <View style={[s.row, { gap: 10, padding: 12 }]}>
         <Hint>
           {root.thread?.reply_count ?? 0} {root.thread?.reply_count === 1 ? "reply" : "replies"}
