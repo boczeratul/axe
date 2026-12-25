@@ -84,7 +84,9 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
         <Surface color={c.overlay}>
           <View style={[s.flex, { backgroundColor: c.overlay, paddingHorizontal: 20, paddingTop: 16 }]}>
             <View style={s.row}>
-              <Label style={[s.flex, s.title]}>Voice input options</Label>
+              <Label numberOfLines={2} style={[s.flex, s.title]}>
+                Voice input options
+              </Label>
               <Icon name="xmark" label="Close voice options" onPress={cancel} />
             </View>
             <ScrollView contentContainerStyle={{ paddingBottom: 50, gap: 12 }}>
@@ -101,7 +103,7 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
                     style={[s.row, { minHeight: 44, paddingHorizontal: 16, paddingVertical: 10 }]}
                     onPress={() => voice.begin(id, drafts, "options", l.id)}
                   >
-                    <Label style={{ width: 20 }}>{language === l.id ? "✓" : ""}</Label>
+                    <Label style={{ minWidth: k.canvasActionIcon }}>{language === l.id ? "✓" : ""}</Label>
                     <Label style={[s.flex, { fontSize: k.textControl }]}>{l.label}</Label>
                   </Pressable>
                 ))}

@@ -138,7 +138,7 @@ export const Markdown = memo(function Markdown({
                 accessibilityRole="button"
                 accessibilityLabel="Copy code"
                 onPress={() => setStringAsync(t.text)}
-                style={{ alignSelf: "flex-end", minHeight: 44, justifyContent: "center" }}
+                style={{ alignSelf: "flex-end", minWidth: k.touch, minHeight: k.touch, justifyContent: "center" }}
               >
                 <Label
                   style={{

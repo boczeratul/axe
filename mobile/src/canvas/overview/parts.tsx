@@ -1,7 +1,7 @@
 import { SymbolView } from "expo-symbols";
 import { metrics as k } from "../../tokens";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ActionSheetIOS, FlatList, Pressable, ScrollView, View } from "react-native";
+import { ActionSheetIOS, FlatList, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import type { PulseHost } from "../../../../desktop/src/renderer/canvas/presets/pulse-data";
 import { useSession } from "../../session";
 import { Hint, Label, styles as s, useColors } from "../../ui";
@@ -66,6 +66,7 @@ export function Stats({
   ready?: boolean;
 }) {
   const c = useColors();
+  const { fontScale } = useWindowDimensions();
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: k.space1 }}>
       {Object.entries(items).map(([label, n]) => (
@@ -74,7 +75,8 @@ export function Stats({
           accessible
           style={{
             flexGrow: 1,
-            flexBasis: 74,
+            flexBasis: 116 * fontScale,
+            maxWidth: "100%",
             paddingVertical: 10,
             paddingHorizontal: 7,
             borderRadius: k.radiusMd,
@@ -85,9 +87,9 @@ export function Stats({
           <View style={[s.row, { gap: 6 }]}>
             <View
               style={{
-                width: 6,
-                height: 6,
-                borderRadius: 3,
+                width: k.statusDot,
+                height: k.statusDot,
+                borderRadius: k.statusDot,
                 backgroundColor: label === "Escalated" ? c.danger : label === "In progress" ? c.ink : c.sub,
               }}
             />
@@ -142,6 +144,7 @@ export function Choices({ items, value, set }: { items: string[]; value: string;
           accessibilityState={{ selected: value === x }}
           onPress={() => set(x)}
           style={{
+            maxWidth: "100%",
             minWidth: 44,
             minHeight: 44,
             alignItems: "center",
@@ -155,7 +158,7 @@ export function Choices({ items, value, set }: { items: string[]; value: string;
               fontWeight: "500",
               backgroundColor: x === value ? c.overlay : "transparent",
               paddingHorizontal: 10,
-              paddingVertical: 6,
+              paddingVertical: k.rowInset,
               borderRadius: 16,
               overflow: "hidden",
               textAlign: "center",
@@ -207,13 +210,13 @@ export function Menu({
             borderWidth: 1,
             borderColor: c.control,
             paddingHorizontal: 10,
-            paddingVertical: 7,
+            paddingVertical: k.rowInset,
             gap: k.space1,
           },
         ]}
       >
         <Label style={{ fontSize: k.textLabel, flexShrink: 1 }}>{value ? format(value) : title}</Label>
-        <SymbolView name="chevron.down" size={11} tintColor={c.sub} />
+        <SymbolView name="chevron.down" size={k.inlineIcon} tintColor={c.sub} />
       </View>
     </Pressable>
   );
@@ -251,7 +254,7 @@ export function Row({
       {!!meta && <Hint>{meta}</Hint>}
     </>
   );
-  const style = { gap: 4, minHeight: 44, padding: k.space1 };
+  const style = { gap: 4, minHeight: k.touch, padding: k.space12px };
   return (
     <View style={{ backgroundColor: c.inset, borderRadius: k.radiusSm, marginTop: k.space1 }}>
       {onPress ? (
@@ -374,14 +377,14 @@ export function Bars({ values, labels, start }: { values: number[]; labels: stri
   const [picked, pick] = useState<number>();
   return (
     <View style={{ gap: 6 }}>
-      <View style={{ height: 92, flexDirection: "row", gap: 3 }}>
+      <ScrollView horizontal contentContainerStyle={{ flexGrow: 1, height: 92, gap: 3 }}>
         {values.map((v, i) => (
           <Pressable
             key={i}
             accessibilityRole="button"
             accessibilityLabel={labels[i]}
             onPress={() => pick(i)}
-            style={{ flex: 1, justifyContent: "flex-end" }}
+            style={{ flexGrow: 1, minWidth: k.touch, justifyContent: "flex-end" }}
           >
             <View
               style={{
@@ -392,7 +395,7 @@ export function Bars({ values, labels, start }: { values: number[]; labels: stri
             />
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
       <Controls>
         {start && <Hint>{start}</Hint>}
         <Hint>{labels[picked ?? values.length - 1]}</Hint>

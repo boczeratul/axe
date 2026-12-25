@@ -62,7 +62,7 @@ export function TaskRow({ task: t, now, follow }: { task: TaskSummary; now: numb
         s.row,
         {
           minHeight: 44,
-          padding: k.space1,
+          padding: k.space12px,
           gap: k.space1,
           flexWrap: "wrap",
           backgroundColor: pressed ? c.selected : c.inset,
@@ -79,11 +79,11 @@ export function TaskRow({ task: t, now, follow }: { task: TaskSummary; now: numb
                 ? "circle.lefthalf.filled"
                 : "circle"
         }
-        size={12}
+        size={k.inlineIcon}
         tintColor={color}
       />
       <Hint>#{t.id}</Hint>
-      <Label style={{ fontSize: k.textControl, fontWeight: "500", flexGrow: 1, flexBasis: 130 }}>{t.title}</Label>
+      <Label style={{ fontSize: k.textBody, fontWeight: "500", flexGrow: 1, flexBasis: 150 }}>{t.title}</Label>
       <Hint style={{ color, fontWeight: "500" }}>{status}</Hint>
       <Hint style={{ flexShrink: 1 }}>{meta}</Hint>
     </Pressable>
@@ -390,8 +390,8 @@ export function Cost(pane: Props) {
               const share = data.total.cost ? r.cost / data.total.cost : 0;
               return (
                 <View key={r.key} style={{ gap: 6 }}>
-                  <View style={s.row}>
-                    <Label style={[s.title, s.flex]}>{r.key}</Label>
+                  <View style={[s.row, { flexWrap: "wrap" }]}>
+                    <Label style={[s.title, { flexGrow: 1, flexBasis: 120 }]}>{r.key}</Label>
                     <Label>{usd(r.cost)}</Label>
                   </View>
                   <Meter value={share * 100} />

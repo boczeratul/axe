@@ -1,3 +1,4 @@
+import { metrics as k } from "../tokens";
 import { FlatList, Pressable, ScrollView, View } from "react-native";
 import { useMemo } from "react";
 import { buildTranscript } from "../../../packages/ui/src/lib/transcript";
@@ -29,7 +30,7 @@ export function TaskPane(props: Props) {
           <Hint>
             #{task.id} · {task.status || task.state} · {task.owner}
           </Hint>
-          <Label style={{ fontSize: 23, fontWeight: "700" }}>{task.title}</Label>
+          <Label style={{ fontSize: k.textH1, fontWeight: "700" }}>{task.title}</Label>
           {task.detail?.length > 262144 ? (
             <Hint>Specification too large for inline preview.</Hint>
           ) : (
@@ -163,6 +164,7 @@ function Trace({ runId, view, change }: Props & { runId: number }) {
           return (
             <Card>
               <Pressable
+                style={{ minHeight: k.touch, justifyContent: "center" }}
                 disabled={e.kind === "message"}
                 accessibilityRole="button"
                 accessibilityLabel={label}
@@ -182,7 +184,7 @@ function Trace({ runId, view, change }: Props & { runId: number }) {
                     <Label
                       key={i}
                       selectable
-                      style={e.kind === "message" ? {} : { fontSize: 13, fontFamily: "Menlo" }}
+                      style={e.kind === "message" ? {} : { fontSize: k.codeFontSize, fontFamily: "Menlo" }}
                     >
                       {part.length > 32000 ? part.slice(0, 32000) + "… (truncated)" : part}
                     </Label>

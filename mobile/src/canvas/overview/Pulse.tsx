@@ -1,3 +1,4 @@
+import { metrics as k } from "../../tokens";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, View } from "react-native";
 import {
@@ -171,7 +172,7 @@ function History({ pane, data }: { pane: Props; data: PulseData }) {
                   accessibilityRole="button"
                   accessibilityLabel={dayKey(heat.days[i]) + ", " + plural(sum(row), heat.unit)}
                   onPress={() => pick(i)}
-                  style={{ flexDirection: "row", gap: 2, height: 14 }}
+                  style={{ flexDirection: "row", gap: 2, minHeight: k.touch }}
                 >
                   {row.map((v, h) => (
                     <View
@@ -242,7 +243,7 @@ export function Pulse(pane: Props) {
       onMomentumScrollEnd={(e) => change({ offset: Math.max(0, e.nativeEvent.contentOffset.y) })}
     >
       <Header pane={pane}>
-        <Label style={{ fontWeight: "600", fontSize: 20 }}>
+        <Label style={{ fontWeight: "600", fontSize: k.textH2 }}>
           {data.nodes?.status === "error"
             ? "Nodes unavailable"
             : !input.nodesReady

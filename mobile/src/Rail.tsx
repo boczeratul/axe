@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, FlatList, Pressable, ActivityIndicator, TextInput, View } from "react-native";
+import { Alert, FlatList, Pressable, ActivityIndicator, TextInput, useWindowDimensions, View } from "react-native";
 import { isReadOnly, isThread, type Chat } from "@axe-os/api-types";
 import { SymbolView } from "expo-symbols";
 import { useSession, useView } from "./session";
@@ -143,6 +143,7 @@ function ThreadRow({
   now: number;
 }) {
   const c = useColors();
+  const large = useWindowDimensions().fontScale >= 1.6;
   const unread = isReadOnly(chat) ? 0 : chat.unread;
   return (
     <Pressable
@@ -155,6 +156,7 @@ function ThreadRow({
         {
           minHeight: 44,
           gap: 8,
+          flexWrap: "wrap",
           borderRadius: m.radiusSm,
           paddingHorizontal: 12,
           paddingVertical: m.rowInset,
@@ -176,6 +178,7 @@ function ThreadRow({
         style={[
           s.flex,
           {
+            ...(large && { flexBasis: "80%", flexGrow: 1 }),
             color: unread || selected ? c.ink : c.secondary,
             fontSize: m.textBody,
             fontWeight: unread || selected ? "600" : "400",
@@ -253,6 +256,7 @@ export function Rail({
   close?: () => void;
 } & Navigation) {
   const { hub, auth } = useSession();
+  const large = useWindowDimensions().fontScale >= 1.6;
   const c = useColors();
   const bots = useView({ kind: "bots.list" });
   const [q, setQ] = useState("");
@@ -395,7 +399,8 @@ export function Rail({
                     s.row,
                     s.flex,
                     {
-                      minHeight: ro ? 44 : m.chatRailPrimaryHeight,
+                      minHeight: m.chatRailPrimaryHeight,
+                      flexWrap: "wrap",
                       gap: 10,
                       paddingHorizontal: 10,
                       paddingVertical: m.rowInset,
@@ -408,7 +413,7 @@ export function Rail({
                   ) : (
                     <Tile name={title(item)} active={active || ancestor} working={working} />
                   )}
-                  <View style={[s.flex, { gap: 2 }]}>
+                  <View style={[s.flex, { gap: 2 }, large && { flexBasis: "70%" }]}>
                     <Label
                       numberOfLines={2}
                       style={{
@@ -422,7 +427,7 @@ export function Rail({
                     {!ro && <Hint style={{ fontSize: m.textControl }}>{subtitle(item, total)}</Hint>}
                   </View>
                   {!ro && working && <ActivityIndicator color={c.warning} accessibilityLabel="Working" />}
-                  <View style={{ alignItems: "flex-end" }}>
+                  <View style={large ? [s.row, { gap: m.space1, flexWrap: "wrap" }] : { alignItems: "flex-end" }}>
                     <Badge count={unread} />
                     <Hint>{ago(item.updated_at, now)}</Hint>
                   </View>

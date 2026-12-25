@@ -31,7 +31,8 @@ export function Action({
       style={{
         minHeight: 44,
         justifyContent: "center",
-        paddingHorizontal: 4,
+        paddingHorizontal: k.space1,
+        flexShrink: 1,
         minWidth: 44,
         alignItems: "center",
       }}

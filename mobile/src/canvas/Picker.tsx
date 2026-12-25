@@ -103,7 +103,9 @@ export function Picker({ open, close }: { open: (r: Resource) => void; close: ()
         <View style={[s.flex, { backgroundColor: c.bg }]}>
           <Bar>
             <Icon label="Close picker" name="xmark" onPress={close} />
-            <Label style={s.title}>Open in Canvas</Label>
+            <Label numberOfLines={2} style={[s.title, s.flex]}>
+              Open in Canvas
+            </Label>
           </Bar>
           <Filter q={query} setQ={setQuery} placeholder="Search Canvas" />
           <ScrollView

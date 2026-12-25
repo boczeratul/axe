@@ -230,12 +230,12 @@ function History({ chat, active, readOnly, list, header, onThread, follow, targe
             {page.loadingOlder || page.status === "loading" ? (
               <ActivityIndicator />
             ) : page.hasMore ? (
-              <Pressable onPress={older}>
+              <Pressable style={{ minHeight: k.touch }} onPress={older}>
                 <Hint style={{ padding: 10, textAlign: "center" }}>Earlier messages</Hint>
               </Pressable>
             ) : null}
             {page.error && (
-              <Pressable onPress={() => hub.applyEvent({ type: "resync" })}>
+              <Pressable style={{ minHeight: k.touch }} onPress={() => hub.applyEvent({ type: "resync" })}>
                 <Label style={{ color: c.danger, padding: 12 }}>{page.error} · Retry</Label>
               </Pressable>
             )}

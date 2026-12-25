@@ -1,3 +1,4 @@
+import { metrics as k } from "../tokens";
 import { useEffect, useRef, useState, type Ref } from "react";
 import { Linking, Share, TextInput, View, type ViewProps } from "react-native";
 import { requireNativeView } from "expo";
@@ -79,7 +80,17 @@ export function WebPane({ resource, view, change, follow }: Viewer<"web" | "port
         />
         <TextInput
           accessibilityLabel="Address"
-          style={[s.flex, { color: c.ink, fontSize: 14, backgroundColor: c.own, padding: 8, borderRadius: 10 }]}
+          style={[
+            s.flex,
+            {
+              color: c.ink,
+              fontSize: k.textBody,
+              minHeight: k.touch,
+              backgroundColor: c.own,
+              padding: 8,
+              borderRadius: 10,
+            },
+          ]}
           keyboardType="url"
           autoCapitalize="none"
           autoCorrect={false}

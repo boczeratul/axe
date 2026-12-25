@@ -1,3 +1,4 @@
+import { metrics as k } from "../tokens";
 import { useRef } from "react";
 import { Image, ScrollView, View } from "react-native";
 import { marked } from "marked";
@@ -68,7 +69,7 @@ export function DocPane(props: Props) {
                 ) : type === "binary" ? (
                   <Hint>No text preview for this file.</Hint>
                 ) : (
-                  <Label selectable style={{ fontFamily: "Menlo", fontSize: 14 }}>
+                  <Label selectable style={{ fontFamily: "Menlo", fontSize: k.codeFontSize }}>
                     {f.content}
                   </Label>
                 )}
@@ -92,7 +93,7 @@ export function DocPane(props: Props) {
           <Hint>
             {kind} · {path}
           </Hint>
-          <Label selectable style={{ fontFamily: "Menlo", fontSize: 14 }}>
+          <Label selectable style={{ fontFamily: "Menlo", fontSize: k.codeFontSize }}>
             {text}
           </Label>
         </ScrollView>

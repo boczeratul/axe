@@ -1,3 +1,4 @@
+import { metrics as k } from "../../tokens";
 import { useMemo } from "react";
 import { View } from "react-native";
 import type { NodeSummary, RoutineSummary, ServiceSummary } from "@axe-os/api-types";
@@ -60,7 +61,7 @@ function Log({ name }: { name: string }) {
       <Hint>The last 100 lines, from its node.</Hint>
       <Problem snap={snap} />
       {!snap.error && (
-        <Label selectable style={{ fontFamily: "Menlo", fontSize: 13 }}>
+        <Label selectable style={{ fontFamily: "Menlo", fontSize: k.codeFontSize }}>
           {snap.log?.text ||
             snap.log?.unavailable ||
             (snap.status === "ready" ? "No log from its node." : "Loading…")}
@@ -296,7 +297,7 @@ export function NodeCard({ node, snap }: { node: NodeSummary; snap?: NodeMetrics
 }
 function FleetHeading({ title, count }: { title: string; count?: number }) {
   return (
-    <View style={[s.row, { gap: 8 }]}>
+    <View style={[s.row, { gap: k.space1, flexWrap: "wrap" }]}>
       <Label style={s.title}>{title}</Label>
       {count != null && <Hint>{count}</Hint>}
     </View>

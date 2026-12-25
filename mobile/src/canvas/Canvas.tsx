@@ -125,6 +125,7 @@ export function Canvas({
               accessibilityState={{ selected: state.active === i }}
               onPress={() => canvas.set({ ...state, active: i })}
               style={{
+                minWidth: k.touch,
                 width: state.tabs.length > slots ? tabWidth : undefined,
                 alignItems: "center",
                 paddingHorizontal: 6,
@@ -168,7 +169,10 @@ export function Canvas({
               }}
               onPress={() => canvas.set(edit(state, { focus: i }))}
             >
-              <Label numberOfLines={1} style={{ color: i === tab.focus ? c.accent : c.sub, fontSize: 14 }}>
+              <Label
+                numberOfLines={1}
+                style={{ color: i === tab.focus ? c.accent : c.sub, fontSize: k.textControl }}
+              >
                 {paneTitle(p)}
               </Label>
             </Pressable>

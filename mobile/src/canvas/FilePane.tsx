@@ -1,3 +1,4 @@
+import { metrics as k } from "../tokens";
 import { useEffect, useState } from "react";
 import { Image, Pressable, ScrollView, View } from "react-native";
 import { File } from "expo-file-system";
@@ -49,6 +50,7 @@ export function Attachment({
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={"Open " + name}
+      style={{ minHeight: k.touch, minWidth: k.touch, justifyContent: "center" }}
       testID={"Open " + name}
       onPress={() => follow(href)}
       onLongPress={() => follow(href, true)}
@@ -151,7 +153,7 @@ function TextFile({ uri }: { uri: string }) {
   }, [uri]);
   return (
     <ScrollView contentContainerStyle={{ padding: 14 }}>
-      <Label selectable style={{ fontFamily: "Menlo", fontSize: 14 }}>
+      <Label selectable style={{ fontFamily: "Menlo", fontSize: k.codeFontSize }}>
         {text}
       </Label>
     </ScrollView>
