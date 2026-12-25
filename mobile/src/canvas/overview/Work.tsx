@@ -332,7 +332,7 @@ export function Cost(pane: Props) {
     view: { range = "7d", breakdown = "Model" },
     change,
   } = pane;
-  const snap = useView({ kind: "stats.cost", since: range, stepDays: range === "24h" ? undefined : 1 });
+  const snap = useView({ kind: "stats.cost", since: range, stepDays: 1 });
   const data = decodeCost(snap.data);
   const rows = topRows(data?.breakdowns[breakdown === "Bot" ? "owner" : breakdown.toLowerCase()] ?? []);
   return (
@@ -364,13 +364,14 @@ export function Cost(pane: Props) {
               </Hint>
             )}
           </Card>
-          {range !== "24h" && data.buckets.length > 0 && (
+          {data.buckets.length > 0 && (
             <Card>
               <Controls>
                 <Label style={s.title}>Daily</Label>
                 <Hint>Peak {usd(Math.max(...data.buckets.map((b) => b.cost)))}</Hint>
               </Controls>
               <Bars
+                key={range}
                 color={c.chart}
                 start={day(data.buckets[0].start)}
                 values={data.buckets.map((b) => b.cost)}

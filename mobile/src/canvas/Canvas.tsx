@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Surface } from "../Surface";
 import { metrics as k } from "../tokens";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -62,9 +63,10 @@ export function Canvas({
   const state = useSyncExternalStore(canvas.subscribe, canvas.get);
   const [width, setWidth] = useState(0);
   const [foreground, setForeground] = useState(AppState.currentState === "active");
+  const { bottom } = useSafeAreaInsets();
   const tabs = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [strip, setStrip] = useState(0);
-  const slots = Math.max(1, Math.floor(strip / 118));
+  const slots = Math.max(strip >= 2 * k.touch ? 2 : 1, Math.floor(strip / 118));
   const tabWidth = strip / slots;
   useEffect(() => {
     const frame = requestAnimationFrame(() =>
@@ -99,10 +101,7 @@ export function Canvas({
     if (!next.tabs.length) back();
   };
   return (
-    <View
-      style={[s.flex, { borderLeftWidth: 0.5, borderColor: c.line, backgroundColor: c.bg }]}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-    >
+    <View style={[s.flex, { backgroundColor: c.overlay }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <Bar style={{ backgroundColor: c.nav }}>
         <Icon name="chevron.left" label={thread ? "Show thread" : "Back to chats"} onPress={back} />
         <ScrollView
@@ -201,12 +200,8 @@ export function Canvas({
                   style={[
                     s.flex,
                     {
-                      margin: k.canvasInset,
-                      borderRadius: k.canvasPaneRadius,
                       overflow: "hidden",
-                      backgroundColor: c.overlay,
-                      borderWidth: 1,
-                      borderColor: c.line,
+                      paddingBottom: pane.resource.kind === "overview" ? 0 : bottom,
                     },
                   ]}
                 >

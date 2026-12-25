@@ -48,6 +48,23 @@ extension ChatTests {
             openPage(name, from: key == "tasks" ? "Canvas" : "Add tab")
             XCTAssertTrue(showing(before), name)
             if key == "tasks" { checkTargets(["Add tab", "Close pane", "work-1"]) }
+            if key == "cost" {
+                let first = control("tab-0")
+                let second = control("tab-1")
+                XCTAssertTrue(first.isHittable && second.isHittable)
+                first.tap()
+                XCTAssertTrue(control("overview-tasks").waitForExistence(timeout: 5))
+                second.tap()
+                let plot = control("daily-plot")
+                XCTAssertTrue(plot.waitForExistence(timeout: 5))
+                let latest = control("bar-6")
+                XCTAssertTrue(latest.isHittable)
+                XCTAssertTrue(app.frame.contains(plot.frame))
+                XCTAssertEqual(latest.frame.maxX, plot.frame.maxX, accuracy: 1)
+                XCTAssertEqual(control("bar-0").frame.minX, plot.frame.minX, accuracy: 1)
+                latest.tap()
+                XCTAssertTrue(latest.isSelected)
+            }
             try await api("fixture/" + key)
             if key == "pulse" {
                 // Node charts keep a 15-second freshness window.

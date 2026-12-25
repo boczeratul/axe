@@ -339,7 +339,7 @@ export function Runtimes({
                   detail={r.state !== "ok" ? r.last_failure?.message : undefined}
                 >
                   {q?.utilization != null && (
-                    <View style={{ gap: 6, paddingBottom: 8 }}>
+                    <View style={{ gap: 6, paddingHorizontal: k.space12px, paddingBottom: k.space12px }}>
                       <Meter value={q.utilization * 100} high={q.utilization >= 0.85} />
                       <Hint>
                         {[

@@ -395,14 +395,16 @@ export function Bars({
   const [picked, pick] = useState<number>();
   return (
     <View style={{ gap: 6 }}>
-      <ScrollView horizontal contentContainerStyle={{ flexGrow: 1, height: 92, gap: 3 }}>
+      <View testID="daily-plot" style={{ flexDirection: "row", height: 92 }}>
         {values.map((v, i) => (
           <Pressable
             key={i}
             accessibilityRole="button"
+            testID={"bar-" + i}
             accessibilityLabel={labels[i]}
+            accessibilityState={{ selected: i === picked }}
             onPress={() => pick(i)}
-            style={{ flexGrow: 1, minWidth: k.touch, justifyContent: "flex-end" }}
+            style={{ flex: 1, justifyContent: "flex-end", paddingHorizontal: 1 }}
           >
             <View
               style={{
@@ -413,10 +415,10 @@ export function Bars({
             />
           </Pressable>
         ))}
-      </ScrollView>
+      </View>
       <Controls>
         {start && <Hint>{start}</Hint>}
-        <Hint>{labels[picked ?? values.length - 1]}</Hint>
+        <Hint>{labels[picked ?? values.length - 1] ?? labels.at(-1)}</Hint>
       </Controls>
     </View>
   );
