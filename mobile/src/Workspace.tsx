@@ -81,7 +81,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const besideThread = displayed && !browser && !!side && mode !== "compact";
   const visible = displayed
     ? { rail: mode === "three", main: mode !== "compact" && !besideThread, thread: besideThread }
-    : panes(available, sidebar, owner ? (owner === sideId ? "thread" : "main") : focus);
+    : panes(available, sidebar, owner ? (owner === sideId ? "thread" : "main") : browser ? null : focus);
   const drawer = requestedDrawer && mode === "split";
   if (requestedDrawer && !drawer) setDrawer(false);
   const covered = !!preview || picking || drawer;

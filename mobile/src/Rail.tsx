@@ -155,7 +155,7 @@ function ThreadRow({
       style={({ pressed }) => [
         s.row,
         {
-          minHeight: 44,
+          minHeight: 45,
           gap: 8,
           flexWrap: "wrap",
           borderRadius: m.radiusSm,
@@ -524,6 +524,7 @@ export function Threads({
       {archived && <Hint style={{ marginHorizontal: 18 }}>Including archived threads</Hint>}
       <FlatList
         testID="thread-list"
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         data={page.chats.filter((t) => t.last_message).sort(activity(retained?.id))}
         keyExtractor={(t) => String(t.id)}
