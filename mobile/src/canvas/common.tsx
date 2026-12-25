@@ -1,3 +1,4 @@
+import { metrics as k } from "../tokens";
 import { Pressable, ScrollView, View, type ViewProps } from "react-native";
 import { Label, Hint, useColors, styles as s } from "../ui";
 import type { Follow, Resource } from "./links";
@@ -27,9 +28,17 @@ export function Action({
       accessibilityLabel={title}
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4, minWidth: 44, alignItems: "center" }}
+      style={{
+        minHeight: 44,
+        justifyContent: "center",
+        paddingHorizontal: 4,
+        minWidth: 44,
+        alignItems: "center",
+      }}
     >
-      <Label style={{ fontWeight: "600", color: selected ? c.ink : c.accent, fontSize: 14 }}>{title}</Label>
+      <Label style={{ fontWeight: "600", color: selected ? c.ink : c.accent, fontSize: k.textControl }}>
+        {title}
+      </Label>
     </Pressable>
   );
 }
@@ -61,7 +70,11 @@ export function Options({
 }
 export function Card({ children }: ViewProps) {
   const c = useColors();
-  return <View style={{ backgroundColor: c.nav, borderRadius: 14, padding: 14, gap: 7 }}>{children}</View>;
+  return (
+    <View style={{ backgroundColor: c.bot, borderRadius: k.radiusMd, padding: k.space12px, gap: k.space1 }}>
+      {children}
+    </View>
+  );
 }
 export function Notice({ text }: { text?: string | null }) {
   return (
@@ -70,4 +83,4 @@ export function Notice({ text }: { text?: string | null }) {
     </View>
   );
 }
-export const body = { padding: 16, gap: 14, paddingBottom: 42 };
+export const body = { padding: k.space2, gap: k.space12px, paddingBottom: 42 };

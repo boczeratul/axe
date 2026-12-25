@@ -222,11 +222,13 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
     pick(true);
   };
   const openCanvas = saved.tabs.length ? reveal : picker;
+  const retained =
+    side?.kind === "chat" && side.chat.unread > 0 && !thread?.archived_at ? side.chat : undefined;
   const rail = (close?: () => void) => (
     <Rail
       chats={summary.chats}
       selected={thread ?? chat}
-      retained={side?.kind === "chat" && side.chat.unread > 0 && !thread?.archived_at ? side.chat : undefined}
+      retained={retained}
       open={open}
       browse={(t) => {
         setDrawer(false);
@@ -413,7 +415,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
               <View style={s.flex}>
                 {!split && <Hint numberOfLines={1}>Thread · {title(chat)}</Hint>}
                 <Label numberOfLines={1} style={s.title}>
-                  {thread?.title ?? (side.kind === "reply" ? "Reply in thread" : "New thread")}
+                  {thread ? title(thread) : side.kind === "reply" ? "Reply in thread" : "New thread"}
                 </Label>
               </View>
               {!displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
@@ -473,7 +475,15 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
         animationType="slide"
         onRequestClose={() => browse(undefined)}
       >
-        {browser && <Threads parent={browser} open={open} close={() => browse(undefined)} />}
+        {browser && (
+          <Threads
+            parent={browser}
+            selected={thread}
+            retained={retained}
+            open={open}
+            close={() => browse(undefined)}
+          />
+        )}
       </Modal>
     </View>
   );

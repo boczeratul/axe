@@ -1,7 +1,7 @@
 import { metrics as k } from "./tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, FlatList, Pressable, View } from "react-native";
-import { flagsOf, isReadOnly, type Chat, type ChatMessage } from "@axe-os/api-types";
+import { botsOf, flagsOf, isReadOnly, type Chat, type ChatMessage } from "@axe-os/api-types";
 import { useSession, useView } from "./session";
 import { draftId, type Target } from "./model";
 import { Hint, Icon, Label, styles as s, useColors, problem } from "./ui";
@@ -88,7 +88,7 @@ export function Conversation(props: Props) {
           ) : null}
           {chat && (
             <Hint numberOfLines={1} style={{ fontWeight: "600", flexShrink: 1 }}>
-              {title(chat)}
+              {botsOf(chat)[0] ?? title(chat)}
             </Hint>
           )}
           <Hint>{status}</Hint>

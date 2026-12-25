@@ -169,6 +169,48 @@ function ThreadRow({
   );
 }
 type Navigation = { open: (chat: Chat) => void; browse: (chat: Chat) => void };
+// Only expanded rows subscribe. The summary may omit older threads.
+function InlineThreads({
+  parent,
+  fallback,
+  total,
+  selected,
+  retained,
+  open,
+  browse,
+  now,
+}: Navigation & {
+  parent: Chat;
+  fallback: Chat[];
+  total: number;
+  selected?: Chat;
+  retained?: Chat;
+  now: number;
+}) {
+  const c = useColors();
+  const page = useView({ kind: "chat.threads", parentChatId: parent.id, limit: 12 });
+  const byId = new Map([...fallback, ...page.chats].map((t) => [t.id, t]));
+  const threads = [...byId.values()]
+    .filter((t) => !t.archived_at && t.last_message)
+    .sort(activity(retained?.id));
+  return (
+    <View style={{ marginLeft: 12, borderLeftWidth: 1, borderColor: c.line }}>
+      {threads.slice(0, 4).map((t) => (
+        <ThreadRow key={t.id} chat={t} selected={selected?.id === t.id} open={open} now={now} />
+      ))}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => browse(parent)}
+        style={[s.row, { minHeight: 44, paddingHorizontal: 12, gap: 8 }]}
+      >
+        <SymbolView name="magnifyingglass" size={12} tintColor={c.sub} />
+        <Hint style={s.flex}>
+          All {total} {total === 1 ? "thread" : "threads"} · Filter…
+        </Hint>
+      </Pressable>
+    </View>
+  );
+}
 export function Rail({
   chats,
   selected,
@@ -292,7 +334,7 @@ export function Rail({
           const item = row.chat;
           const active = selected?.id === item.id;
           if (isThread(item)) return <ThreadRow chat={item} selected={active} open={open} now={now} />;
-          const threads = (children.get(item.id) ?? []).sort(activity(retained?.id));
+          const threads = children.get(item.id) ?? [];
           const total = Math.max(item.thread_summary?.total ?? 0, threads.length);
           const show = expanded[item.id] ?? (selected?.parent_chat_id ?? selected?.id) === item.id;
           const ro = isReadOnly(item);
@@ -361,21 +403,16 @@ export function Rail({
                 )}
               </View>
               {!ro && show && total > 0 && (
-                <View style={{ marginLeft: 12, borderLeftWidth: 1, borderColor: c.line }}>
-                  {threads.slice(0, 4).map((t) => (
-                    <ThreadRow key={t.id} chat={t} selected={selected?.id === t.id} open={open} now={now} />
-                  ))}
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => browse(item)}
-                    style={[s.row, { minHeight: 44, paddingHorizontal: 12, gap: 8 }]}
-                  >
-                    <SymbolView name="magnifyingglass" size={12} tintColor={c.sub} />
-                    <Hint style={s.flex}>
-                      All {total} {total === 1 ? "thread" : "threads"} · Filter…
-                    </Hint>
-                  </Pressable>
-                </View>
+                <InlineThreads
+                  parent={item}
+                  fallback={threads}
+                  total={total}
+                  selected={selected}
+                  retained={retained}
+                  open={open}
+                  browse={browse}
+                  now={now}
+                />
               )}
             </View>
           );
@@ -392,10 +429,14 @@ export function Rail({
 
 export function Threads({
   parent,
+  selected,
+  retained,
   open,
   close,
 }: {
   parent: Chat;
+  selected?: Chat;
+  retained?: Chat;
   open: (chat: Chat) => void;
   close: () => void;
 }) {
@@ -406,12 +447,13 @@ export function Threads({
   const now = useMinute();
   const query = { parentChatId: parent.id, q, archived, limit: 50 };
   const page = useView({ kind: "chat.threads", ...query });
+  const count = Math.max(parent.thread_summary?.total ?? 0, page.chats.length);
   return (
-    <View style={[s.flex, { backgroundColor: c.bg }]}>
+    <View style={[s.flex, { backgroundColor: c.nav }]}>
       <Bar>
-        <Icon name="xmark" label="Close threads" onPress={close} />
+        <Icon name="chevron.left" label="Close threads" onPress={close} />
         <Label numberOfLines={1} style={[s.title, s.flex]}>
-          Threads · {title(parent)}
+          Back
         </Label>
         <Icon
           name={archived ? "archivebox.fill" : "archivebox"}
@@ -420,16 +462,29 @@ export function Threads({
           onPress={() => setArchived(!archived)}
         />
       </Bar>
-      <Filter q={q} setQ={setQ} placeholder="Filter threads" />
+      <View style={[s.row, { paddingHorizontal: 12, paddingTop: 12, gap: 10 }]}>
+        <Tile name={title(parent)} />
+        <View style={s.flex}>
+          <Label style={s.title} numberOfLines={2}>
+            {title(parent)}
+          </Label>
+          <Hint>
+            {count} {count === 1 ? "thread" : "threads"}
+          </Hint>
+        </View>
+      </View>
+      <Filter q={q} setQ={setQ} placeholder={"Filter " + title(parent) + " threads…"} />
       {archived && <Hint style={{ marginHorizontal: 18 }}>Including archived threads</Hint>}
       <FlatList
         keyboardShouldPersistTaps="handled"
-        data={page.chats.filter((t) => t.last_message).sort(activity())}
+        data={page.chats.filter((t) => t.last_message).sort(activity(retained?.id))}
         keyExtractor={(t) => String(t.id)}
-        renderItem={({ item }) => <ThreadRow chat={item} open={open} now={now} />}
+        renderItem={({ item }) => (
+          <ThreadRow chat={item} selected={selected?.id === item.id} open={open} now={now} />
+        )}
         ListEmptyComponent={
           <Hint style={{ padding: 18 }}>
-            {page.error ?? (page.status === "loading" ? "Loading…" : "No threads")}
+            {page.error ?? (page.status === "loading" ? "Loading threads…" : "No threads")}
           </Hint>
         }
         onEndReached={() => {

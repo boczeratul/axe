@@ -1,7 +1,7 @@
 import { botsOf, isReadOnly, isThread, unchatted, type BotSummary, type Chat } from "@axe-os/api-types";
 
 export function title(chat: Chat) {
-  if (isThread(chat)) return chat.title || "Untitled thread";
+  if (isThread(chat)) return cleanDisplayTitle(chat.title || "") || `Thread #${chat.id}`;
   const bots = botsOf(chat);
   return isReadOnly(chat) && bots.length >= 2 ? bots.slice(0, 2).join(" ↔ ") : bots[0] || chat.title;
 }
@@ -83,4 +83,25 @@ export function botInitials(raw: string): string {
   }
   const chars = Array.from(token);
   return chars.slice(0, 2).join("").toLocaleUpperCase() || "?";
+}
+function cleanDisplayTitle(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return raw;
+  let s = trimmed;
+  s = s.replace(/^(?:>\s*)+/, "");
+  s = s.replace(/^#{1,6}\s+/, "");
+  s = s.replace(/!?\[([^\]]+)\]\([^)]*\)?/g, "$1");
+  for (let pass = 0; pass < 2; pass++) {
+    s = s.replace(/`([^`]+)`/g, "$1");
+    s = s.replace(/\*\*([^*]+)\*\*/g, "$1");
+    s = s.replace(/(^|[\s([{"'“‘])__([^_\s](?:[^_]*[^_\s])?)__(?=$|[\s.,;:!?)\]}"'”’])/g, "$1$2");
+    s = s.replace(/~~([^~]+)~~/g, "$1");
+    s = s.replace(/(^|[\s([{"'“‘])\*([^*\s](?:[^*]*[^*\s])?)\*(?=$|[\s.,;:!?)\]}"'”’])/g, "$1$2");
+    s = s.replace(/(^|[\s([{"'“‘])_([^_\s](?:[^_]*[^_\s])?)_(?=$|[\s.,;:!?)\]}"'”’])/g, "$1$2");
+  }
+  // Unclosed trailing bold/code markers from 80-char auto-derived truncation.
+  s = s.replace(/(^|[\s([{"'“‘])\*\*([^*\s][^*]*)$/, "$1$2");
+  s = s.replace(/(^|[\s([{"'“‘])`([^`\s][^`]*)$/, "$1$2");
+  s = s.replace(/\s+/g, " ").trim();
+  return s || trimmed;
 }
