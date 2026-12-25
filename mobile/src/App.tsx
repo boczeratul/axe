@@ -109,7 +109,7 @@ function Connect({
               accessibilityLabel="Server URL"
               keyboardType="url"
               placeholder="Server URL"
-              value={url}
+              defaultValue={url}
               onChangeText={setUrl}
               editable={!pair}
             />

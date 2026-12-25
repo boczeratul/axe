@@ -87,7 +87,7 @@ export function Tasks(pane: Props) {
           <TextInput
             accessibilityLabel="Search tasks"
             placeholder="Search tasks"
-            value={q ?? ""}
+            defaultValue={q ?? ""}
             autoCorrect={false}
             clearButtonMode="while-editing"
             onChangeText={(q) => change({ q, offset: 0 })}

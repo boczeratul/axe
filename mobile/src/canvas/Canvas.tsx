@@ -59,6 +59,15 @@ export function Canvas({
   const [width, setWidth] = useState(0);
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const tabs = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [strip, setStrip] = useState(0);
+  const slots = Math.max(1, Math.floor(strip / 118));
+  const tabWidth = strip / slots;
+  useEffect(() => {
+    const frame = requestAnimationFrame(() =>
+      tabs.current?.scrollTo({ x: Math.max(0, state.active - slots + 1) * tabWidth, animated: false }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [state.active, slots, tabWidth]);
   const drag = useRef(0);
   const c = useColors();
   useEffect(() => {
@@ -92,6 +101,10 @@ export function Canvas({
         <Icon name="chevron.left" label={thread ? "Show thread" : "Back to chats"} onPress={back} />
         <ScrollView
           ref={tabs}
+          style={s.flex}
+          onLayout={(e) => setStrip(e.nativeEvent.layout.width)}
+          snapToInterval={tabWidth || undefined}
+          decelerationRate="fast"
           horizontal
           showsHorizontalScrollIndicator={false}
           onContentSizeChange={() => {
@@ -106,10 +119,12 @@ export function Canvas({
               accessibilityState={{ selected: state.active === i }}
               onPress={() => canvas.set({ ...state, active: i })}
               style={{
-                paddingHorizontal: 12,
+                width: state.tabs.length > slots ? tabWidth : undefined,
+                alignItems: "center",
+                paddingHorizontal: 6,
                 justifyContent: "center",
                 minHeight: 44,
-                maxWidth: 190,
+                maxWidth: state.tabs.length > slots ? undefined : Math.min(tabWidth || 190, 190),
                 borderRadius: 12,
                 backgroundColor: state.active === i ? c.tint : c.bg,
               }}

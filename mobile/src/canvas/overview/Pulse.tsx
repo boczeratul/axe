@@ -70,15 +70,18 @@ function Track({ progress }: { progress: Animated.Value }) {
   const [width, setWidth] = useState(0);
   return (
     <View
-      style={{ flex: 1, height: 2, backgroundColor: c.line, marginHorizontal: 10 }}
+      style={{ flex: 1, height: 12, overflow: "hidden", marginHorizontal: 10, justifyContent: "center" }}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
     >
+      <View style={{ height: 2, backgroundColor: c.line }} />
       <Animated.View
+        key={width}
         style={{
           height: 10,
           width: 10,
           borderRadius: 5,
-          top: -4,
+          position: "absolute",
+          top: 1,
           backgroundColor: c.accent,
           transform: [
             {
@@ -155,7 +158,11 @@ function History({ pane, data }: { pane: Props; data: PulseData }) {
         />
         {grid ? (
           <>
-            <Hint>00:00 12:00 23:00</Hint>
+            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+              <Hint>00:00</Hint>
+              <Hint>12:00</Hint>
+              <Hint>23:00</Hint>
+            </View>
             <View style={{ gap: 2 }}>
               {grid.map((row, i) => (
                 <Pressable
@@ -229,6 +236,7 @@ export function Pulse(pane: Props) {
       scrollEventThrottle={120}
       onScroll={(e) => setInView(e.nativeEvent.contentOffset.y < bottom)}
       contentOffset={{ x: 0, y: pane.view.offset ?? 0 }}
+      onScrollEndDrag={(e) => change({ offset: Math.max(0, e.nativeEvent.contentOffset.y) })}
       onMomentumScrollEnd={(e) => change({ offset: Math.max(0, e.nativeEvent.contentOffset.y) })}
     >
       <Header pane={pane}>

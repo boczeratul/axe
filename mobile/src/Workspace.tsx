@@ -69,12 +69,9 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const visible = displayed
     ? { rail: mode === "three", main: mode !== "compact" && !besideThread, thread: besideThread }
     : panes(width, !!side, owner ? (owner === sideId ? "thread" : "main") : focus);
-  const covered=!!preview||picking||!!browser||drawer;
-  const hiddenComposer=displayed&&mode==="compact";
-  useLayoutEffect(
-    () => () => voice.cancel(),
-    [voice, selected?.id, sideId, covered, hiddenComposer],
-  );
+  const covered = !!preview || picking || !!browser || drawer;
+  const hiddenComposer = displayed && mode === "compact";
+  useLayoutEffect(() => () => voice.cancel(), [voice, selected?.id, sideId, covered, hiddenComposer]);
   const chat =
     selected && (summary.chats.find((x) => x.id === selected.id) ?? hub.getChat(selected.id) ?? selected);
   const thread =
@@ -247,7 +244,8 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   );
   const split = (visible.thread || displayed) && (visible.main || besideThread);
   const vertical = region && region.height > region.width && region.height > 0 ? region : null;
-  const mainWidth = vertical && split ? Math.max(0, vertical.x - insets.left) : undefined;
+  const railWidth = visible.rail ? Math.min(310, width * 0.29) : 0;
+  const mainWidth = vertical && split ? Math.max(0, vertical.x - insets.left - railWidth) : undefined;
   // When UIKit reserves a horizontal band, keep both panes together in
   // the larger unobstructed half. A flat device normally reserves no band.
   const horizontal = region && region.width > region.height && region.height > 0 ? region : null;
@@ -288,7 +286,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
             style={
               visible.rail
                 ? {
-                    width: Math.min(310, width * 0.29),
+                    width: railWidth,
                     borderRightWidth: StyleSheet.hairlineWidth,
                     borderColor: c.line,
                   }
@@ -315,7 +313,9 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                   ? { width: mainWidth }
                   : displayed
                     ? { width: Math.min(360, width * 0.48) }
-                    : s.flex
+                    : visible.thread
+                      ? { width: (width - railWidth) / 2 }
+                      : s.flex
             }
           >
             <Bar>
@@ -406,6 +406,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
               onBlur={() => setFocus((f) => (f === "thread" ? null : f))}
               follow={follow}
               showRoot={(id) => {
+                show(false);
                 if (mode === "compact") close();
                 setJump({ id });
               }}

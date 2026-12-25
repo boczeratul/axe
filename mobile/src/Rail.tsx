@@ -33,7 +33,7 @@ export function Filter({ q, setQ, placeholder }: { q: string; setQ: (q: string) 
         autoCorrect={false}
         clearButtonMode="while-editing"
         style={[s.flex, { minHeight: 42, paddingVertical: 8, color: c.ink, fontSize: 16 }]}
-        value={q}
+        defaultValue={q}
         placeholder={placeholder}
         placeholderTextColor={c.sub}
         onChangeText={setQ}
