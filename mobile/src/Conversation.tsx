@@ -28,12 +28,11 @@ export function Conversation(props: Props) {
   const root = useMessage(
     parentId,
     chat?.root_message_id,
-    target.kind === "reply"
-      ? target.root
-      : hub.getMessages(parentId).find((m) => m.id === chat?.root_message_id),
+    target.kind === "reply" ? target.root : hub.getMessages(parentId).find((m) => m.id === chat?.root_message_id),
   );
   const c = useColors();
   const status = chat && state(chat);
+  const idle = status === "Idle";
   const readOnly = !!chat && (!!chat.archived_at || isReadOnly(chat));
   const scroll = useRef<FlatList<ChatMessage>>(null);
   const end = useCallback(() => scroll.current?.scrollToOffset({ offset: 0, animated: false }), []);
@@ -68,8 +67,15 @@ export function Conversation(props: Props) {
           />
         </View>
       )}
-      {!!status && status !== "Idle" && (
-        <View style={[s.row, { gap: 7, paddingHorizontal: k.space2, paddingVertical: 4 }]}>
+      {/* Reserve the same line while idle so the inverted list keeps its anchor. */}
+      {!!status && (
+        <View
+          accessibilityElementsHidden={idle}
+          style={[
+            s.row,
+            { opacity: idle ? 0 : 1, gap: 7, paddingHorizontal: k.space2, minHeight: k.lhBody + k.space1 },
+          ]}
+        >
           {status === "Working…" ? (
             <ActivityIndicator color={c.warning} size="small" />
           ) : status === "Waiting to start" ? (
@@ -80,7 +86,7 @@ export function Conversation(props: Props) {
               {botsOf(chat)[0] ?? title(chat)}
             </Hint>
           )}
-          <Hint>{status}</Hint>
+          <Hint numberOfLines={1}>{status}</Hint>
         </View>
       )}
       {!readOnly && (
@@ -189,7 +195,12 @@ function History({ chat, active, readOnly, list, header, onThread, follow, targe
         onContentSizeChange={() => {
           if (atEnd && !pending.current) list.current?.scrollToOffset({ offset: 0, animated: false });
         }}
-        contentContainerStyle={{ paddingVertical: 6, flexGrow: 1, justifyContent: "flex-end" }}
+        contentContainerStyle={{
+          paddingTop: k.dockFade,
+          paddingBottom: 6,
+          flexGrow: 1,
+          justifyContent: "flex-end",
+        }}
         onScrollBeginDrag={() => {
           readingHistory.current = true;
         }}
@@ -237,10 +248,20 @@ function History({ chat, active, readOnly, list, header, onThread, follow, targe
           />
         )}
       />
+      {/* The list is inverted, so paddingTop clears this visual bottom edge. */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          bottom: 0,
+          left: 0,
+          right: 0,
+          height: k.dockFade,
+          experimental_backgroundImage: `linear-gradient(180deg, ${c.overlay}00 0%, ${c.overlay} 100%)`,
+        }}
+      />
       {!atEnd && (
-        <View
-          style={{ position: "absolute", bottom: 8, right: 10, borderRadius: 24, backgroundColor: c.nav }}
-        >
+        <View style={{ position: "absolute", bottom: 8, right: 10, borderRadius: 24, backgroundColor: c.nav }}>
           <Icon
             name="arrow.down"
             label="Latest messages"

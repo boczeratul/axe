@@ -51,7 +51,7 @@ function palette(vars) {
   return Object.fromEntries(Object.entries(colors).map(([role, key]) => [role, resolve(vars, key)]));
 }
 const sizes =
-  "text-h1 text-h2 text-h3 text-body text-control text-label text-caption lh-body radius-xs radius-sm radius-md radius-lg space-1 space-2 space-12px frame workspace-radius canvas-inset canvas-pane-radius canvas-tab-radius canvas-action-icon chat-rail-radius chat-rail-primary-height monogram-size monogram-radius monogram-font monogram-pip unread-size message-radius bubble-max bubble-gap composer-radius-single composer-radius-multi composer-max-height composer-inset-narrow code-font-size".split(
+  "text-h1 text-h2 text-h3 text-body text-control text-label text-caption lh-body radius-xs radius-sm radius-md radius-lg space-1 space-2 space-12px frame workspace-radius canvas-inset canvas-pane-radius canvas-tab-radius canvas-action-icon chat-rail-radius chat-rail-primary-height monogram-size monogram-radius monogram-font monogram-pip unread-size message-radius bubble-max bubble-gap dock-fade composer-radius-single composer-radius-multi composer-max-height composer-inset-narrow code-font-size".split(
     " ",
   );
 const metrics = Object.fromEntries(

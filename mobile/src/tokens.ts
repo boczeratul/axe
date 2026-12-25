@@ -81,6 +81,7 @@ export const metrics = {
   "messageRadius": 12,
   "bubbleMax": 680,
   "bubbleGap": 48,
+  "dockFade": 28,
   "composerRadiusSingle": 24,
   "composerRadiusMulti": 18,
   "composerMaxHeight": 132,

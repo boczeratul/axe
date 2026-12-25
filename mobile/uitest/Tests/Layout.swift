@@ -9,6 +9,8 @@ extension ChatTests {
         let sender = try XCTUnwrap(members.compactMap { $0["principal"] as? String }.first { $0.hasPrefix("bot:") })
         let main = try XCTUnwrap(direct["id"] as? Int)
         let post = "chats/\(main)/messages"
+        // Give the list room to scroll even on the unfolded display.
+        try await api(post, ["actor": sender, "text": String(repeating: "Trail marker\n", count: 80), "client": "fixture"])
         let root = try await api(post, ["actor": sender, "text": "Trail notes", "client": "fixture"])
         let message = try XCTUnwrap(root["id"] as? Int)
         let result = try await api("\(post)/\(message)/thread", ["title": "Trail notes"])
@@ -26,15 +28,29 @@ extension ChatTests {
         詳細資訊見 [完整報告](doc:trails/reviews/seasonal/weather-report-december.md)
         """
         var ids = [Int]()
+        try await api("chats/\(thread)/messages", ["actor": sender, "text": "Start here", "client": "fixture"])
+        connect()
+        tap("chat-\(main)")
+        let pill = control("pill-\(thread)")
+        XCTAssertTrue(pill.waitForExistence(timeout: 8))
+        let history = control("history-\(main)")
+        let edge = history.frame.maxY
+        XCTAssertLessThanOrEqual(pill.frame.maxY, edge - 27)
+        // Stop the drag before lifting, then tap inside the bottom gradient.
+        let start = history.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
+        let end = start.withOffset(CGVector(dx: 0, dy: edge - pill.frame.midY - 20))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.6)
+        let point = CGPoint(x: pill.frame.midX, y: edge - 17)
+        XCTAssertTrue(pill.frame.contains(point), "Reply button \(pill.frame) must cover \(point)")
+        // Use the button's coordinate space across hinge orientations.
+        pill.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: 0, dy: point.y - pill.frame.midY)).tap()
+        XCTAssertTrue(control("compose-chat-\(thread)").waitForExistence(timeout: 8))
         for chat in [main, thread] {
             let row = try await api("chats/\(chat)/messages", ["actor": sender, "text": text, "client": "fixture"])
             ids.append(try XCTUnwrap(row["id"] as? Int))
             try await api("chats/\(chat)/messages", ["actor": sender, "text": "Next stop", "client": "fixture"])
         }
-        connect()
-        tap("chat-\(main)")
-        tap("Threads")
-        tap("thread-\(thread)")
         XCTAssertTrue(control("time-\(ids[1])").waitForExistence(timeout: 8))
         capture("Code blocks in conversation")
         for id in app.frame.width >= 640 ? ids : [ids[1]] {
