@@ -6,6 +6,7 @@ import {
   validateTunnelHandoffLocation,
   isControlPlaneUrl,
 } from "../../../desktop/src/shared/browser";
+import { route } from "./links";
 import { native } from "../native";
 import { useSession } from "../session";
 import { Icon, styles as s, useColors, problem, actionSheet } from "../ui";
@@ -58,8 +59,10 @@ export function WebPane({ resource, view, change, follow }: Viewer<"web" | "port
     const checked = validateBrowserUrl(/^[\w+.-]+:/.test(value) ? value : "https://" + value);
     if (!checked.ok) return problem("Enter an HTTP or HTTPS address without credentials.");
     edit(undefined);
-    if (isControlPlaneUrl(checked.url, auth.server) !== portal) return follow(checked.url);
-    setInitial(checked.url);
+    const link = route(checked.url, auth.server);
+    if (link.kind !== (portal ? "portal" : "web")) return follow(checked.url);
+    if (link.url === initial && link.url === address) return command("reload");
+    setInitial(link.url);
     set({});
   }
   if (!initial) return <Notice text={problemText} />;

@@ -12,7 +12,14 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
     didSet {
       guard oldValue != source else { return }
       last = nil
-      reloadView()
+      if let web, oldValue["profile"] == source["profile"],
+        let url = URL(string: source["url"] ?? ""), Origin(url) != nil,
+        let destination = portal?.local(url) ?? (portal == nil ? url : nil)
+      {
+        web.load(URLRequest(url: destination))
+      } else {
+        reloadView()
+      }
     }
   }
 
@@ -87,7 +94,8 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
     switch action {
     case "back": web?.goBack()
     case "forward": web?.goForward()
-    case "reload": reloadView()
+    case "reload":
+      if let web, web.url != nil { web.reload() } else { reloadView() }
     case "signIn": try? portal?.connection.signIn()
     case "signOut": Task { try? await portal?.connection.signOut() }
     default: break

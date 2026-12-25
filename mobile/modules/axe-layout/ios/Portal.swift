@@ -47,19 +47,34 @@ final class Portal: NSObject, WKURLSchemeHandler {
         var cookie = try await connection.session()
         while !Task.isCancelled {
           request.setValue(cookie, forHTTPHeaderField: "Cookie")
-          let (bytes, response) = try await connection.network.bytes(for: request)
+          // Only the change feed is unbounded. Avoid passing every byte of
+          // each JavaScript bundle through a MainActor suspension point.
+          let response: URLResponse
+          var stream: URLSession.AsyncBytes?
+          var data: Data?
+          if target.path == "/api/stream" {
+            (stream, response) = try await connection.network.bytes(for: request)
+          } else {
+            (data, response) = try await connection.network.data(for: request)
+          }
+          try Task.checkCancellation()
           guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
           let status = http.statusCode
-          if status == 401
+          let missing =
+            target.path == "/api/session"
+            && data.flatMap {
+              (try? JSONSerialization.jsonObject(with: $0) as? [String: Any])?["read"] as? Bool
+            } == false
+          if status == 401 || missing
             || (300..<400).contains(status)
               && http.value(forHTTPHeaderField: "Location")?.hasPrefix("/login") == true
           {
-            bytes.task.cancel()
+            stream?.task.cancel()
             cookie = try await connection.session(expired: cookie)
             continue
           }
           guard !(300..<400).contains(status), !Task.isCancelled else {
-            bytes.task.cancel()
+            stream?.task.cancel()
             throw URLError(.redirectToNonExistentLocation)
           }
           let type = http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
@@ -71,12 +86,17 @@ final class Portal: NSObject, WKURLSchemeHandler {
               url: url, statusCode: status, httpVersion: nil, headerFields: fields)
           else { throw URLError(.badServerResponse) }
           task.didReceive(local)
+          if let data {
+            if !data.isEmpty { task.didReceive(data) }
+            task.didFinish()
+            return
+          }
+          guard let bytes = stream else { throw URLError(.badServerResponse) }
           var chunk = Data()
-          let stream = type.hasPrefix("text/event-stream")
           for try await byte in bytes {
             try Task.checkCancellation()
             chunk.append(byte)
-            if chunk.count >= 65536 || (stream && byte == 10) {
+            if chunk.count >= 65536 || byte == 10 {
               task.didReceive(chunk)
               chunk.removeAll(keepingCapacity: true)
             }

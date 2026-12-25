@@ -55,7 +55,7 @@ final class Connection {
 
   private init(_ profile: Profile) throws {
     guard let url = URL(string: profile.server), let origin = Origin(url),
-      !profile.key.isEmpty
+      profile.id.hasPrefix("axe.drafts."), !profile.id.contains("/"), !profile.key.isEmpty
     else { throw URLError(.badURL) }
     self.profile = profile
     self.origin = origin
@@ -80,11 +80,20 @@ final class Connection {
     let next = try Connection(Profile(server: server, key: key, id: id))
     if check {
       let request = try next.api("chats")
-      let (_, response) = try await next.network.data(for: request)
+      let (data, response) = try await next.network.data(for: request)
       guard let status = (response as? HTTPURLResponse)?.statusCode else {
         throw URLError(.badServerResponse)
       }
-      if status != 200 { return status }
+      if status != 200 {
+        next.network.invalidateAndCancel()
+        return status
+      }
+      guard let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+        payload["chats"] is [Any]
+      else {
+        next.network.invalidateAndCancel()
+        throw URLError(.badServerResponse)
+      }
     }
     if let previous = current { try await previous.disconnect() }
     try next.profile.save()
@@ -165,9 +174,11 @@ final class Connection {
     defer { if generation == ticket { mint = nil } }
     do { return try await work.value } catch {
       if generation == ticket {
-        policy.signedOut = true
-        profile.signedOut = true
-        try? profile.save()
+        if (error as? URLError)?.code == .userAuthenticationRequired {
+          policy.signedOut = true
+          profile.signedOut = true
+          try? profile.save()
+        }
       }
       throw error
     }

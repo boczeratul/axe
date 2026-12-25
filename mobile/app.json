@@ -12,7 +12,8 @@
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Connect to your Axe server on the local network.",
         "NSAppTransportSecurity": {
-          "NSAllowsLocalNetworking": true
+          "NSAllowsLocalNetworking": true,
+          "NSAllowsArbitraryLoadsInWebContent": true
         }
       }
     },

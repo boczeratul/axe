@@ -27,9 +27,9 @@ export function Action({
       accessibilityLabel={title}
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 10 }}
+      style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6, minWidth: 44, alignItems: "center" }}
     >
-      <Label style={{ fontWeight: "600", color: selected ? c.ink : c.accent, fontSize: 15 }}>{title}</Label>
+      <Label style={{ fontWeight: "600", color: selected ? c.ink : c.accent, fontSize: 14 }}>{title}</Label>
     </Pressable>
   );
 }
