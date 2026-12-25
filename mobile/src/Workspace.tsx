@@ -1,3 +1,4 @@
+import { metrics as k } from "./tokens";
 import {
   useContext,
   useLayoutEffect,
@@ -245,7 +246,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   );
   const split = (visible.thread || displayed) && (visible.main || besideThread);
   const vertical = region && region.height > region.width && region.height > 0 ? region : null;
-  const railWidth = visible.rail ? Math.min(310, width * 0.29) : 0;
+  const railWidth = visible.rail ? Math.min(248, width * 0.29) : 0;
   const mainWidth = vertical && split ? Math.max(0, vertical.x - insets.left - railWidth) : undefined;
   // When UIKit reserves a horizontal band, keep both panes together in
   // the larger unobstructed half. A flat device normally reserves no band.
@@ -274,14 +275,28 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       }}
     >
       {Regions && (
-        <Regions pointerEvents="none" style={StyleSheet.absoluteFill} onRegion={(e) => setRegion(e.nativeEvent)} />
+        <Regions
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          onRegion={(e) => setRegion(e.nativeEvent)}
+        />
       )}
       {!!summary.error && (
         <Pressable onPress={() => hub.applyEvent({ type: "resync" })}>
           <Hint style={{ color: c.danger, padding: 10 }}>{summary.error} · Retry</Hint>
         </Pressable>
       )}
-      <View style={[s.flex, { flexDirection: "row", overflow: "hidden" }]}>
+      <View
+        style={[
+          s.flex,
+          {
+            flexDirection: "row",
+            overflow: "hidden",
+            borderRadius: split ? k.workspaceRadius : 0,
+            backgroundColor: c.bg,
+          },
+        ]}
+      >
         {(visible.rail || (!chat && (!displayed || mode !== "compact"))) && (
           <View
             style={
@@ -337,6 +352,12 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
               )}
               <Label numberOfLines={1} style={[s.title, s.flex]}>
                 {title(chat)}
+                {chat.thread_summary?.total ? (
+                  <Hint>
+                    {" "}
+                    · {chat.thread_summary.total} {chat.thread_summary.total === 1 ? "thread" : "threads"}
+                  </Hint>
+                ) : null}
               </Label>
               {!displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
               {chat.archived_at ? (
@@ -390,7 +411,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
             <Bar>
               <Icon name={split ? "xmark" : "chevron.left"} label="Close thread" onPress={close} />
               <View style={s.flex}>
-                <Hint numberOfLines={1}>Thread · {title(chat)}</Hint>
+                {!split && <Hint numberOfLines={1}>Thread · {title(chat)}</Hint>}
                 <Label numberOfLines={1} style={s.title}>
                   {thread?.title ?? (side.kind === "reply" ? "Reply in thread" : "New thread")}
                 </Label>
@@ -438,7 +459,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       {preview && <Preview key={preview.id} pane={preview} set={previewItem} follow={follow} place={put} />}
       {drawer && !visible.rail && (
         <View style={[StyleSheet.absoluteFill, { flexDirection: "row" }]} accessibilityViewIsModal>
-          <View style={{ width: Math.min(355, width * 0.82) }}>{rail(() => setDrawer(false))}</View>
+          <View style={{ width: Math.min(310, width * 0.88) }}>{rail(() => setDrawer(false))}</View>
           <Pressable
             accessibilityLabel="Dismiss sidebar"
             style={[s.flex, { backgroundColor: "#0005" }]}

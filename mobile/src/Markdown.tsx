@@ -1,3 +1,4 @@
+import { metrics as k } from "./tokens";
 import { Attachment } from "./canvas/FilePane";
 import { memo, type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
@@ -45,7 +46,7 @@ export const Markdown = memo(function Markdown({
           return <Text key={i}>{children}</Text>;
         case "strong":
           return (
-            <Text key={i} style={{ fontWeight: "700" }}>
+            <Text key={i} style={{ fontWeight: "600" }}>
               {children}
             </Text>
           );
@@ -63,7 +64,7 @@ export const Markdown = memo(function Markdown({
           );
         case "codespan":
           return (
-            <Text key={i} style={{ fontFamily: "Menlo", fontSize: 14, backgroundColor: c.own }}>
+            <Text key={i} style={{ fontFamily: "Menlo", fontSize: k.codeFontSize, backgroundColor: c.own }}>
               {t.text}
             </Text>
           );
@@ -94,7 +95,7 @@ export const Markdown = memo(function Markdown({
           return null;
         case "code":
           return (
-            <View key={i} style={{ backgroundColor: c.bg, borderRadius: 10, paddingLeft: 10 }}>
+            <View key={i} style={{ backgroundColor: c.code, borderRadius: k.radiusSm, paddingLeft: 10 }}>
               <View style={s.row}>
                 <Label style={[s.small, s.flex]}>{t.lang || "Code"}</Label>
                 <Icon name="doc.on.doc" label="Copy code" onPress={() => setStringAsync(t.text)} />
@@ -105,7 +106,7 @@ export const Markdown = memo(function Markdown({
                 style={{ flexGrow: 0 }}
                 contentContainerStyle={{ paddingBottom: 12, paddingRight: 12 }}
               >
-                <Label selectable style={{ fontFamily: "Menlo", fontSize: 14 }}>
+                <Label selectable style={{ fontFamily: "Menlo", fontSize: k.codeFontSize }}>
                   {t.text}
                 </Label>
               </ScrollView>
@@ -113,7 +114,7 @@ export const Markdown = memo(function Markdown({
           );
         case "blockquote":
           return (
-            <View key={i} style={{ paddingLeft: 10, borderLeftWidth: 3, borderColor: c.accent }}>
+            <View key={i} style={{ paddingLeft: 10, borderLeftWidth: 2, borderColor: c.sub }}>
               {blocks(t.tokens ?? [])}
             </View>
           );
@@ -142,7 +143,7 @@ export const Markdown = memo(function Markdown({
               </View>
             );
           return (
-            <Label key={i} style={{ fontSize: 17 }}>
+            <Label key={i} style={{ fontSize: k.textBody, lineHeight: k.lhBody }}>
               {inline(t.tokens ?? [])}
             </Label>
           );
@@ -151,7 +152,7 @@ export const Markdown = memo(function Markdown({
             <Label
               key={i}
               onLayout={(e) => heading?.(t.text, e.nativeEvent.layout.y)}
-              style={{ fontSize: t.depth < 3 ? 20 : 17, fontWeight: "700" }}
+              style={{ fontSize: t.depth < 3 ? k.textH2 : k.textH3, fontWeight: "600" }}
             >
               {inline(t.tokens ?? [])}
             </Label>
@@ -160,7 +161,7 @@ export const Markdown = memo(function Markdown({
           return <View key={i} style={{ height: 1, backgroundColor: c.line }} />;
         default:
           return (
-            <Label key={i} style={{ fontSize: 17 }}>
+            <Label key={i} style={{ fontSize: k.textBody, lineHeight: k.lhBody }}>
               {"tokens" in t && t.tokens ? inline(t.tokens ?? []) : "text" in t ? t.text : t.raw}
             </Label>
           );

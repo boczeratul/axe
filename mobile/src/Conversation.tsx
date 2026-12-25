@@ -1,3 +1,4 @@
+import { metrics as k } from "./tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, FlatList, Pressable, View } from "react-native";
 import { flagsOf, isReadOnly, type Chat, type ChatMessage } from "@axe-os/api-types";
@@ -6,7 +7,7 @@ import { draftId, type Target } from "./model";
 import { Hint, Icon, Label, styles as s, useColors, problem } from "./ui";
 import { Message, useMessage } from "./Message";
 import { Composer } from "./Composer";
-import { state } from "./Rail";
+import { state, title } from "./Rail";
 
 type Props = {
   target: Target;
@@ -27,7 +28,9 @@ export function Conversation(props: Props) {
   const root = useMessage(
     parentId,
     chat?.root_message_id,
-    target.kind === "reply" ? target.root : hub.getMessages(parentId).find((m) => m.id === chat?.root_message_id),
+    target.kind === "reply"
+      ? target.root
+      : hub.getMessages(parentId).find((m) => m.id === chat?.root_message_id),
   );
   const c = useColors();
   const status = chat && state(chat);
@@ -37,7 +40,15 @@ export function Conversation(props: Props) {
   const header = root ? (
     <View>
       <Message m={root} readOnly follow={follow} />
-      <Pressable onPress={() => showRoot?.(root.id)} style={{ alignSelf: "center", padding: 12 }}>
+      <Pressable
+        onPress={() => showRoot?.(root.id)}
+        style={{
+          alignSelf: "flex-start",
+          minHeight: 44,
+          justifyContent: "center",
+          paddingHorizontal: k.space12px,
+        }}
+      >
         <Hint style={{ color: c.accent, fontWeight: "600" }}>Show in chat</Hint>
       </Pressable>
       <View style={[s.row, { gap: 10, padding: 12 }]}>
@@ -69,8 +80,17 @@ export function Conversation(props: Props) {
         </View>
       )}
       {!!status && status !== "Idle" && (
-        <View style={[s.row, { gap: 7, paddingHorizontal: 17, paddingVertical: 4 }]}>
-          {status === "Thinking…" && <ActivityIndicator size="small" />}
+        <View style={[s.row, { gap: 7, paddingHorizontal: k.space2, paddingVertical: 4 }]}>
+          {status === "Working…" ? (
+            <ActivityIndicator color={c.warning} size="small" />
+          ) : status === "Waiting to start" ? (
+            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.warning }} />
+          ) : null}
+          {chat && (
+            <Hint numberOfLines={1} style={{ fontWeight: "600", flexShrink: 1 }}>
+              {title(chat)}
+            </Hint>
+          )}
           <Hint>{status}</Hint>
         </View>
       )}
@@ -229,7 +249,9 @@ function History({ chat, active, readOnly, list, header, onThread, follow, targe
         )}
       />
       {!atEnd && (
-        <View style={{ position: "absolute", bottom: 8, right: 10, borderRadius: 24, backgroundColor: c.nav }}>
+        <View
+          style={{ position: "absolute", bottom: 8, right: 10, borderRadius: 24, backgroundColor: c.nav }}
+        >
           <Icon
             name="arrow.down"
             label="Latest messages"

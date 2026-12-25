@@ -1,3 +1,4 @@
+import { metrics as k } from "./tokens";
 import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Keyboard, Linking, Modal, Pressable, ScrollView, View } from "react-native";
 import { requireNativeModule, NativeModule } from "expo";
@@ -87,7 +88,7 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
           <ScrollView contentContainerStyle={{ paddingBottom: 50, gap: 12 }}>
             <Hint>Transcribed on this device. Nothing is sent until you send it.</Hint>
             <Label style={[s.title, { marginTop: 10 }]}>Language</Label>
-            <View style={{ backgroundColor: c.bg, borderRadius: 16 }}>
+            <View style={{ backgroundColor: c.surface, borderRadius: k.radiusMd }}>
               {languages.map((l) => (
                 <Pressable
                   key={l.id}
@@ -95,7 +96,7 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
                   accessibilityLabel={l.label}
                   accessibilityState={{ checked: language === l.id, disabled: downloading }}
                   disabled={downloading}
-                  style={[s.row, { minHeight: 50, paddingHorizontal: 16, paddingVertical: 10 }]}
+                  style={[s.row, { minHeight: 44, paddingHorizontal: 16, paddingVertical: 10 }]}
                   onPress={() => voice.begin(id, drafts, "options", l.id)}
                 >
                   <Label style={[s.flex, language === l.id && { color: c.accent, fontWeight: "600" }]}>
@@ -133,7 +134,12 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
                           language,
                         )
                 }
-                style={{ borderRadius: 14, backgroundColor: c.tint, padding: 14 }}
+                style={{
+                  borderRadius: k.radiusSm,
+                  backgroundColor: c.selected,
+                  padding: k.space12px,
+                  minHeight: 44,
+                }}
               >
                 <Label style={{ textAlign: "center", color: c.accent, fontWeight: "600" }}>
                   {downloading ? "Cancel" : status === "installed" ? "Release model" : "Download & use"}
@@ -155,8 +161,8 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
       style={[
         s.row,
         {
-          backgroundColor: c.bg,
-          borderRadius: 23,
+          backgroundColor: c.surface,
+          borderRadius: k.composerRadiusSingle,
           borderWidth: 1,
           borderColor: recording ? c.danger : c.line,
         },

@@ -1,3 +1,4 @@
+import { metrics as k } from "./tokens";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 import { attachmentsOf, flagsOf, refsOf, type ChatMessage } from "@axe-os/api-types";
@@ -36,7 +37,17 @@ type Props = {
   jump?: (id: number) => void;
   highlight?: boolean;
 };
-export function Message({ m, readOnly, quoted, answered, onReply, onThread, follow, jump, highlight }: Props) {
+export function Message({
+  m,
+  readOnly,
+  quoted,
+  answered,
+  onReply,
+  onThread,
+  follow,
+  jump,
+  highlight,
+}: Props) {
   const { hub } = useSession();
   const c = useColors();
   const own = m.sender === "owner";
@@ -60,7 +71,8 @@ export function Message({ m, readOnly, quoted, answered, onReply, onThread, foll
     if (onThread && (!readOnly || thread?.reply_count))
       options[thread?.reply_count ? "Open thread" : "Reply in thread"] = () => onThread(m);
     if (!readOnly && own) {
-      options.Edit = () => Alert.prompt("Edit message", undefined, (text) => edit({ text }), "plain-text", m.text);
+      options.Edit = () =>
+        Alert.prompt("Edit message", undefined, (text) => edit({ text }), "plain-text", m.text);
       options.Delete = () =>
         Alert.alert("Delete message?", "This will remove it for everyone.", [
           { text: "Cancel" },
@@ -99,11 +111,12 @@ export function Message({ m, readOnly, quoted, answered, onReply, onThread, foll
         onLongPress={f.deleted ? undefined : menu}
         style={{
           maxWidth: "94%",
-          paddingHorizontal: 13,
+          alignSelf: align,
+          paddingHorizontal: k.space12px,
           paddingVertical: 10,
           gap: 6,
           backgroundColor: own ? c.own : c.bot,
-          borderRadius: 17,
+          borderRadius: k.messageRadius,
         }}
       >
         {f.deleted ? (
@@ -113,7 +126,14 @@ export function Message({ m, readOnly, quoted, answered, onReply, onThread, foll
             {!!m.reply_to && (
               <Pressable
                 onPress={() => jump?.(m.reply_to!)}
-                style={{ borderLeftColor: c.accent, borderLeftWidth: 3, paddingLeft: 9 }}
+                style={{
+                  borderLeftColor: c.sub,
+                  borderLeftWidth: 2,
+                  padding: k.space1,
+                  backgroundColor: c.selected,
+                  minHeight: 44,
+                  justifyContent: "center",
+                }}
               >
                 <Hint numberOfLines={2}>
                   {original
@@ -143,7 +163,7 @@ export function Message({ m, readOnly, quoted, answered, onReply, onThread, foll
                 style={
                   ref.startsWith("widget:")
                     ? [s.pill, { backgroundColor: c.tint, minHeight: 44, justifyContent: "center" }]
-                    : undefined
+                    : { minHeight: 44, justifyContent: "center" }
                 }
                 onLongPress={() => follow(ref, true)}
                 onPress={() => follow(ref)}
@@ -152,7 +172,10 @@ export function Message({ m, readOnly, quoted, answered, onReply, onThread, foll
               </Pressable>
             ))}
             {f.form && (
-              <Pressable onPress={() => follow(f.form!.link)}>
+              <Pressable
+                style={[s.pill, { backgroundColor: c.surface }]}
+                onPress={() => follow(f.form!.link)}
+              >
                 <Label style={{ color: c.accent }}>
                   {f.form.purpose} · {f.form.state}
                 </Label>
@@ -167,10 +190,12 @@ export function Message({ m, readOnly, quoted, answered, onReply, onThread, foll
                     onPress={() => press(data)}
                     style={[
                       s.pill,
-                      { backgroundColor: answer === data ? c.accent : answer || readOnly ? c.own : c.tint },
+                      {
+                        backgroundColor: answer === data ? c.accent : answer || readOnly ? c.own : c.surface,
+                      },
                     ]}
                   >
-                    <Label style={{ fontSize: 15, color: answer === data ? c.bg : c.ink }}>
+                    <Label style={{ fontSize: k.textControl, color: answer === data ? c.bg : c.ink }}>
                       {answer === data ? "✓ " : ""}
                       {label}
                     </Label>
@@ -180,8 +205,11 @@ export function Message({ m, readOnly, quoted, answered, onReply, onThread, foll
             )}
           </>
         )}
-        <Hint testID={`time-${m.id}`} style={{ fontSize: 12 }}>
-          {own ? "" : m.sender.replace(/^bot:/, "") + "  "}
+        <Hint testID={`time-${m.id}`} style={{ fontSize: k.textCaption }}>
+          <Hint style={{ color: c.ink, fontWeight: "600", fontSize: k.textControl }}>
+            {own ? "You" : m.sender.replace(/^bot:/, "")}
+          </Hint>
+          {"  "}
           {new Date(m.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
           {f.edited_at && !f.deleted ? " · edited" : ""}
         </Hint>
@@ -190,12 +218,12 @@ export function Message({ m, readOnly, quoted, answered, onReply, onThread, foll
         <Pressable
           testID={"pill-" + thread.chat_id}
           onPress={() => onThread(m)}
-          style={[s.row, s.pill, { alignSelf: align, backgroundColor: c.tint, gap: 6 }]}
+          style={[s.row, s.pill, { alignSelf: align, backgroundColor: c.bot, gap: 4 }]}
         >
-          <SymbolView name="bubble.left.and.bubble.right" size={16} tintColor={c.accent} />
-          <Label style={{ fontSize: 14, color: c.accent, fontWeight: "600" }}>
+          <SymbolView name="arrow.turn.down.right" size={12} tintColor={c.secondary} />
+          <Label style={{ fontSize: k.textLabel, color: c.secondary, fontWeight: "500" }}>
             {thread.reply_count} {thread.reply_count === 1 ? "reply" : "replies"}
-            {unread ? " · " + unread + " unread" : ""} ›
+            {unread ? " · " + unread + " unread" : ""}
           </Label>
         </Pressable>
       )}

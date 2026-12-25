@@ -1,3 +1,4 @@
+import { metrics as k } from "./tokens";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, TextInput, View } from "react-native";
 import { getDocumentAsync } from "expo-document-picker";
@@ -64,16 +65,16 @@ export function Composer({
   const disabled = draft.busy || uploading || (!draft.text.trim() && !draft.attachments.length);
   if (voice && voice.phase !== "notice" && voice.phase !== "options") {
     return (
-      <View style={{ paddingHorizontal: 10, paddingVertical: 8 }}>
+      <View style={{ paddingHorizontal: k.composerInsetNarrow, paddingVertical: 8 }}>
         <VoicePanel id={id} state={voice} />
       </View>
     );
   }
   return (
-    <View style={{ paddingHorizontal: 10, paddingTop: 6, paddingBottom: 8, gap: 4 }}>
+    <View style={{ paddingHorizontal: k.composerInsetNarrow, paddingTop: 6, paddingBottom: 8, gap: 4 }}>
       {voice && <VoicePanel id={id} state={voice} />}
       {draft.quote && (
-        <View style={[s.row, { paddingLeft: 12, borderLeftWidth: 3, borderColor: c.accent }]}>
+        <View style={[s.row, { paddingLeft: 12, borderLeftWidth: 2, borderColor: c.sub }]}>
           <Hint numberOfLines={2} style={s.flex}>
             {draft.quote.text}
           </Hint>
@@ -110,8 +111,12 @@ export function Composer({
             alignItems: "flex-end",
             borderColor: c.line,
             borderWidth: 1,
-            borderRadius: 23,
-            backgroundColor: c.bg,
+            borderRadius: draft.text.includes("\n") ? k.composerRadiusMulti : k.composerRadiusSingle,
+            backgroundColor: c.surface,
+            shadowColor: "#000",
+            shadowOpacity: 0.09,
+            shadowOffset: { width: 0, height: 2 },
+            shadowRadius: 6,
           },
         ]}
       >
@@ -133,20 +138,31 @@ export function Composer({
           onChangeText={(text) => {
             if (!draft.busy) change({ text });
           }}
-          style={[s.flex, { color: c.ink, fontSize: 17, minHeight: 44, maxHeight: 122, paddingVertical: 11 }]}
+          style={[
+            s.flex,
+            {
+              color: c.ink,
+              fontSize: 16,
+              minHeight: 44,
+              maxHeight: k.composerMaxHeight,
+              paddingVertical: 11,
+            },
+          ]}
         />
         {!draft.busy && !uploading && <VoiceButtons id={id} />}
         {draft.busy || uploading ? (
           <ActivityIndicator style={{ width: 44, height: 44 }} />
         ) : (
-          <Icon
-            id={"send-" + id}
-            name="arrow.up.circle.fill"
-            label="Send"
-            color={c.accent}
-            disabled={disabled}
-            onPress={send}
-          />
+          !disabled && (
+            <Icon
+              id={"send-" + id}
+              name="arrow.up.circle.fill"
+              label="Send"
+              color={c.accent}
+              disabled={disabled}
+              onPress={send}
+            />
+          )
         )}
       </View>
     </View>

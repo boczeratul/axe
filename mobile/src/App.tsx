@@ -1,3 +1,4 @@
+import { metrics as k } from "./tokens";
 import { useEffect, useRef, useState, type Ref } from "react";
 import {
   ActivityIndicator,
@@ -59,7 +60,8 @@ function Connect({
         ? await native.pair(server, pairing.pair, id)
         : await key.current?.connect(server, id);
       if (!status) return setMessage("Enter your API key or paste a pairing link.");
-      if (pairing && status === 400) return setMessage("This pairing link is invalid, expired or already used.");
+      if (pairing && status === 400)
+        return setMessage("This pairing link is invalid, expired or already used.");
       if (status !== 200)
         return setMessage(
           status === 401 || status === 403
@@ -85,9 +87,21 @@ function Connect({
       keyboardDismissMode="interactive"
       contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24 }}
     >
-      <View style={{ width: "100%", maxWidth: 430, alignSelf: "center", gap: 14 }}>
-        <SymbolView name="bubble.left.and.bubble.right" size={42} tintColor={c.accent} />
-        <Label style={{ fontSize: 30, fontWeight: "700" }}>Connect to Axe</Label>
+      <View
+        style={{
+          width: "100%",
+          maxWidth: 430,
+          alignSelf: "center",
+          gap: k.space12px,
+          borderWidth: 1,
+          borderColor: c.line,
+          backgroundColor: c.surface,
+          padding: k.space2,
+          borderRadius: k.workspaceRadius,
+        }}
+      >
+        <SymbolView name="bubble.left.and.bubble.right" size={28} tintColor={c.accent} />
+        <Label style={{ fontSize: k.textH1, fontWeight: "600" }}>Connect to Axe</Label>
         <Label style={{ color: c.sub, marginBottom: 8 }}>
           Use your server address and API key, or paste a pairing link.
         </Label>
@@ -133,7 +147,13 @@ function Connect({
           accessibilityRole="button"
           disabled={working}
           onPress={connect}
-          style={{ backgroundColor: c.accent, borderRadius: 16, padding: 14, alignItems: "center" }}
+          style={{
+            backgroundColor: c.accent,
+            borderRadius: k.radiusSm,
+            minHeight: 44,
+            padding: 14,
+            alignItems: "center",
+          }}
         >
           {working ? (
             <ActivityIndicator color={c.bg} />
@@ -147,7 +167,7 @@ function Connect({
             setPair("");
             setMessage("");
           }}
-          style={{ paddingVertical: 10, alignItems: "center" }}
+          style={{ minHeight: 44, paddingVertical: 10, alignItems: "center" }}
         >
           <Label style={{ color: c.accent, fontWeight: "600" }}>
             {usePair ? "Use an API key" : "Use a pairing link"}
@@ -235,10 +255,17 @@ function Root() {
             {status !== "Live" && (
               <Pressable
                 onPress={() => disconnect("Check your API key and reconnect.")}
-                style={{ padding: 8, backgroundColor: c.tint }}
+                style={{
+                  minHeight: 44,
+                  justifyContent: "center",
+                  padding: k.space1,
+                  backgroundColor: c.tint,
+                }}
               >
                 <Label style={{ textAlign: "center", color: c.accent }}>
-                  {status === "Revoked" ? "Key revoked or expired. Tap to disconnect." : status + "… · Disconnect"}
+                  {status === "Revoked"
+                    ? "Key revoked or expired. Tap to disconnect."
+                    : status + "… · Disconnect"}
                 </Label>
               </Pressable>
             )}
