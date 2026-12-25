@@ -98,7 +98,7 @@ function useRead<S extends ViewSpec & { kind: "stats.history" | "stats.attention
 }
 
 /** Each node's metrics over the last hour. */
-function useNodeMetrics(host: PulseHost, nodes: readonly NodeSummary[]): Readonly<Record<string, NodeMetricsSnapshot>> {
+export function useNodeMetrics(host: PulseHost, nodes: readonly NodeSummary[]): Readonly<Record<string, NodeMetricsSnapshot>> {
   const [metrics, setMetrics] = useState<Record<string, NodeMetricsSnapshot>>({});
   const names = JSON.stringify(nodes.map((n) => n.name).sort());
   useEffect(() => {

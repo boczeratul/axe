@@ -1,4 +1,7 @@
 import {
+  nodesFrom,
+  runtimesFrom,
+  type TaskSummary,
   botsFrom,
   resolvedFrom,
   type Chat,
@@ -7,7 +10,7 @@ import {
   type ChatPage,
   type Attachment,
 } from "@axe-os/api-types";
-import type { AxeTransport } from "@axe-os/data-hub";
+import { serviceLogFrom, type AxeTransport } from "@axe-os/data-hub";
 import { isChat, isMessage } from "../../desktop/src/shared/frames";
 import { version } from "../package.json";
 
@@ -77,6 +80,10 @@ function post(m: Parameters<AxeTransport["sendMessage"]>[0]) {
   };
 }
 export function transport(auth: Credentials): AxeTransport {
+  async function list<T>(path: string, q: object = {}, signal?: AbortSignal): Promise<Result<T[]>> {
+    const r = await request<T[]>(auth, path + "?" + query(q), undefined, signal);
+    return r.ok && !Array.isArray(r.value) ? malformed() : r;
+  }
   const read = async (q: object, signal?: AbortSignal): Promise<Result<ChatPage>> => {
     const r = await request<ChatPage>(auth, "chats?" + query(q), undefined, signal);
     if (!r.ok) return r;
@@ -84,6 +91,64 @@ export function transport(auth: Credentials): AxeTransport {
     return ok({ chats: r.value.chats, next: typeof r.value.next === "string" ? r.value.next : null });
   };
   return {
+    searchResources: (q, signal) => request(auth, "search?" + query(q), undefined, signal),
+    async listDocs(prefix, signal) {
+      const r = await request<import("@axe-os/api-types").DocEntry[]>(
+        auth,
+        "docs?" + query({ prefix }),
+        undefined,
+        signal,
+      );
+      if (!r.ok) return r;
+      return Array.isArray(r.value)
+        ? ok(r.value.filter((d) => typeof d?.path === "string" && typeof d.version === "string"))
+        : malformed();
+    },
+    async listTasks({ state, ...filters } = {}, signal) {
+      const params = { fields: "list", ...filters, ...(state === "active" ? {} : { all: 1, state }) };
+      const r = await request<TaskSummary[] | { tasks: TaskSummary[] }>(
+        auth,
+        "tasks?" + query(params),
+        undefined,
+        signal,
+      );
+      if (!r.ok) return r;
+      const tasks = Array.isArray(r.value) ? r.value : r.value?.tasks;
+      if (!Array.isArray(tasks)) return malformed();
+      return ok(state && state !== "active" ? tasks.filter((t) => t.state === state) : tasks);
+    },
+    listRuns: (q, signal) => list("runs", { ...q, live: q?.live ? 1 : undefined }, signal),
+    listBotRuns: (q, signal) => list("bot-runs", { ...q, live: q?.live ? 1 : undefined }, signal),
+    listAsks: (q, signal) => list("asks", { ...q, unrated: q?.unrated ? 1 : undefined }, signal),
+    listGoals: (q, signal) => list("goals", q, signal),
+    listRoutines: (q, signal) => list("routines", q, signal),
+    listServices: (q, signal) => list("services", q, signal),
+    async getServiceLog(name, lines, signal) {
+      const r = await request(
+        auth,
+        "services/" + encodeURIComponent(name) + "/logs?" + query({ lines }),
+        undefined,
+        signal,
+      );
+      return r.ok ? ok(serviceLogFrom(r.value)) : r;
+    },
+    async listNodes(signal) {
+      const r = await request(auth, "nodes", undefined, signal);
+      return r.ok ? ok(nodesFrom(r.value)) : r;
+    },
+    async getRuntimes(q, signal) {
+      const r = await request(auth, "runtimes?" + query(q ?? {}), undefined, signal);
+      return r.ok ? ok(runtimesFrom(r.value)) : r;
+    },
+    getNodeMetrics: (q, signal) =>
+      request(auth, "node/metrics?" + query({ range: "1h", ...q }), undefined, signal),
+    getStats: (metric, { stepDays, heatmapDays, ...q } = {}, signal) =>
+      request(
+        auth,
+        "stats/" + metric + "?" + query({ ...q, step_days: stepDays, heatmap_days: heatmapDays }),
+        undefined,
+        signal,
+      ),
     getDoc: (path, version, signal) => request(auth, "docs/file?" + query({ path, version }), undefined, signal),
     getDocLog: (path, signal) => request(auth, "docs/log?" + query({ path }), undefined, signal),
     async getDocComments(path, version, signal) {
