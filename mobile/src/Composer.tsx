@@ -87,12 +87,26 @@ export function Composer({
         </View>
       )}
       {draft.attachments.map((file, i) => (
-        <View key={i} style={s.row}>
-          <Label numberOfLines={1} style={s.flex}>
+        <View
+          key={i}
+          style={[
+            s.row,
+            {
+              alignSelf: "flex-start",
+              maxWidth: "100%",
+              paddingLeft: 10,
+              borderRadius: k.radiusMd,
+              borderWidth: 1,
+              borderColor: c.line,
+              backgroundColor: c.tile,
+            },
+          ]}
+        >
+          <Label numberOfLines={1} style={{ flexShrink: 1, fontSize: k.textLabel }}>
             {file.name}
           </Label>
           <Icon
-            name="xmark.circle"
+            name="xmark"
             label="Remove attachment"
             disabled={draft.busy}
             onPress={() => change({ attachments: draft.attachments.filter((_, n) => i !== n) })}

@@ -1,10 +1,10 @@
 import { metrics as k } from "./tokens";
 import { Attachment } from "./canvas/FilePane";
 import { memo, type ReactNode } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { marked, type Token } from "marked";
 import { setStringAsync } from "expo-clipboard";
-import { Icon, Label, styles as s, useColors } from "./ui";
+import { Label, styles as s, useColors } from "./ui";
 
 export const Markdown = memo(function Markdown({
   text,
@@ -88,18 +88,72 @@ export const Markdown = memo(function Markdown({
       }
     });
   }
-  function blocks(tokens: Token[]): ReactNode {
+  function blocks(tokens: Token[], color: string = c.ink): ReactNode {
     return tokens.map((t, i) => {
       switch (t.type) {
         case "space":
           return null;
+        case "table": {
+          const columns = t.header.length;
+          return (
+            <ScrollView key={i} horizontal style={{ flexGrow: 0 }} contentContainerStyle={{ minWidth: "100%" }}>
+              <View style={{ flexGrow: 1, minWidth: columns * 80 }}>
+                {[t.header, ...t.rows].map((row: { tokens: Token[] }[], r: number) => (
+                  <View
+                    key={r}
+                    style={[
+                      s.row,
+                      { alignItems: "flex-start" },
+                      r === 0
+                        ? { backgroundColor: c.tile, borderRadius: k.radiusSm }
+                        : r < t.rows.length && { borderBottomWidth: 1, borderColor: c.line },
+                    ]}
+                  >
+                    {row.map((cell, j) => (
+                      <Label
+                        key={j}
+                        accessibilityRole={r === 0 ? "header" : undefined}
+                        style={{
+                          flex: 1,
+                          padding: k.space1,
+                          color: c.secondary,
+                          fontSize: r === 0 ? k.textCaption : k.textLabel,
+                          fontWeight: r === 0 ? "500" : "400",
+                          textAlign: t.align[j] ?? "left",
+                        }}
+                      >
+                        {inline(cell.tokens)}
+                      </Label>
+                    ))}
+                  </View>
+                ))}
+              </View>
+            </ScrollView>
+          );
+        }
         case "code":
           return (
             <View key={i} style={{ backgroundColor: c.code, borderRadius: k.radiusSm, paddingLeft: 10 }}>
-              <View style={s.row}>
-                <Label style={[s.small, s.flex]}>{t.lang || "Code"}</Label>
-                <Icon name="doc.on.doc" label="Copy code" onPress={() => setStringAsync(t.text)} />
-              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Copy code"
+                onPress={() => setStringAsync(t.text)}
+                style={{ alignSelf: "flex-end", minHeight: 44, justifyContent: "center" }}
+              >
+                <Label
+                  style={{
+                    fontSize: k.textLabel,
+                    color: c.secondary,
+                    backgroundColor: c.own,
+                    borderRadius: k.radiusSm,
+                    overflow: "hidden",
+                    paddingHorizontal: k.space2,
+                    paddingVertical: 6,
+                  }}
+                >
+                  Copy
+                </Label>
+              </Pressable>
               {/* ScrollView defaults to flexGrow: 1, which inflates vertically measured Markdown rows. */}
               <ScrollView
                 horizontal
@@ -114,8 +168,8 @@ export const Markdown = memo(function Markdown({
           );
         case "blockquote":
           return (
-            <View key={i} style={{ paddingLeft: 10, borderLeftWidth: 2, borderColor: c.sub }}>
-              {blocks(t.tokens ?? [])}
+            <View key={i} style={{ paddingLeft: k.space2, borderLeftWidth: 2, borderColor: c.line }}>
+              {blocks(t.tokens ?? [], c.secondary)}
             </View>
           );
         case "list":
@@ -143,7 +197,7 @@ export const Markdown = memo(function Markdown({
               </View>
             );
           return (
-            <Label key={i} style={{ alignSelf: "flex-start", fontSize: k.textBody, lineHeight: k.lhBody }}>
+            <Label key={i} style={{ color, alignSelf: "flex-start", fontSize: k.textBody, lineHeight: k.lhBody }}>
               {inline(t.tokens ?? [])}
             </Label>
           );
@@ -161,7 +215,7 @@ export const Markdown = memo(function Markdown({
           return <View key={i} style={{ height: 1, backgroundColor: c.line }} />;
         default:
           return (
-            <Label key={i} style={{ alignSelf: "flex-start", fontSize: k.textBody, lineHeight: k.lhBody }}>
+            <Label key={i} style={{ color, alignSelf: "flex-start", fontSize: k.textBody, lineHeight: k.lhBody }}>
               {"tokens" in t && t.tokens ? inline(t.tokens ?? []) : "text" in t ? t.text : t.raw}
             </Label>
           );

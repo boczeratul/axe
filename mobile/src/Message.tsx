@@ -111,6 +111,42 @@ export function Message({
         backgroundColor: highlight ? c.tint : "transparent",
       }}
     >
+      {!f.deleted && !!m.reply_to && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => jump?.(m.reply_to!)}
+          style={{ minHeight: 44, justifyContent: "center", maxWidth: "100%" }}
+        >
+          <View
+            style={[
+              s.row,
+              {
+                padding: k.space1,
+                gap: 6,
+                backgroundColor: c.nav,
+                borderWidth: 1,
+                borderColor: c.line,
+                borderRadius: k.radiusSm,
+              },
+            ]}
+          >
+            <SymbolView name="arrowshape.turn.up.left" size={12} tintColor={c.secondary} />
+            <Hint numberOfLines={2} style={{ flexShrink: 1, fontSize: k.textLabel }}>
+              {original && (
+                <Hint style={{ color: c.secondary, fontSize: k.textLabel, fontWeight: "500" }}>
+                  {original.sender === "owner" ? "You" : original.sender.replace(/^bot:/, "")}
+                  {"  "}
+                </Hint>
+              )}
+              {original
+                ? flagsOf(original).deleted
+                  ? "Message deleted"
+                  : original.text
+                : "Message #" + m.reply_to}
+            </Hint>
+          </View>
+        </Pressable>
+      )}
       <Pressable
         accessible={false}
         testID={`bubble-${m.id}`}
@@ -120,8 +156,8 @@ export function Message({
           maxWidth: "100%",
           alignSelf: align,
           paddingHorizontal: k.space12px,
-          paddingVertical: 10,
-          gap: 6,
+          paddingVertical: k.space1,
+          gap: 4,
           backgroundColor: own ? c.own : c.bot,
           borderRadius: k.messageRadius,
         }}
@@ -144,27 +180,6 @@ export function Message({
           <Hint>Message deleted</Hint>
         ) : (
           <>
-            {!!m.reply_to && (
-              <Pressable
-                onPress={() => jump?.(m.reply_to!)}
-                style={{
-                  borderLeftColor: c.sub,
-                  borderLeftWidth: 2,
-                  padding: k.space1,
-                  backgroundColor: c.selected,
-                  minHeight: 44,
-                  justifyContent: "center",
-                }}
-              >
-                <Hint numberOfLines={2}>
-                  {original
-                    ? flagsOf(original).deleted
-                      ? "Message deleted"
-                      : original.text
-                    : "Message #" + m.reply_to}
-                </Hint>
-              </Pressable>
-            )}
             {!!m.text && <Markdown text={f.press?.label ?? m.text} follow={follow} />}
             {attachmentsOf(m).map((file, i) => (
               <Attachment
