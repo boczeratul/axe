@@ -61,9 +61,11 @@ export function Header({ pane, detail, children }: { pane: Props; detail?: strin
 export function Stats({
   items,
   ready = true,
+  live = [],
 }: {
   items: Record<string, number | string | undefined>;
   ready?: boolean;
+  live?: string[];
 }) {
   const c = useColors();
   const { fontScale } = useWindowDimensions();
@@ -90,7 +92,13 @@ export function Stats({
                 width: k.statusDot,
                 height: k.statusDot,
                 borderRadius: k.statusDot,
-                backgroundColor: label === "Escalated" ? c.danger : label === "In progress" ? c.ink : c.sub,
+                backgroundColor: live.includes(label)
+                  ? c.live
+                  : label === "Escalated"
+                    ? c.danger
+                    : label === "In progress"
+                      ? c.ink
+                      : c.sub,
               }}
             />
             <Hint style={{ flexShrink: 1, fontWeight: "500" }}>{label}</Hint>
@@ -357,13 +365,13 @@ export function Rows<T>({
     />
   );
 }
-export function Meter({ value, high = false }: { value: number; high?: boolean }) {
+export function Meter({ value, high = false, color }: { value: number; high?: boolean; color?: string }) {
   const c = useColors();
   return (
     <View style={{ backgroundColor: c.own, height: 6, borderRadius: 3, overflow: "hidden" }}>
       <View
         style={{
-          backgroundColor: high ? "#cc8525" : c.accent,
+          backgroundColor: high ? "#cc8525" : (color ?? c.accent),
           height: 6,
           width: `${Math.max(0, Math.min(100, value))}%`,
         }}
@@ -371,7 +379,17 @@ export function Meter({ value, high = false }: { value: number; high?: boolean }
     </View>
   );
 }
-export function Bars({ values, labels, start }: { values: number[]; labels: string[]; start?: string }) {
+export function Bars({
+  values,
+  labels,
+  start,
+  color,
+}: {
+  values: number[];
+  labels: string[];
+  start?: string;
+  color?: string;
+}) {
   const c = useColors();
   const max = Math.max(0.01, ...values);
   const [picked, pick] = useState<number>();
@@ -390,7 +408,7 @@ export function Bars({ values, labels, start }: { values: number[]; labels: stri
               style={{
                 height: Math.max(2, (v / max) * 90),
                 borderRadius: 3,
-                backgroundColor: i === picked ? c.ink : v ? c.accent : c.own,
+                backgroundColor: i === picked ? c.ink : v ? (color ?? c.accent) : c.own,
               }}
             />
           </Pressable>

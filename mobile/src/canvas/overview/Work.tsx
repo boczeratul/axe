@@ -327,6 +327,7 @@ export function Attention(pane: Props) {
   );
 }
 export function Cost(pane: Props) {
+  const c = useColors();
   const {
     view: { range = "7d", breakdown = "Model" },
     change,
@@ -370,6 +371,7 @@ export function Cost(pane: Props) {
                 <Hint>Peak {usd(Math.max(...data.buckets.map((b) => b.cost)))}</Hint>
               </Controls>
               <Bars
+                color={c.chart}
                 start={day(data.buckets[0].start)}
                 values={data.buckets.map((b) => b.cost)}
                 labels={data.buckets.map((b) => [day(b.start), usd(b.cost), b.runs + " runs"].join(" · "))}
@@ -394,7 +396,7 @@ export function Cost(pane: Props) {
                     <Label style={[s.title, { flexGrow: 1, flexBasis: 120 }]}>{r.key}</Label>
                     <Label>{usd(r.cost)}</Label>
                   </View>
-                  <Meter value={share * 100} />
+                  <Meter color={c.chart} value={share * 100} />
                   <Hint>
                     {sharePct(share)} · {r.runs} runs
                   </Hint>

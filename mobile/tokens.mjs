@@ -1,6 +1,11 @@
 // Metro cannot load CSS. Resolve the two default :root palettes at build-source time.
 import { readFileSync, writeFileSync } from "node:fs";
-const files = ["../packages/ui/src/styles/brand-tokens.css", "../desktop/src/renderer/styles/desktop-tokens.css"];
+const files = [
+  "../packages/ui/src/styles/brand-tokens.css",
+  "../packages/ui/src/styles/accent-tokens.css",
+  "../packages/ui/src/styles/app-tokens.css",
+  "../desktop/src/renderer/styles/desktop-tokens.css",
+];
 const base = {},
   light = {};
 for (const file of files) {
@@ -20,6 +25,8 @@ function resolve(vars, key) {
   return alias ? resolve(vars, alias[1]) : value;
 }
 const colors = {
+  chart: "chart-fill",
+  live: "live",
   bg: "bg",
   surface: "surface-1",
   nav: "surface-nav",

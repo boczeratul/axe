@@ -390,6 +390,7 @@ export function Fleet(pane: Props) {
     <Page pane={pane}>
       <Header pane={pane} detail="Nodes and runtimes">
         <Stats
+          live={["Nodes online", "Running", "Runtimes"]}
           items={{
             "Nodes online":
               snap.status === "ready" ? list.filter((n) => n.connected).length + "/" + list.length : undefined,
