@@ -66,9 +66,25 @@ if [[ ! -d ios/Axe.xcworkspace ]]; then
 fi
 derived="${AXE_IOS_DERIVED:-/tmp/axe-ios-derived}"
 NODE_ENV=production xcodebuild -workspace ios/Axe.xcworkspace -scheme Axe -configuration Release \
-  -derivedDataPath "$derived" -destination "id=$device" build
+  -derivedDataPath "$derived" -destination "id=$device" ONLY_ACTIVE_ARCH=YES build
 xcrun simctl install "$device" "$derived/Build/Products/Release-iphonesimulator/Axe.app"
 cd uitest
 xcodegen generate
-TEST_RUNNER_FIXTURE_PORT="$port" xcodebuild test -scheme Check -destination "id=$device" \
-  -parallel-testing-enabled NO -only-testing:Check/ChatTests/testConversation
+check() {
+  TEST_RUNNER_FIXTURE_PORT="$port" xcodebuild test -scheme Check -destination "id=$device" \
+    -derivedDataPath "$derived-check" -parallel-testing-enabled NO -only-testing:Check/ChatTests/"$1"
+}
+check testConversation
+if [[ "${AXE_IOS_VOICE_TESTS:-}" == 1 ]]; then
+  xcrun simctl privacy "$device" revoke microphone io.axe-os.mobile
+  check testVoiceDenied
+  # Bundle the UI fixture separately. Leave the Release product untouched.
+  cd ..
+  cp -R "$derived/Build/Products/Release-iphonesimulator/Axe.app" "$work/Axe.app"
+  NODE_ENV=production npx expo export:embed --platform ios --dev false \
+    --entry-file uitest/voice-entry.tsx --bundle-output "$work/Axe.app/main.jsbundle"
+  codesign --force --sign - "$work/Axe.app"
+  xcrun simctl install "$device" "$work/Axe.app"
+  cd uitest
+  check testVoiceControls
+fi
