@@ -301,7 +301,7 @@ function History({
         }}
         onEndReached={older}
         onEndReachedThreshold={0.25}
-        ListHeaderComponent={readOnly ? <Hint style={{ paddingHorizontal: k.space2 }}>{state(chat)}</Hint> : null}
+        ListHeaderComponent={readOnly ? <Hint style={{ paddingHorizontal: k.space2 }}>{state(chat)}</Hint> : undefined}
         ListFooterComponent={
           <View>
             {header}
