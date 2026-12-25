@@ -38,7 +38,9 @@ extension ChatTests {
         let history = control("history-\(main)")
         let composer = control("composer-chat-\(main)")
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
-        let gap = app.frame.maxY - composer.frame.maxY
+        // XCUIApplication reports the physical display axes across Duo rotations.
+        // Measure both edges in the application's content coordinates.
+        let gap = control("app-root").frame.maxY - composer.frame.maxY
         XCTAssertGreaterThanOrEqual(gap, 8)
         XCTAssertLessThanOrEqual(gap, 17)
         let edge = history.frame.maxY

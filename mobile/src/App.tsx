@@ -245,7 +245,7 @@ function Root() {
   }, [session]);
   const pair = pairingLink(link)?.pair ? link : "";
   return (
-    <View style={[s.flex, { backgroundColor: session ? c.overlay : c.bg }]}>
+    <View testID="app-root" style={[s.flex, { backgroundColor: session ? c.overlay : c.bg }]}>
       <KeyboardAvoidingView behavior="padding" style={s.flex}>
         {session === undefined ? (
           <ActivityIndicator style={s.flex} />

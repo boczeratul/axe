@@ -24,6 +24,7 @@ extension ChatTests {
 
     func testOverviews() async throws {
         guard ProcessInfo.processInfo.environment["FIXTURE_OVERVIEWS"] != nil else { throw XCTSkip("Use --overviews") }
+        if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = 0 }
         XCUIDevice.shared.orientation = .portrait
         connect()
         if control("Back to chats").exists { tap("Back to chats") }
@@ -59,7 +60,7 @@ extension ChatTests {
                 XCTAssertTrue(plot.waitForExistence(timeout: 5))
                 let latest = control("bar-6")
                 XCTAssertTrue(latest.isHittable)
-                XCTAssertTrue(app.frame.contains(plot.frame))
+                XCTAssertTrue(control("app-root").frame.contains(plot.frame))
                 XCTAssertEqual(latest.frame.maxX, plot.frame.maxX, accuracy: 1)
                 XCTAssertEqual(control("bar-0").frame.minX, plot.frame.minX, accuracy: 1)
                 latest.tap()
