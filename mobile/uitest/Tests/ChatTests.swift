@@ -56,7 +56,11 @@ final class ChatTests: XCTestCase {
         let id = "compose-chat-\(chat)"
         tap(id)
         control(id).typeText(text)
-        tap("send-chat-\(chat)")
+        // On an unfolded Duo the trailing button can lie outside XCTest's
+        // portrait app frame. Target its center in the button's coordinate space.
+        let send = control("send-chat-\(chat)")
+        XCTAssertTrue(send.waitForExistence(timeout: 8))
+        send.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 8))
     }
 
