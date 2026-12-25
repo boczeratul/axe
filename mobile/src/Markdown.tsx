@@ -1,0 +1,114 @@
+import { memo, type ReactNode } from "react";
+import { ScrollView, Text, View } from "react-native";
+import { marked, type Token } from "marked";
+import { setStringAsync } from "expo-clipboard";
+import { Icon, Label, styles as s, useColors } from "./ui";
+
+export const Markdown = memo(function Markdown({ text, follow }: { text: string; follow: (url: string) => void }) {
+  const c = useColors();
+  function inline(tokens: Token[]): ReactNode {
+    return tokens.map((t, i) => {
+      const children = "tokens" in t && t.tokens ? inline(t.tokens ?? []) : "text" in t ? t.text : t.raw;
+      switch (t.type) {
+        case "strong":
+          return (
+            <Text key={i} style={{ fontWeight: "700" }}>
+              {children}
+            </Text>
+          );
+        case "em":
+          return (
+            <Text key={i} style={{ fontStyle: "italic" }}>
+              {children}
+            </Text>
+          );
+        case "del":
+          return (
+            <Text key={i} style={{ textDecorationLine: "line-through" }}>
+              {children}
+            </Text>
+          );
+        case "codespan":
+          return (
+            <Text key={i} style={{ fontFamily: "Menlo", fontSize: 14, backgroundColor: c.own }}>
+              {t.text}
+            </Text>
+          );
+        case "link":
+        case "image":
+          return (
+            <Text
+              key={i}
+              accessibilityRole="link"
+              style={{ color: c.accent, textDecorationLine: "underline" }}
+              onPress={() => follow(t.href)}
+            >
+              {children || t.href}
+            </Text>
+          );
+        case "br":
+          return "\n";
+        default:
+          return <Text key={i}>{children}</Text>;
+      }
+    });
+  }
+  function blocks(tokens: Token[]): ReactNode {
+    return tokens.map((t, i) => {
+      switch (t.type) {
+        case "space":
+          return null;
+        case "code":
+          return (
+            <View key={i} style={{ backgroundColor: c.bg, borderRadius: 10, paddingLeft: 10 }}>
+              <View style={s.row}>
+                <Label style={[s.small, s.flex]}>{t.lang || "Code"}</Label>
+                <Icon name="doc.on.doc" label="Copy code" onPress={() => setStringAsync(t.text)} />
+              </View>
+              <ScrollView horizontal contentContainerStyle={{ paddingBottom: 12, paddingRight: 12 }}>
+                <Label selectable style={{ fontFamily: "Menlo", fontSize: 14 }}>
+                  {t.text}
+                </Label>
+              </ScrollView>
+            </View>
+          );
+        case "blockquote":
+          return (
+            <View key={i} style={{ paddingLeft: 10, borderLeftWidth: 3, borderColor: c.accent }}>
+              {blocks(t.tokens ?? [])}
+            </View>
+          );
+        case "list":
+          return (
+            <View key={i} style={{ gap: 4 }}>
+              {t.items.map((item: { tokens: Token[] }, index: number) => (
+                <View key={index} style={{ flexDirection: "row" }}>
+                  <Label>{t.ordered ? String(Number(t.start) + index) + ". " : "• "}</Label>
+                  <View style={s.flex}>{blocks(item.tokens)}</View>
+                </View>
+              ))}
+            </View>
+          );
+        case "heading":
+          return (
+            <Label key={i} style={{ fontSize: t.depth < 3 ? 20 : 17, fontWeight: "700" }}>
+              {inline(t.tokens ?? [])}
+            </Label>
+          );
+        case "hr":
+          return <View key={i} style={{ height: 1, backgroundColor: c.line }} />;
+        default:
+          return (
+            <Label key={i} style={{ fontSize: 17 }}>
+              {"tokens" in t && t.tokens ? inline(t.tokens ?? []) : "text" in t ? t.text : t.raw}
+            </Label>
+          );
+      }
+    });
+  }
+  try {
+    return <View style={{ gap: 8 }}>{blocks(marked.lexer(text))}</View>;
+  } catch {
+    return <Label>{text}</Label>;
+  }
+});
