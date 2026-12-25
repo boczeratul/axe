@@ -15,7 +15,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { requireNativeView } from "expo";
 import { randomUUID } from "expo-crypto";
-import { SymbolView } from "expo-symbols";
+
 import { pairingLink, serverUrl } from "../../desktop/src/shared/profiles";
 import { native } from "./native";
 import { Context, LiveUpdates, createSession, type Session } from "./session";
@@ -60,8 +60,7 @@ function Connect({
         ? await native.pair(server, pairing.pair, id)
         : await key.current?.connect(server, id);
       if (!status) return setMessage("Enter your API key or paste a pairing link.");
-      if (pairing && status === 400)
-        return setMessage("This pairing link is invalid, expired or already used.");
+      if (pairing && status === 400) return setMessage("This pairing link is invalid, expired or already used.");
       if (status !== 200)
         return setMessage(
           status === 401 || status === 403
@@ -79,7 +78,7 @@ function Connect({
     autoCapitalize: "none",
     autoCorrect: false,
     placeholderTextColor: c.sub,
-    style: [s.field, { borderColor: c.line, color: c.ink, backgroundColor: c.nav }],
+    style: [s.field, { borderColor: c.control, borderWidth: 1, color: c.ink, backgroundColor: c.surface }],
   } as const;
   return (
     <ScrollView
@@ -90,18 +89,17 @@ function Connect({
       <View
         style={{
           width: "100%",
-          maxWidth: 430,
+          maxWidth: 480,
           alignSelf: "center",
           gap: k.space12px,
           borderWidth: 1,
           borderColor: c.line,
-          backgroundColor: c.surface,
-          padding: k.space2,
-          borderRadius: k.workspaceRadius,
+          backgroundColor: c.overlay,
+          padding: 24,
+          borderRadius: k.radiusLg,
         }}
       >
-        <SymbolView name="bubble.left.and.bubble.right" size={28} tintColor={c.accent} />
-        <Label style={{ fontSize: k.textH1, fontWeight: "600" }}>Connect to Axe</Label>
+        <Label style={{ fontSize: k.textH3, fontWeight: "600" }}>Connect to Axe</Label>
         <Label style={{ color: c.sub, marginBottom: 8 }}>
           Use your server address and API key, or paste a pairing link.
         </Label>
@@ -117,19 +115,29 @@ function Connect({
           />
         ) : (
           <>
+            <Label style={{ fontSize: k.textControl, color: c.secondary }}>Server URL</Label>
             <TextInput
               {...field}
               testID="server"
               accessibilityLabel="Server URL"
               keyboardType="url"
-              placeholder="Server URL"
+              placeholder="https://axe.example.com"
               defaultValue={url}
               onChangeText={setUrl}
               editable={!pair}
             />
+            <Label style={{ fontSize: k.textControl, color: c.secondary }}>API Key</Label>
             <KeyField
               ref={key}
-              style={[s.field, { height: 24 + 22 * fontScale, borderColor: c.line, backgroundColor: c.nav }]}
+              style={[
+                s.field,
+                {
+                  height: 24 + 22 * fontScale,
+                  borderColor: c.control,
+                  borderWidth: 1,
+                  backgroundColor: c.surface,
+                },
+              ]}
             />
           </>
         )}
@@ -259,13 +267,17 @@ function Root() {
                   minHeight: 44,
                   justifyContent: "center",
                   padding: k.space1,
-                  backgroundColor: c.tint,
+                  backgroundColor: c.nav,
                 }}
               >
-                <Label style={{ textAlign: "center", color: c.accent }}>
-                  {status === "Revoked"
-                    ? "Key revoked or expired. Tap to disconnect."
-                    : status + "… · Disconnect"}
+                <Label
+                  style={{
+                    textAlign: "center",
+                    fontSize: k.textLabel,
+                    color: status === "Revoked" ? c.danger : c.warning,
+                  }}
+                >
+                  {status === "Revoked" ? "Key revoked or expired. Tap to disconnect." : status + "… · Disconnect"}
                 </Label>
               </Pressable>
             )}

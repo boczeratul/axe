@@ -80,14 +80,14 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
     }[status];
     return (
       <Modal visible presentationStyle="pageSheet" animationType="slide" onRequestClose={cancel}>
-        <View style={[s.flex, { backgroundColor: c.nav, paddingHorizontal: 20, paddingTop: 16 }]}>
+        <View style={[s.flex, { backgroundColor: c.overlay, paddingHorizontal: 20, paddingTop: 16 }]}>
           <View style={s.row}>
             <Label style={[s.flex, s.title]}>Voice input options</Label>
             <Icon name="xmark" label="Close voice options" onPress={cancel} />
           </View>
           <ScrollView contentContainerStyle={{ paddingBottom: 50, gap: 12 }}>
             <Hint>Transcribed on this device. Nothing is sent until you send it.</Hint>
-            <Label style={[s.title, { marginTop: 10 }]}>Language</Label>
+            <Hint style={{ marginTop: 10, fontWeight: "500" }}>Language</Hint>
             <View style={{ backgroundColor: c.surface, borderRadius: k.radiusMd }}>
               {languages.map((l) => (
                 <Pressable
@@ -99,10 +99,8 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
                   style={[s.row, { minHeight: 44, paddingHorizontal: 16, paddingVertical: 10 }]}
                   onPress={() => voice.begin(id, drafts, "options", l.id)}
                 >
-                  <Label style={[s.flex, language === l.id && { color: c.accent, fontWeight: "600" }]}>
-                    {l.label}
-                  </Label>
-                  {language === l.id && <Label style={{ color: c.accent }}>✓</Label>}
+                  <Label style={{ width: 20 }}>{language === l.id ? "✓" : ""}</Label>
+                  <Label style={[s.flex, { fontSize: k.textControl }]}>{l.label}</Label>
                 </Pressable>
               ))}
             </View>
@@ -115,9 +113,7 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
                 accessibilityValue={{ min: 0, max: 100, now: progress }}
                 style={{ height: 6, backgroundColor: c.line, borderRadius: 3 }}
               >
-                <View
-                  style={{ height: 6, backgroundColor: c.accent, borderRadius: 3, width: `${progress}%` }}
-                />
+                <View style={{ height: 6, backgroundColor: c.accent, borderRadius: 3, width: `${progress}%` }} />
               </View>
             )}
             {(status === "available" || status === "downloading" || downloading || removable) && (
@@ -146,9 +142,7 @@ export function VoicePanel({ id, state }: { id: string; state: State }) {
                 </Label>
               </Pressable>
             )}
-            {removable && (
-              <Hint>Releasing a model lets iOS remove it when other apps no longer need it.</Hint>
-            )}
+            {removable && <Hint>Releasing a model lets iOS remove it when other apps no longer need it.</Hint>}
           </ScrollView>
         </View>
       </Modal>
