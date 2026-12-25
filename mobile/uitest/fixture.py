@@ -57,15 +57,16 @@ class Outside(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html")
         self.end_headers()
         self.wfile.write(
-            b'<meta name="viewport" content="width=device-width"><h1>Public trail guide</h1>'
+            b'<meta name="viewport" content="width=device-width"><h1></h1>'
+            b'<script>document.title = "Public trail guide"; document.querySelector("h1").textContent = document.title</script>'
         )
 
 
 outside = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Outside)
 threading.Thread(target=outside.serve_forever, daemon=True).start()
 external = f"http://127.0.0.1:{outside.server_port}"
-# All connection, portal, chat and resource requests go to the real server.
-# Stand in only for the node's log relay. The fixture never starts a node.
+# The relay supplies test pages and a node log. The real server handles
+# authentication, file bytes, ranges and document exports.
 log = [
     {
         "type": "item.completed",
@@ -136,6 +137,19 @@ class Relay(http.server.BaseHTTPRequestHandler):
                     (int(time.time()),),
                 )
             (work / "expired").touch()
+        if not samples and path in ("/file-checks", "/sandbox-check"):
+            # Test WebKit's CSP handling on a frame independent of blob navigation policy.
+            sandbox = path == "/sandbox-check"
+            data = (
+                b"<body>Sandbox loaded<script>document.body.textContent='Sandbox script ran'</script>"
+                if sandbox else checks.encode()
+            )
+            policy = "Content-Security-Policy: sandbox\r\n" if sandbox else ""
+            self.wfile.write(
+                f"HTTP/1.1 200 OK\r\n{policy}Content-Type: text/html\r\nContent-Length: {len(data)}\r\n\r\n".encode()
+                + data
+            )
+            return
         if path == "/redirect":
             self.wfile.write(
                 f"HTTP/1.1 302 Found\r\nLocation: {external}/redirected\r\nContent-Length: 0\r\n\r\n".encode()
@@ -250,6 +264,60 @@ fixture(
     "--file",
     str(image),
 )
+if not samples:
+    html = work / "sample.html"
+    html.write_text("""<!doctype html><title>Sample file</title><body>Stored markup
+<script>
+document.title = "Active sample";
+document.body.textContent = document.title;
+</script></body>""")
+    page = fixture("blob", "add", str(html))
+    (work / "html-hash").write_text(page)
+    # Two seconds of grayscale frames, generated with AVAssetWriter.
+    video = pathlib.Path(__file__).with_name("range.mp4")
+    movie = fixture("blob", "add", str(video))
+    checks = f"""<!doctype html><meta name="viewport" content="width=device-width">
+<style>button, a {{display:block; padding:10px}} iframe {{height:52px}}</style>
+<button onclick="location.href='/api/blobs/{page}'">Navigate to file</button>
+<a href="/api/blobs/{page}">Open file</a>
+<button onclick="location.href='/b/{page}/sample.html'">Navigate to named file</button>
+<a download href="/api/docs/file?path=trail.md&download=1">Download trail</a>
+<p id="result">Checking responses</p>
+<button id="seek" disabled>Seek video</button>
+<video id="clip" muted playsinline width="64" preload="metadata" src="/api/blobs/{movie}"></video>
+<script>
+const clip = document.getElementById('clip');
+const seek = document.getElementById('seek');
+clip.onloadedmetadata = () => seek.disabled = false;
+seek.onclick = () => {{
+  clip.play();
+  clip.currentTime = 1;
+}};
+clip.onseeked = () => {{
+  clip.pause();
+  if (Math.abs(clip.currentTime - 1) < 0.25) seek.textContent = 'Video seek passed';
+}};
+</script>
+<iframe src="/api/blobs/{page}"></iframe>
+<iframe src="/sandbox-check"></iframe>
+<script>
+async function check() {{
+  const doc = await fetch('/api/docs/file?path=trail.md&download=1');
+  if (!doc.headers.get('Content-Disposition')?.startsWith('attachment;') ||
+      !doc.headers.get('Content-Disposition').includes('trail.md') ||
+      !(await doc.text()).startsWith('# Coastal walk')) return 'Export failed';
+  const video = await fetch('/api/blobs/{movie}', {{headers: {{Range:'bytes=4-11'}}}});
+  if (video.status !== 206 || video.headers.get('Content-Type') !== 'video/mp4' ||
+      video.headers.get('Content-Range') !== 'bytes 4-11/{video.stat().st_size}' ||
+      video.headers.get('Content-Length') !== '8' ||
+      video.headers.get('Accept-Ranges') !== 'bytes' ||
+      video.headers.get('Content-Security-Policy') !== 'sandbox' ||
+      await video.text() !== 'ftypmp42')
+    return 'Range failed';
+  return 'Export and range passed';
+}}
+check().then(text => document.getElementById('result').textContent = text);
+</script>"""
 if samples:
     seed(fixture, work)
 (work / "relay").write_text(str(relay.server_port))

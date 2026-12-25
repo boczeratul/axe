@@ -76,6 +76,7 @@ final class ChatTests: XCTestCase {
 
     func testPortal() async throws {
         guard ProcessInfo.processInfo.environment["FIXTURE_KEY"] != nil else { throw XCTSkip("Use the Canvas fixture") }
+        if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = .pi }
         XCUIDevice.shared.orientation = .portrait
         connect()
         if control("Back to chats").exists { tap("Back to chats") }
@@ -83,6 +84,40 @@ final class ChatTests: XCTestCase {
         app.buttons["Control Plane"].firstMatch.tap()
         try await waitForPage("Map the coastal trail")
         shot("Tasks")
+        let files = app.textFields["Address"].firstMatch
+        files.tap()
+        files.typeText(server + "/file-checks\n")
+        try await waitForPage("Export and range passed")
+        try await waitForPage("Sandbox loaded")
+        let seek = app.webViews.buttons["Seek video"].firstMatch
+        XCTAssertTrue(seek.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        seek.tap()
+        try await waitForPage("Video seek passed")
+        XCTAssertFalse(app.webViews.staticTexts["Sandbox script ran"].firstMatch.exists)
+        XCTAssertFalse(app.webViews.staticTexts["Active sample"].firstMatch.exists)
+        XCTAssertFalse(app.webViews.staticTexts["Stored markup"].firstMatch.exists)
+        for item in ["Navigate to file", "Open file", "Navigate to named file"] {
+            let link = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", item)).firstMatch
+            XCTAssertTrue(link.waitForExistence(timeout: 10), item)
+            link.tap()
+            XCTAssertTrue(control("Share file").waitForExistence(timeout: 8))
+            XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '<title>Sample file</title>'"))
+                .firstMatch.waitForExistence(timeout: 8))
+            shot(item)
+            tap("Close preview")
+        }
+        let download = app.webViews.links["Download trail"].firstMatch
+        XCTAssertTrue(download.waitForExistence(timeout: 10))
+        download.tap()
+        let save = app.buttons["Save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        let name = app.textFields["DOCPicker.filenameTextField"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String, "trail")
+        try await Task.sleep(for: .seconds(1))
+        shot("Document export")
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
         for path in ["routines", "goals", "services", "redirect", "settings"] {
             let address = app.textFields["Address"].firstMatch
             address.tap()

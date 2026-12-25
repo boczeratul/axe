@@ -114,6 +114,16 @@ elif [[ "$mode" == --canvas ]]; then
   grep -q '^GET /redirect - cookie$' "$work/requests"
   grep -q '^GET /api/tasks - cookie$' "$work/requests"
   grep -q '^POST /api/session-end - cookie$' "$work/requests"
+  # Blob navigations must only reach the native file loader, never the portal.
+  html=$(cat "$work/html-hash")
+  grep -q "^GET /api/blobs/$html key -$" "$work/requests"
+  if grep -Eq "^GET /(api/blobs|b)/$html.* cookie$" "$work/requests"; then exit 1; fi
+  grep -q '^GET /file-checks - cookie$' "$work/requests"
+  # Between opening the file checks and leaving for Routines no session
+  # lookup is expected, even when the underlying portal reloads after a sheet.
+  awk '/^GET \/file-checks / { files=1 }
+       /^GET \/routines / { files=0 }
+       files && /^GET \/api\/session / { exit 1 }' "$work/requests"
   grep -q '^clean$' "$work/outside"
   if grep -qE '^(leak|redirected)$' "$work/outside"; then exit 1; fi
   [[ $(sqlite3 "$work/fixture.db" "SELECT count(*) FROM tokens WHERE kind='session' AND revoked_at IS NULL") == 0 ]]
