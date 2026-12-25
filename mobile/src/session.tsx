@@ -11,6 +11,7 @@ export class Drafts {
   private values: Record<string, Draft> = {};
   private listeners = new Set<() => void>();
   private pending = Promise.resolve();
+  private disposed = false;
   private timer?: ReturnType<typeof setTimeout>;
   constructor(private name: string) {}
   async restore() {
@@ -32,11 +33,13 @@ export class Drafts {
     this.timer = setTimeout(() => this.flush(), 250);
   }
   flush() {
+    if (this.disposed) return;
     clearTimeout(this.timer);
     const raw = JSON.stringify(this.values, (key, v) => (key === "busy" ? undefined : v));
     this.pending = this.pending.then(() => SecureStore.setItemAsync(this.name, raw)).catch(() => {});
   }
   async clear() {
+    this.disposed = true;
     clearTimeout(this.timer);
     await this.pending;
     await SecureStore.deleteItemAsync(this.name);
