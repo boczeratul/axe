@@ -43,7 +43,7 @@ function groupOf(node: NodeSummary | null, snap: RuntimesListSnapshot | undefine
  * A group per node, in the order of `list` (the nodes of `nodes`). With no
  * node to name (none yet, or the list failed) it is the default node's alone.
  */
-export function useNodeRuntimes(host: CanvasBoxHost, nodes: NodesListSnapshot | null, list: readonly NodeSummary[]): readonly NodeRuntimes[] {
+export function useNodeRuntimes(host: Pick<CanvasBoxHost, "hub">, nodes: NodesListSnapshot | null, list: readonly NodeSummary[]): readonly NodeRuntimes[] {
   const [snaps, setSnaps] = useState<Readonly<Record<string, RuntimesListSnapshot>>>({});
   const settled = nodes?.status === "ready" || nodes?.status === "error";
   const only = list.length <= 1;

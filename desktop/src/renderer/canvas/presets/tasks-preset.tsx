@@ -9,11 +9,12 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Button, formatTaskStateLabel, relTime, Search, Select, Skeleton, StatusIcon, type Option } from "@axe-os/ui";
-import type { TaskSummary } from "@axe-os/api-types";
 import type { TasksListSnapshot, TasksListSort } from "@axe-os/data-hub";
 import type { CanvasBoxHost, PaneInstance } from "../../../shared/canvas/contract";
 import { useWorkspaceStore } from "../../workspace-store";
 import { useTaskPane } from "./overview-parts";
+import { stateCounts } from "./tasks-model";
+export { stateCounts } from "./tasks-model";
 import styles from "./tasks-preset.module.css";
 
 export type TasksFilter = "active" | "escalated" | "done" | "all";
@@ -54,18 +55,6 @@ const str = (v: unknown) => (typeof v === "string" && v ? v : "");
 function ownerName(owner: string | null | undefined): string {
   if (!owner) return "";
   return owner.startsWith("bot:") ? owner.slice(4) : owner;
-}
-
-/** Counts of the not-done states, for the summary strip. */
-export function stateCounts(tasks: readonly TaskSummary[]) {
-  const c = { in_progress: 0, escalated: 0, waiting: 0, pending: 0 };
-  for (const t of tasks) {
-    if (t.state === "in_progress") c.in_progress++;
-    else if (t.state === "escalated") c.escalated++;
-    else if (t.state === "waiting" || t.state === "blocked") c.waiting++;
-    else if (t.state === "pending") c.pending++;
-  }
-  return c;
 }
 
 function useNow(intervalMs = 60_000): number {

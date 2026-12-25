@@ -4,7 +4,7 @@
  * graph may be. `pulse-canvas.ts` draws it.
  */
 import type { BotSummary, NodeSample, NodeSummary, ServiceSummary, TaskSummary } from "@axe-os/api-types";
-import { nodeTitle } from "./fleet-preset";
+import { nodeTitle } from "./fleet-model";
 
 /** Finished work stays on screen this long. */
 export const DONE_MS = 3 * 3600_000;

@@ -13,7 +13,8 @@ import { useLinkDispatch } from "../link-context";
 import styles from "./overview-preset.module.css";
 
 /** A dot's or text's tone: `ok` running, `warn` waiting or degraded, `failed`, `idle` stopped or done. */
-export type Tone = "ok" | "warn" | "failed" | "idle";
+import type { Tone } from "./overview-tone";
+export type { Tone } from "./overview-tone";
 
 /** `Date.now()`, refreshed every `intervalMs`. */
 export function useNow(intervalMs = 60_000): number {
