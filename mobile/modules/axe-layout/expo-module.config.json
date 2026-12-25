@@ -1,1 +1,1 @@
-{ "platforms": ["apple"], "apple": { "modules": ["AxeLayoutModule", "AxeWebModule"] } }
+{ "platforms": ["apple"], "apple": { "modules": ["AxeLayoutModule", "AxeWebModule", "AxeKeyModule"] } }

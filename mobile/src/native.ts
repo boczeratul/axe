@@ -6,7 +6,7 @@ export type LocalFile = { uri: string; mime: string; size: string; error?: strin
 // Neither the hub nor a web view receives a bearer credential.
 export const native = requireNativeModule<{
   restore(): Promise<Credentials | null>;
-  connect(server: string, key: string, id: string, check: boolean): Promise<number>;
+  pair(server: string, code: string, id: string): Promise<number>;
   disconnect(id: string): Promise<void>;
   request(
     id: string,

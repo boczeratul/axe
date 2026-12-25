@@ -53,6 +53,15 @@ final class Connection {
   var identity: [String: String] { ["server": profile.server, "id": profile.id] }
   static let changed = Notification.Name("AxePortalSessionChanged")
 
+  private static func directSession() -> URLSession {
+    let config = URLSessionConfiguration.ephemeral
+    config.httpCookieStorage = nil
+    config.urlCredentialStorage = nil
+    config.urlCache = nil
+    config.timeoutIntervalForRequest = 20
+    return URLSession(configuration: config, delegate: DirectOnly(), delegateQueue: nil)
+  }
+
   private init(_ profile: Profile) throws {
     guard let url = URL(string: profile.server), let origin = Origin(url),
       profile.id.hasPrefix("axe.drafts."), !profile.id.contains("/"), !profile.key.isEmpty
@@ -61,39 +70,74 @@ final class Connection {
     self.origin = origin
     self.base = url
     self.policy = SignInPolicy(signedOut: profile.signedOut)
-    let config = URLSessionConfiguration.ephemeral
-    config.httpCookieStorage = nil
-    config.urlCredentialStorage = nil
-    config.urlCache = nil
-    config.timeoutIntervalForRequest = 20
-    network = URLSession(configuration: config, delegate: DirectOnly(), delegateQueue: nil)
+    network = Self.directSession()
   }
 
   static func restore() throws -> [String: String]? {
     if current == nil, let saved = try Profile.read() { current = try Connection(saved) }
+    // The previous iOS app saved this one item using Expo SecureStore's
+    // default non-biometric service. Migrate it without exporting the key.
+    let account = Data("axe.profile".utf8)
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: "app:no-auth",
+      kSecAttrAccount as String: account,
+      kSecAttrGeneric as String: account,
+    ]
+    var result: CFTypeRef?
+    var read = query
+    read[kSecReturnData as String] = true
+    let code = SecItemCopyMatching(read as CFDictionary, &result)
+    if code == errSecItemNotFound { return current?.identity }
+    guard code == errSecSuccess, let data = result as? Data else { throw URLError(.cannotOpenFile) }
+    if current == nil {
+      struct Legacy: Decodable { let server, key, drafts: String }
+      let old = try JSONDecoder().decode(Legacy.self, from: data)
+      let next = try Connection(Profile(server: old.server, key: old.key, id: old.drafts))
+      try next.profile.save()
+      current = next
+    }
+    guard SecItemDelete(query as CFDictionary) == errSecSuccess else {
+      throw URLError(.cannotWriteToFile)
+    }
     return current?.identity
   }
 
-  static func connect(_ server: String, _ key: String, _ id: String, check: Bool) async throws
-    -> Int
-  {
+  static func pair(_ server: String, _ code: String, _ id: String) async throws -> Int {
+    guard let base = URL(string: server), let origin = Origin(base),
+      let url = URL(string: server + "/api/tokens/pairing/redeem"), origin.accepts(url)
+    else { throw URLError(.badURL) }
+    let session = directSession()
+    defer { session.invalidateAndCancel() }
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(["code": code, "label": "Axe iOS"])
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("2", forHTTPHeaderField: "x-axe-protocol")
+    let (data, response) = try await session.data(for: request)
+    guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status),
+      let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let key = json["secret"] as? String
+    else { return 400 }
+    return try await connect(server, key, id)
+  }
+
+  static func connect(_ server: String, _ key: String, _ id: String) async throws -> Int {
     let next = try Connection(Profile(server: server, key: key, id: id))
-    if check {
-      let request = try next.api("chats")
-      let (data, response) = try await next.network.data(for: request)
-      guard let status = (response as? HTTPURLResponse)?.statusCode else {
-        throw URLError(.badServerResponse)
-      }
-      if status != 200 {
-        next.network.invalidateAndCancel()
-        return status
-      }
-      guard let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-        payload["chats"] is [Any]
-      else {
-        next.network.invalidateAndCancel()
-        throw URLError(.badServerResponse)
-      }
+    let request = try next.api("chats")
+    let (data, response) = try await next.network.data(for: request)
+    guard let status = (response as? HTTPURLResponse)?.statusCode else {
+      throw URLError(.badServerResponse)
+    }
+    if status != 200 {
+      next.network.invalidateAndCancel()
+      return status
+    }
+    guard let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+      payload["chats"] is [Any]
+    else {
+      next.network.invalidateAndCancel()
+      throw URLError(.badServerResponse)
     }
     if let previous = current { try await previous.disconnect() }
     try next.profile.save()

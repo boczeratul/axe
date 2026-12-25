@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import Foundation
+import UIKit
 
 public class AxeWebModule: Module {
   public func definition() -> ModuleDefinition {
@@ -8,9 +9,8 @@ public class AxeWebModule: Module {
     AsyncFunction("restore") { () async throws -> [String: String]? in
       try await Connection.restore()
     }
-    AsyncFunction("connect") {
-      (server: String, key: String, id: String, check: Bool) async throws -> Int in
-      try await Connection.connect(server, key, id, check: check)
+    AsyncFunction("pair") { (server: String, code: String, id: String) async throws -> Int in
+      try await Connection.pair(server, code, id)
     }
     AsyncFunction("disconnect") { (id: String) async throws in
       try await Connection.active(id).disconnect()
@@ -105,5 +105,49 @@ extension Connection {
   func closeSocket() {
     socket?.cancel(with: .goingAway, reason: nil)
     socket = nil
+  }
+}
+
+// No text-change event or value prop. Only the connection result crosses
+// the React Native boundary.
+public class AxeKeyModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("AxeKey")
+    View(KeyField.self) {
+      AsyncFunction("connect") { (view: KeyField, server: String, id: String) async throws -> Int in
+        try await view.connect(server, id)
+      }
+    }
+  }
+}
+
+final class KeyField: ExpoView {
+  private let field = UITextField()
+
+  required init(appContext: AppContext? = nil) {
+    super.init(appContext: appContext)
+    field.isSecureTextEntry = true
+    field.textContentType = .oneTimeCode
+    field.autocorrectionType = .no
+    field.autocapitalizationType = .none
+    field.font = .preferredFont(forTextStyle: .body)
+    field.adjustsFontForContentSizeCategory = true
+    field.accessibilityIdentifier = "key"
+    field.accessibilityLabel = "API key"
+    field.placeholder = "API key"
+    addSubview(field)
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    field.frame = bounds.insetBy(dx: 14, dy: 0)
+  }
+
+  func connect(_ server: String, _ id: String) async throws -> Int {
+    let key = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !key.isEmpty else { return 0 }
+    let result = try await Connection.connect(server, key, id)
+    if result == 200 { field.text = nil }
+    return result
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -8,20 +8,22 @@ import {
   ScrollView,
   TextInput,
   View,
+  type ViewProps,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import * as SecureStore from "expo-secure-store";
+import { requireNativeView } from "expo";
 import { randomUUID } from "expo-crypto";
 import { SymbolView } from "expo-symbols";
 import { pairingLink, serverUrl } from "../../desktop/src/shared/profiles";
 import { native } from "./native";
-import { fetch } from "expo/fetch";
 import { Context, createSession, type Session } from "./session";
 import { Live, type Connection } from "./live";
 import { Label, Hint, styles as s, useColors, problem } from "./ui";
 import Workspace from "./Workspace";
 
-const profile = "axe.profile";
+type KeyInput = { connect(server: string, id: string): Promise<number> };
+const KeyField = requireNativeView<ViewProps & { ref: Ref<KeyInput> }>("AxeKey");
 
 function Connect({
   link,
@@ -34,7 +36,8 @@ function Connect({
 }) {
   const c = useColors();
   const [url, setUrl] = useState("");
-  const [key, setKey] = useState("");
+  const key = useRef<KeyInput>(null);
+  const { fontScale } = useWindowDimensions();
   const [pair, setPair] = useState(link);
   const [usePair, switchMode] = useState(!!link);
   const [message, setMessage] = useState(error);
@@ -51,21 +54,12 @@ function Connect({
       } catch {
         return setMessage("Enter a server URL such as https://axe.example.com.");
       }
-      let secret = key.trim();
-      if (pairing?.pair) {
-        const redeemed = await fetch(server + "/api/tokens/pairing/redeem", {
-          method: "POST",
-          redirect: "error",
-          credentials: "omit",
-          headers: { "Content-Type": "application/json", "x-axe-protocol": "2" },
-          body: JSON.stringify({ code: pairing.pair, label: "Axe iOS" }),
-        });
-        if (!redeemed.ok) return setMessage("This pairing link is invalid, expired or already used.");
-        secret = (await redeemed.json()).secret;
-      }
-      if (!secret) return setMessage("Enter your API key or paste a pairing link.");
       const id = "axe.drafts." + randomUUID();
-      const status = await native.connect(server, secret, id, true);
+      const status = pairing?.pair
+        ? await native.pair(server, pairing.pair, id)
+        : await key.current?.connect(server, id);
+      if (!status) return setMessage("Enter your API key or paste a pairing link.");
+      if (pairing && status === 400) return setMessage("This pairing link is invalid, expired or already used.");
       if (status !== 200)
         return setMessage(
           status === 401 || status === 403
@@ -119,16 +113,9 @@ function Connect({
               onChangeText={setUrl}
               editable={!pair}
             />
-            <TextInput
-              {...field}
-              testID="key"
-              accessibilityLabel="API key"
-              placeholder="API key"
-              textContentType="oneTimeCode"
-              secureTextEntry
-              value={key}
-              onChangeText={setKey}
-              editable={!pair}
+            <KeyField
+              ref={key}
+              style={[s.field, { height: 24 + 22 * fontScale, borderColor: c.line, backgroundColor: c.nav }]}
             />
           </>
         )}
@@ -185,16 +172,7 @@ function Root() {
       if (url) setLink(url);
     });
     void (async () => {
-      let saved = await native.restore();
-      const raw = await SecureStore.getItemAsync(profile);
-      if (raw) {
-        if (!saved) {
-          const { server, key, drafts } = JSON.parse(raw);
-          await native.connect(server, key, drafts, false);
-          saved = { server, id: drafts };
-        }
-        await SecureStore.deleteItemAsync(profile);
-      }
+      const saved = await native.restore();
       if (!saved) return setSession(null);
       const next = createSession(saved, saved.id);
       await Promise.all([next.drafts.restore(), next.canvas.load()]);
