@@ -28,7 +28,7 @@ final class ChatTests: XCTestCase {
             tap("server")
             control("server").typeText(server)
             tap("key")
-            control("key").typeText("fixture")
+            control("key").typeText(ProcessInfo.processInfo.environment["FIXTURE_KEY"] ?? "fixture")
             tap("connect")
             XCTAssertTrue(control("Connection").waitForExistence(timeout: 10))
             // Exercise a Keychain restore and put any system password prompt away.
@@ -57,6 +57,131 @@ final class ChatTests: XCTestCase {
         control(id).typeText(text)
         tap("send-chat-\(chat)")
         XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 8))
+    }
+
+    func shot(_ name: String) {
+        let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        capture.name = name
+        capture.lifetime = .keepAlways
+        add(capture)
+    }
+
+    func waitForPage(_ text: String) async throws {
+        let content = app.webViews.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+        XCTAssertTrue(content.waitForExistence(timeout: 20), text)
+        try await Task.sleep(for: .seconds(1))
+    }
+
+    func testPortal() async throws {
+        guard ProcessInfo.processInfo.environment["FIXTURE_KEY"] != nil else { throw XCTSkip("Use the Canvas fixture") }
+        XCUIDevice.shared.orientation = .portrait
+        connect()
+        if control("Back to chats").exists { tap("Back to chats") }
+        tap("Connection")
+        app.buttons["Control Plane"].firstMatch.tap()
+        try await waitForPage("Map the coastal trail")
+        shot("Tasks")
+        for path in ["routines", "goals", "services", "redirect", "settings"] {
+            let address = app.textFields["Address"].firstMatch
+            address.tap()
+            address.typeText(server + "/" + path + "\n")
+            if path == "redirect" {
+                XCTAssertTrue(app.staticTexts["Unable to load this page. Tap Reload to retry."].waitForExistence(timeout: 10))
+            } else {
+                try await waitForPage(path == "settings" ? "Runtimes" : path)
+            }
+            shot(path)
+        }
+        tap("Page actions")
+        app.buttons["Sign out"].firstMatch.tap()
+        XCTAssertTrue(control("Sign in").waitForExistence(timeout: 8))
+        app.terminate()
+        app.launch()
+        tap("Sign in")
+        try await waitForPage("Runtimes")
+        tap("Back to chats")
+        tap("Connection")
+        app.buttons["Disconnect"].firstMatch.tap()
+        XCTAssertTrue(control("server").waitForExistence(timeout: 10))
+    }
+
+    func testCanvas() async throws {
+        guard ProcessInfo.processInfo.environment["FIXTURE_KEY"] != nil else { throw XCTSkip("Use the Canvas fixture") }
+        if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = .pi }
+        XCUIDevice.shared.orientation = .portrait
+        connect()
+        if control("Back to chats").exists { tap("Back to chats") }
+        tap("Connection")
+        app.buttons["Control Plane"].firstMatch.tap()
+        try await waitForPage("Map the coastal trail")
+        shot("Control Plane")
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 6))
+        tap("Back to chats")
+        tap("chat-1")
+        let draft = control("compose-chat-1")
+        draft.tap()
+        draft.typeText("Meet at nine")
+        tap("doc:trail.md")
+        XCTAssertTrue(app.staticTexts["Coastal walk"].waitForExistence(timeout: 8))
+        tap("New tab")
+        try await Task.sleep(for: .seconds(1))
+        shot("Document")
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+            hinge.angle = 0
+            try await Task.sleep(for: .seconds(2))
+            shot("Cover portrait")
+            XCUIDevice.shared.orientation = .landscapeLeft
+            try await Task.sleep(for: .seconds(2))
+            shot("Cover landscape")
+            hinge.angle = .pi
+            try await Task.sleep(for: .seconds(2))
+            shot("Inner landscape")
+            XCUIDevice.shared.orientation = .portrait
+            try await Task.sleep(for: .seconds(1))
+            XCTAssertEqual(draft.value as? String, "Meet at nine")
+        }
+        tap("Back to chats")
+        tap("task:1")
+        tap("Runs")
+        tap("run-1")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'coastal route'")).firstMatch.waitForExistence(timeout: 10))
+        tap("Tools")
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'read trail notes'")).firstMatch.tap()
+        tap("All")
+        tap("Open in pane")
+        try await Task.sleep(for: .seconds(1))
+        shot("Run trace")
+        if app.frame.width >= 1000 {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            XCTAssertTrue(control("Resize panes").waitForExistence(timeout: 8))
+            XCTAssertTrue(app.staticTexts["Coastal walk"].waitForExistence(timeout: 8))
+            try await Task.sleep(for: .seconds(1))
+            shot("Split")
+            XCUIDevice.shared.orientation = .portrait
+        }
+        tap("Back to chats")
+        tap("Open Trail.png")
+        XCTAssertTrue(control("File image").waitForExistence(timeout: 10))
+        tap("New tab")
+        try await Task.sleep(for: .seconds(1))
+        shot("Image")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(control("File image").waitForExistence(timeout: 12))
+        tap("tab-1")
+        XCTAssertTrue(control("Tools").waitForExistence(timeout: 8))
+        tap("Back to chats")
+        tap("chat-1")
+        XCTAssertEqual(draft.value as? String, "Meet at nine")
+        let link = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Public guide'")).firstMatch
+        link.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+        XCTAssertTrue(app.webViews.staticTexts["Public trail guide"].firstMatch.waitForExistence(timeout: 8))
+        tap("Close preview")
+        if !control("Connection").isHittable { tap("Chats") }
+        tap("Connection")
+        app.buttons["Disconnect"].firstMatch.tap()
+        XCTAssertTrue(control("server").waitForExistence(timeout: 10))
     }
 
     func testConversation() async throws {

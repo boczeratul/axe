@@ -7,7 +7,20 @@ export EXPO_NO_TELEMETRY=1
 work=$(mktemp -d /tmp/axe-ios.XXXXXXXX)
 device=
 server=
+relay=
+tests=(-only-testing:Check/ChatTests/testConversation)
+auth_flag=--no-auth
+if [[ ${1:-} == --canvas ]]; then
+  shift
+  tests=(-only-testing:Check/ChatTests/testCanvas -only-testing:Check/ChatTests/testPortal)
+  auth_flag=
+  (cd .. && NEXT_TELEMETRY_DISABLED=1 npm -w web run build && touch crates/axe-server/src/web.rs)
+fi
 cleanup() {
+  if [[ -n "$relay" ]]; then
+    kill "$relay" 2>/dev/null || true
+    wait "$relay" 2>/dev/null || true
+  fi
   if [[ -n "$server" ]]; then
     kill "$server" 2>/dev/null || true
     wait "$server" 2>/dev/null || true
@@ -45,7 +58,7 @@ fixture() {
 }
 # Background the binary itself so the trap owns its PID.
 env -i HOME="$work" PATH=/usr/bin:/bin AXE_CONFIG="$work/config.toml" \
-  AXE_DB="$work/fixture.db" AXE_SERVER="$url" "$work/axe" server --no-auth \
+  AXE_DB="$work/fixture.db" AXE_SERVER="$url" "$work/axe" server $auth_flag \
   --listen "127.0.0.1:$port" >"$work/server.log" 2>&1 &
 server=$!
 for _ in {1..100}; do
@@ -53,8 +66,19 @@ for _ in {1..100}; do
   sleep 0.1
 done
 curl -fsS "$url/healthz" >/dev/null
-fixture bot add cedar
-fixture chat send cedar "Welcome"
+if [[ -z "$auth_flag" ]]; then
+  python3 uitest/fixture.py "$work" "$port" &
+  relay=$!
+  for _ in {1..100}; do
+    if [[ -s "$work/relay" ]]; then break; fi
+    sleep 0.1
+  done
+  port=$(cat "$work/relay")
+  export TEST_RUNNER_FIXTURE_KEY=$(cat "$work/key")
+else
+  fixture bot add cedar
+  fixture chat send cedar "Welcome"
+fi
 
 device=$(xcrun simctl create "axe-ios-test-$$" \
   "com.apple.CoreSimulator.SimDeviceType.${1:-iPhone-Duo}" \
@@ -64,11 +88,22 @@ if [[ ! -d ios/Axe.xcworkspace ]]; then
   CI=1 npx expo prebuild --platform ios --no-install
   (cd ios && pod install)
 fi
-derived="${AXE_IOS_DERIVED:-/tmp/axe-ios-derived}"
+derived="${AXE_IOS_DERIVED:-$work/derived}"
 NODE_ENV=production xcodebuild -workspace ios/Axe.xcworkspace -scheme Axe -configuration Release \
   -derivedDataPath "$derived" -destination "id=$device" build
 xcrun simctl install "$device" "$derived/Build/Products/Release-iphonesimulator/Axe.app"
 cd uitest
 xcodegen generate
 TEST_RUNNER_FIXTURE_PORT="$port" xcodebuild test -scheme Check -destination "id=$device" \
-  -parallel-testing-enabled NO -only-testing:Check/ChatTests/testConversation
+  -derivedDataPath "$derived/check" -parallel-testing-enabled NO "${tests[@]}"
+if [[ -z "$auth_flag" ]]; then
+  # Two fresh connections, one automatic recovery and one manual sign-in.
+  [[ $(grep -c '^POST /api/session key -$' "$work/requests") == 4 ]]
+  grep -q '^GET /redirect - cookie$' "$work/requests"
+  grep -q '^GET /api/tasks - cookie$' "$work/requests"
+  grep -q '^POST /api/session-end - cookie$' "$work/requests"
+  grep -q '^clean$' "$work/outside"
+  if grep -qE '^(leak|redirected)$' "$work/outside"; then exit 1; fi
+  [[ $(sqlite3 "$work/fixture.db" "SELECT count(*) FROM tokens WHERE kind='session' AND revoked_at IS NULL") == 0 ]]
+  echo "Signed in and recovered once, outside request clean, redirects refused, all fixture sessions revoked."
+fi

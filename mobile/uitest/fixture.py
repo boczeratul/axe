@@ -1,0 +1,227 @@
+"""Authenticating simulator fixture. All ports and keys are disposable."""
+
+import hashlib
+import http.client
+import http.server
+import json
+import pathlib
+import secrets
+import select
+import socket
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+
+work = pathlib.Path(sys.argv[1])
+port = int(sys.argv[2])
+key = "axe_k_" + secrets.token_hex(22)[:43]
+(work / "key").write_text(key)
+with sqlite3.connect(work / "fixture.db") as db:
+    db.execute(
+        "INSERT INTO tokens(principal_id,kind,label,hash,created_at) VALUES('owner','api_key','fixture',?,?)",
+        (hashlib.sha256(key.encode()).hexdigest(), int(time.time())),
+    )
+
+
+def fixture(*args, text=None):
+    return subprocess.check_output(
+        [work / "axe", *args],
+        text=True,
+        input=text,
+        env={
+            "HOME": str(work),
+            "PATH": "/usr/bin:/bin",
+            "AXE_CONFIG": str(work / "config.toml"),
+            "AXE_DB": str(work / "fixture.db"),
+            "AXE_SERVER": f"http://127.0.0.1:{port}",
+            "AXE_TOKEN_FILE": str(work / "key"),
+        },
+    ).strip()
+
+
+class Outside(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        clean = not any(self.headers.get(k) for k in ["Cookie", "Authorization"])
+        with (work / "outside").open("a") as out:
+            print("clean" if clean else "leak", file=out)
+            if self.path == "/redirected":
+                print("redirected", file=out)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(
+            b'<meta name="viewport" content="width=device-width"><h1>Public trail guide</h1>'
+        )
+
+
+outside = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Outside)
+threading.Thread(target=outside.serve_forever, daemon=True).start()
+external = f"http://127.0.0.1:{outside.server_port}"
+# All connection, portal, chat and resource requests go to the real server.
+# Stand in only for the node's log relay. The fixture never starts a node.
+log = [
+    {
+        "type": "item.completed",
+        "item": {
+            "id": "1",
+            "type": "command_execution",
+            "command": "read trail notes",
+            "aggregated_output": "Four stops checked.",
+            "exit_code": 0,
+            "status": "completed",
+        },
+    },
+    {
+        "type": "item.completed",
+        "item": {
+            "id": "2",
+            "type": "agent_message",
+            "text": "The coastal route is ready. Meet at the lighthouse at 9 AM.",
+        },
+    },
+]
+
+
+class Relay(http.server.BaseHTTPRequestHandler):
+    # No buffered read-ahead when passing the HTTP upgrade to the real server.
+    rbufsize = 0
+
+    def handle_one_request(self):
+        first = self.rfile.readline()
+        if not first:
+            return
+        method, target, _ = first.decode().split()
+        headers = http.client.parse_headers(self.rfile)
+        path = urllib.parse.urlsplit(target).path
+        if not headers.get("Upgrade"):
+            del headers["Connection"]
+            headers["Connection"] = "close"
+        if path.startswith("/"):
+            with (work / "requests").open("a") as out:
+                print(
+                    method,
+                    path,
+                    "key" if headers.get("Authorization") else "-",
+                    "cookie" if headers.get("Cookie") else "-",
+                    file=out,
+                )
+        if path == "/routines" and not (work / "expired").exists():
+            # Only this test owns this disposable database. Revoke its current
+            # browser session and let the real portal detect the expiry.
+            with sqlite3.connect(work / "fixture.db") as db:
+                db.execute(
+                    "UPDATE tokens SET revoked_at=? WHERE kind='session' AND revoked_at IS NULL",
+                    (int(time.time()),),
+                )
+            (work / "expired").touch()
+        if path == "/redirect":
+            self.wfile.write(
+                f"HTTP/1.1 302 Found\r\nLocation: {external}/redirected\r\nContent-Length: 0\r\n\r\n".encode()
+            )
+            return
+        if path == "/api/runs/1/log" and headers.get("Authorization") == "Bearer " + key:
+            result = {
+                "run": run,
+                "log_complete": True,
+                "page": {
+                    "generation": "sample",
+                    "start": 0,
+                    "end": 200,
+                    "size": 200,
+                    "lines": [
+                        {
+                            "text": json.dumps(item),
+                            "start": i * 100,
+                            "end": (i + 1) * 100,
+                            "fragment": False,
+                        }
+                        for i, item in enumerate(log)
+                    ],
+                },
+            }
+            data = json.dumps(result).encode()
+            self.wfile.write(
+                f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {len(data)}\r\n\r\n".encode()
+                + data
+            )
+            return
+        with socket.create_connection(("127.0.0.1", port)) as upstream:
+            upstream.sendall(
+                first + b"".join(f"{k}: {v}\r\n".encode() for k, v in headers.items()) + b"\r\n"
+            )
+            while True:
+                ready, _, _ = select.select([upstream, self.connection], [], [], 90)
+                if not ready:
+                    return
+                for source in ready:
+                    data = source.recv(65536)
+                    if not data:
+                        return
+                    (self.connection if source == upstream else upstream).sendall(data)
+
+
+relay = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Relay)
+fixture("bot", "add", "cedar")
+fixture(
+    "task",
+    "add",
+    "--owner",
+    "bot:cedar",
+    "--title",
+    "Map the coastal trail",
+    "--detail",
+    "Check the trail before Saturday.\n\n- Mark the rest stops\n- Confirm the tide times",
+)
+with sqlite3.connect(work / "fixture.db") as db:
+    db.execute("""INSERT INTO runs(id,task_id,agent,mode,claim,started_at,ended_at,exit_code,log_path)
+        VALUES(1,1,'codex','task','sample','2026-05-10T08:00:00Z','2026-05-10T08:01:00Z',0,'sample')""")
+    db.execute("UPDATE tasks SET runs=1 WHERE id=1")
+run = json.load(
+    urllib.request.urlopen(
+        urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/runs?task=1", headers={"Authorization": "Bearer " + key}
+        )
+    )
+)[0]
+image = work / "Trail.png"
+image.write_bytes(
+    (pathlib.Path(__file__).resolve().parents[2] / "desktop/build/icons/512x512.png").read_bytes()
+)
+sha = fixture("blob", "add", str(image))
+fixture(
+    "doc",
+    "set",
+    "trail.md",
+    text=f"""# Coastal walk
+
+Meet at the **lighthouse** at 9 AM. Follow the coast north to the old harbour.
+
+## Packing list
+
+- Water and a light jacket
+- Lunch for the picnic stop
+- A map of the headland
+
+## Waymark
+
+![Trail marker](blob:{sha})
+""",
+)
+fixture(
+    "chat",
+    "send",
+    "cedar",
+    f"Saturday plans · [Public guide]({external})",
+    "--ref",
+    "doc:trail.md",
+    "--ref",
+    "task:1",
+    "--file",
+    str(image),
+)
+(work / "relay").write_text(str(relay.server_port))
+relay.serve_forever()
