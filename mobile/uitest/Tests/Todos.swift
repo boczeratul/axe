@@ -13,7 +13,7 @@ extension ChatTests {
         let question = "Which trail should we take after lunch?"
         let option = "沿著沙灘走到 Beach Café，午後再搭巴士回到遊客中心。"
         let card = try await api("chats/\(tid)/messages", ["actor":"bot:cedar","client":"fixture",
-            "text":question + "\n\n1. Cliff path\n2. " + option,
+            "text":question + "\n\n1. Follow the cliff signs.\n2. " + option,
             "buttons":[["Cliff path","cliff"],["Beach","beach"]]])
         let id = try XCTUnwrap(card["id"] as? Int)
         for i in 1...55 {
