@@ -11,7 +11,13 @@ relay=
 tests=(-only-testing:Check/ChatTests/testExternalAnswers -only-testing:Check/ChatTests/testListSizing -only-testing:Check/ChatTests/testMarkdownFrames -only-testing:Check/ChatTests/testTodos -only-testing:Check/ChatTests/testReferences -only-testing:Check/ChatTests/testThreadInsets -only-testing:Check/ChatTests/testWidthWhileHeld -only-testing:Check/ChatTests/testWidthReadingPosition -only-testing:Check/ChatTests/testSidebar -only-testing:Check/ChatTests/testDrawerRoutes -only-testing:Check/ChatTests/testHistory -only-testing:Check/ChatTests/testCollapse -only-testing:Check/ChatTests/testConversation -only-testing:Check/ChatTests/testBubbleLayout)
 auth_flag=--no-auth
 mode=${1:-}
-if [[ "$mode" == --overviews ]]; then
+if [[ "$mode" == --widgets ]]; then
+  shift
+  : "${AXE_WIDGET_FIXTURES:?Set to directory containing the two public manifests and bundles}"
+  tests=(-only-testing:Check/ChatTests/testStoreWidgets)
+  export TEST_RUNNER_FIXTURE_WIDGETS=1
+  auth_flag=
+elif [[ "$mode" == --overviews ]]; then
   shift
   tests=(-only-testing:Check/ChatTests/testOverviews -only-testing:Check/ChatTests/testThreadCanvas)
   export TEST_RUNNER_FIXTURE_OVERVIEWS=1
@@ -54,8 +60,12 @@ except BlockingIOError:
 PY
   chmod +x "$work/flock"
 fi
+if [[ -n "${AXE_IOS_SERVER_BIN:-}" ]]; then
+  cp "$AXE_IOS_SERVER_BIN" "$work/axe"
+else
 (cd .. && PATH="$work:$(brew --prefix coreutils)/libexec/gnubin:$PATH" scripts/cargo_shared.sh build --locked --bin axe)
 cp "${XDG_CACHE_HOME:-$HOME/.cache}/axe-target/debug/axe" "$work/axe"
+fi
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 url="http://127.0.0.1:$port"
 fixture() {
@@ -110,8 +120,8 @@ xcodegen generate
 TEST_RUNNER_FIXTURE_PORT="$port" xcodebuild test -scheme Check -destination "id=$device" \
   -derivedDataPath "$derived/check" -parallel-testing-enabled NO "${tests[@]}"
 if [[ "$mode" == --overviews ]]; then
-  # Metadata-only. Neither the good nor the hostile module was requested.
-  if grep -qFf "$work/widget-hashes" "$work/requests" || grep -q '/widget-' "$work/requests"; then exit 1; fi
+  while read -r hash; do grep -q "^GET /api/blobs/$hash key -$" "$work/requests"; done <"$work/widget-hashes"
+  if grep -q '/widget-' "$work/requests"; then exit 1; fi
 elif [[ "$mode" == --canvas ]]; then
   # Two fresh connections, one automatic recovery and one manual sign-in.
   [[ $(grep -c '^POST /api/session key -$' "$work/requests") == 4 ]]
