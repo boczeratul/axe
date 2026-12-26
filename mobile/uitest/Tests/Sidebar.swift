@@ -72,7 +72,10 @@ extension ChatTests {
         XCTAssertTrue(main.isHittable)
         XCTAssertLessThan(main.frame.maxX, list.frame.minX)
         main.tap()
+        // Other cases intentionally leave a draft in this simulator's Keychain.
+        main.typeKey("a", modifierFlags: .command)
         main.typeText("Main draft")
+        XCTAssertEqual(main.value as? String, "Main draft")
         tap("Include archived")
         let filter = app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Filter'")).firstMatch
         filter.tap()

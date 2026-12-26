@@ -19,7 +19,10 @@ extension ChatTests {
         grip.doubleTap()
         let input = control("compose-chat-1")
         input.tap()
+        // Other cases intentionally leave a draft in this simulator's Keychain.
+        input.typeKey("a", modifierFlags: .command)
         input.typeText("Trail draft")
+        XCTAssertEqual(input.value as? String, "Trail draft")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         let main = control("history-1")
         let list = control("thread-list")
