@@ -11,11 +11,13 @@ extension ChatTests {
         let thread = try await api("chats/1/messages/\(mid)/thread", ["title":"Coastal route"])
         let tid = try XCTUnwrap(thread["id"] as? Int)
         let question = "Which trail should we take after lunch?"
-        let card = try await api("chats/\(tid)/messages", ["actor":"bot:cedar","client":"fixture","text":question,
+        let option = "沿著沙灘走到 Beach Café，午後再搭巴士回到遊客中心。"
+        let card = try await api("chats/\(tid)/messages", ["actor":"bot:cedar","client":"fixture",
+            "text":question + "\n\n1. Cliff path\n2. " + option,
             "buttons":[["Cliff path","cliff"],["Beach","beach"]]])
         let id = try XCTUnwrap(card["id"] as? Int)
         for i in 1...55 {
-            try await api("chats/\(tid)/messages", ["actor":"bot:cedar","client":"fixture","text":"Waypoint \(i)"])
+            try await api("chats/\(tid)/messages", ["actor":"owner","client":"fixture","text":"Waypoint \(i)"])
         }
         let line = try await api("bots/cedar/board/items", ["text":"Saturday hike · chat:\(tid)?message=\(id)", "section":"Decide"])
         let decision = try XCTUnwrap(line["id"] as? Int)
@@ -40,9 +42,17 @@ extension ChatTests {
         tap(row)
         XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout:8))
         checkTargets(["Cliff path","Beach","original"])
+        func checkQuestion() {
+            let bubble = control("bubble-\(id)")
+            XCTAssertTrue(bubble.frame.contains(bubble.staticTexts.matching(identifier: option).firstMatch.frame))
+            XCTAssertTrue(bubble.frame.contains(control("Beach").frame))
+            XCTAssertLessThanOrEqual(bubble.frame.maxY, control("original").frame.minY)
+        }
+        checkQuestion()
         shot("Open buttons")
         hinge.angle = 0
         try await Task.sleep(for:.seconds(1))
+        checkQuestion()
         shot("Folded buttons")
         tap("original")
         let highlight = control("highlight-\(id)")

@@ -8,7 +8,7 @@ work=$(mktemp -d /tmp/axe-ios.XXXXXXXX)
 device=
 server=
 relay=
-tests=(-only-testing:Check/ChatTests/testTodos -only-testing:Check/ChatTests/testReferences -only-testing:Check/ChatTests/testThreadInsets -only-testing:Check/ChatTests/testWidthWhileHeld -only-testing:Check/ChatTests/testWidthReadingPosition -only-testing:Check/ChatTests/testSidebar -only-testing:Check/ChatTests/testDrawerRoutes -only-testing:Check/ChatTests/testHistory -only-testing:Check/ChatTests/testCollapse -only-testing:Check/ChatTests/testConversation -only-testing:Check/ChatTests/testBubbleLayout)
+tests=(-only-testing:Check/ChatTests/testListSizing -only-testing:Check/ChatTests/testMarkdownFrames -only-testing:Check/ChatTests/testTodos -only-testing:Check/ChatTests/testReferences -only-testing:Check/ChatTests/testThreadInsets -only-testing:Check/ChatTests/testWidthWhileHeld -only-testing:Check/ChatTests/testWidthReadingPosition -only-testing:Check/ChatTests/testSidebar -only-testing:Check/ChatTests/testDrawerRoutes -only-testing:Check/ChatTests/testHistory -only-testing:Check/ChatTests/testCollapse -only-testing:Check/ChatTests/testConversation -only-testing:Check/ChatTests/testBubbleLayout)
 auth_flag=--no-auth
 mode=${1:-}
 if [[ "$mode" == --overviews ]]; then
@@ -82,6 +82,8 @@ if [[ -z "$auth_flag" ]]; then
   port=$(cat "$work/relay")
   export TEST_RUNNER_FIXTURE_KEY=$(cat "$work/key")
 else
+  image=$(fixture blob add ../desktop/build/icons/512x512.png)
+  export TEST_RUNNER_FIXTURE_IMAGE="$image"
   fixture bot add cedar
   fixture chat send cedar "Welcome"
   fixture bot add birch
