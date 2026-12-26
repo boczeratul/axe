@@ -1,3 +1,4 @@
+import { Markdown } from "./Markdown";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Keyboard, Linking, Pressable, ScrollView, View } from "react-native";
 import { flagsOf, isReadOnly, refsOf, type Chat, type ChatMessage } from "@axe-os/api-types";
@@ -96,7 +97,7 @@ function Detail({
             <>
               {card?.id === telegram && (
                 <>
-                  <Label>{card.text}</Label>
+                  <Markdown telegram text={card.text} follow={inbox.follow} />
                   {Array.isArray(card.flags?.buttons) &&
                     card.flags.buttons.map(([label], i) => <Hint key={i}>• {label}</Hint>)}
                 </>

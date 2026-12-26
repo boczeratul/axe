@@ -48,3 +48,15 @@ it("requires both a Telegram item and a valid username", () => {
   }
   expect(telegramAsk({ ...row, telegram: undefined }, "Trail_Bot")).toBeUndefined();
 });
+
+it("uses plain Telegram titles and drafts without changing chat or ordinary board text", () => {
+  const text = "<b>Route</b> &amp;\n<code>&lt;map&gt;</code>";
+  const line = { id: 7, bot: "birch", since: 1, text, task: null };
+  const [card, ordinary] = todos(
+    [{ ...line, ref: "card:91" }, { ...line, id: 8, ref: null }],
+    [], [], [], [], "https://example.test",
+  );
+  expect(card.question).toBe("Route & <map>");
+  expect(telegramAsk(card, "Trail_Bot")?.draft.endsWith("Route & <map>")).toBe(true);
+  expect(ordinary.question).toBe(text);
+});

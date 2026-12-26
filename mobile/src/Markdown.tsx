@@ -1,6 +1,7 @@
 import { metrics as k } from "./tokens";
 import { Attachment } from "./canvas/FilePane";
-import { memo, type ReactNode } from "react";
+import { telegramHtml } from "./telegramHtml";
+import { memo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { refWords } from "../../desktop/src/shared/refs";
 import { chipText, type References } from "./references";
@@ -8,13 +9,32 @@ import { marked, type Token } from "marked";
 import { setStringAsync } from "expo-clipboard";
 import { Label, styles as s, useColors } from "./ui";
 
+function Spoiler({ children }: { children: ReactNode }) {
+  const [visible, reveal] = useState(false);
+  const c = useColors();
+  return visible ? (
+    <Text>{children}</Text>
+  ) : (
+    <Text
+      accessibilityRole="button"
+      accessibilityLabel="Reveal spoiler"
+      onPress={() => reveal(true)}
+      style={{ backgroundColor: c.sub, color: c.sub }}
+    >
+      ██████
+    </Text>
+  );
+}
+
 export const Markdown = memo(function Markdown({
   text,
+  telegram,
   follow,
   heading,
   views,
 }: {
   text: string;
+  telegram?: boolean;
   views?: References;
   heading?: (name: string, y: number) => void;
   follow: import("./canvas/links").Follow;
@@ -31,7 +51,7 @@ export const Markdown = memo(function Markdown({
             : t.raw;
       switch (t.type) {
         case "text":
-          if (!inLink && typeof children === "string" && children.includes(":")) {
+          if (!telegram && !inLink && typeof children === "string" && children.includes(":")) {
             const hits = refWords(children, known);
             const parts: ReactNode[] = [];
             let start = 0;
@@ -61,7 +81,7 @@ export const Markdown = memo(function Markdown({
                 </Text>
               );
           }
-          if (!inLink && typeof children === "string" && children.includes("widget:"))
+          if (!telegram && !inLink && typeof children === "string" && children.includes("widget:"))
             return (
               <Text key={i}>
                 {children.split(/(\bwidget:[a-z0-9][a-z0-9._-]{0,63}\b)/g).map((part, index) =>
@@ -96,6 +116,14 @@ export const Markdown = memo(function Markdown({
               {children}
             </Text>
           );
+        case "underline":
+          return (
+            <Text key={i} style={{ textDecorationLine: "underline" }}>
+              {children}
+            </Text>
+          );
+        case "spoiler":
+          return <Spoiler key={i}>{children}</Spoiler>;
         case "del":
           return (
             <Text key={i} style={{ textDecorationLine: "line-through" }}>
@@ -178,7 +206,12 @@ export const Markdown = memo(function Markdown({
                 accessibilityRole="button"
                 accessibilityLabel="Copy code"
                 onPress={() => setStringAsync(t.text)}
-                style={{ alignSelf: "flex-end", minWidth: k.touch, minHeight: k.touch, justifyContent: "center" }}
+                style={{
+                  alignSelf: "flex-end",
+                  minWidth: k.touch,
+                  minHeight: k.touch,
+                  justifyContent: "center",
+                }}
               >
                 <Label
                   style={{
@@ -239,7 +272,10 @@ export const Markdown = memo(function Markdown({
               </View>
             );
           return (
-            <Label key={i} style={{ color, alignSelf: "flex-start", fontSize: k.textBody, lineHeight: k.lhBody }}>
+            <Label
+              key={i}
+              style={{ color, alignSelf: "flex-start", fontSize: k.textBody, lineHeight: k.lhBody }}
+            >
               {inline(t.tokens ?? [])}
             </Label>
           );
@@ -257,7 +293,10 @@ export const Markdown = memo(function Markdown({
           return <View key={i} style={{ height: 1, backgroundColor: c.line }} />;
         default:
           return (
-            <Label key={i} style={{ color, alignSelf: "flex-start", fontSize: k.textBody, lineHeight: k.lhBody }}>
+            <Label
+              key={i}
+              style={{ color, alignSelf: "flex-start", fontSize: k.textBody, lineHeight: k.lhBody }}
+            >
               {"tokens" in t && t.tokens ? inline(t.tokens ?? []) : "text" in t ? t.text : t.raw}
             </Label>
           );
@@ -265,7 +304,9 @@ export const Markdown = memo(function Markdown({
     });
   }
   try {
-    return <View style={{ gap: 8 }}>{blocks(marked.lexer(text))}</View>;
+    return (
+      <View style={{ gap: 8 }}>{blocks(telegram ? telegramHtml(text).tokens : marked.lexer(text))}</View>
+    );
   } catch {
     return <Label>{text}</Label>;
   }

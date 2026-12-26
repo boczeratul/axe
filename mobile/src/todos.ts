@@ -1,3 +1,4 @@
+import { telegramHtml } from "./telegramHtml";
 import {
   botsOf,
   chatWith,
@@ -185,7 +186,7 @@ export function todos(
       telegram,
       revision: JSON.stringify([l.since, l.text]),
       bot: l.bot,
-      question: l.text,
+      question: telegram ? telegramHtml(l.text).plain.replace(/\s+/g, " ").trim() : l.text,
       kind: "Decision",
       at: new Date(l.since * 1000).toISOString(),
       refs,
