@@ -130,6 +130,7 @@ export type IpcDeps = {
     drive?(): RcDriveView;
     respondConsent?(id: string, decision: RcConsentDecision): boolean;
     takeOver?(): boolean;
+    tour?(bot: string | null): void;
     resume?(): boolean;
     undo?(changeId?: number): Promise<{ ok: boolean; reverted: number }>;
     humanInput?(): void;
@@ -580,6 +581,14 @@ export function registerIpc(ipc: IpcMainLike, d: IpcDeps) {
     CH.rcTakeOver,
     guard(() => {
       d.rc?.takeOver?.();
+      return ok(null);
+    }),
+  );
+  handle(
+    CH.rcTour,
+    guard((bot: unknown) => {
+      const [name] = validate.rcTour(bot);
+      d.rc?.tour?.(name);
       return ok(null);
     }),
   );

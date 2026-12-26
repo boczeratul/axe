@@ -129,6 +129,8 @@ export const COMMANDS = {
   "portal.open": { area: "You only", title: "Open the Portal, signed in as you", owner: "a page signed in as the owner" },
   "form.sealed": { area: "You only", title: "Fill in a sealed form", owner: "passwords and sealed forms" },
   "rc.permissions": { area: "You only", title: "Allow, pause or stop a bot, and answer its questions", owner: "remote control's own permissions" },
+  // Starting it lets a bot control the window, so no bot may press it.
+  "tour.take": { area: "You only", title: "Take the tour (/onboard)", owner: "remote control's own permissions" },
   "privacy.choose": { area: "You only", title: "Choose what Axe sends", owner: "privacy choices" },
   "report.problem": { area: "You only", title: "Report a problem", menu: "report-problem", owner: "privacy choices", words: "report a problem" },
   "updates.install": { area: "You only", title: "Download or install an update", owner: "installing updates" },
