@@ -218,7 +218,9 @@ export const Markdown = memo(function Markdown({
               {t.items.map((item: { tokens: Token[] }, index: number) => (
                 <View key={index} style={{ flexDirection: "row" }}>
                   <Label>{t.ordered ? String(Number(t.start) + index) + ". " : "• "}</Label>
-                  <View style={s.flex}>{blocks(item.tokens)}</View>
+                  {/* A zero flex basis hides the text width from shrink-wrapped bubbles.
+                      Measure the content first, then wrap it beside the marker. */}
+                  <View style={{ flexShrink: 1 }}>{blocks(item.tokens)}</View>
                 </View>
               ))}
             </View>
