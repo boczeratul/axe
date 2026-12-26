@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { isReadOnly, type Chat } from "@axe-os/api-types";
 import type { ChatMessagesSnapshot, ChatsSummarySnapshot } from "@axe-os/data-hub";
 import { LiveUpdates, useSession, useView } from "./session";
-import { todos, availability } from "./todos";
+import { todos, availability, group } from "./todos";
 
 // Subscribe once per window, independent of row visibility and scroll position.
 function useRecent(chats: Chat[]) {
@@ -38,7 +38,7 @@ function useRecent(chats: Chat[]) {
 }
 
 export function useTodos(summary: ChatsSummarySnapshot) {
-  const { hub, auth } = useSession();
+  const { hub, auth, drafts } = useSession();
   const live = useContext(LiveUpdates);
   const bots = useView({ kind: "bots.list" });
   const tasks = useView({ kind: "tasks.list", state: "escalated" });
@@ -76,5 +76,10 @@ export function useTodos(summary: ChatsSummarySnapshot) {
   if (!live) sources.Connection = { status: "error" };
   for (const n of names) sources[n + " board"] = boards[n] ?? { status: "loading" };
   for (const p of pages) sources["Chat " + p.chatId] = p;
-  return { rows, ...availability(sources, rows.length), refresh: () => hub.applyEvent({ type: "resync" }) };
+  const receipts = useSyncExternalStore(drafts.subscribe, drafts.answers);
+  return {
+    ...group(rows, receipts),
+    ...availability(sources, rows.length),
+    refresh: () => hub.applyEvent({ type: "resync" }),
+  };
 }

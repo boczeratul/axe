@@ -48,6 +48,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const displayed = showing && !!saved.tabs.length;
   const summary = useView({ kind: "chats.summary" });
   const data = useTodos(summary);
+  const [detail, setDetail] = useState<Todo>();
   const [inbox, setInbox] = useState(false);
   const [origin, setOrigin] = useState<number>();
   const offset = useRef(0);
@@ -248,9 +249,11 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   };
   const openCanvas = saved.tabs.length ? reveal : picker;
   const retained = side?.kind === "chat" && side.chat.unread > 0 && !thread?.archived_at ? side.chat : undefined;
+  const returnToDrawer = useRef(false);
   const visit = async (row: Todo) => {
+    returnToDrawer.current = drawer;
     let target = row.chat ? await resolve(row.chat) : undefined;
-    if (!target && row.bot && row.bot !== "human") {
+    if (!target && !row.chat && row.bot && row.bot !== "human") {
       const pair = await hub.action({ type: "pairChat", bot: row.bot });
       if (!pair.ok) return problem(pair.error);
       target = pair.value;
@@ -269,8 +272,8 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
     show(false);
     setOrigin(undefined);
     setJump(undefined);
-    if (mode === "split") setDrawer(true);
-    else if (mode === "compact") select(undefined);
+    if (mode === "split" && returnToDrawer.current) setDrawer(true);
+    else if (mode !== "three") select(undefined);
   };
   const fromThread = inbox && origin !== undefined && origin === thread?.id;
   const rail = (close?: () => void) => (
@@ -278,8 +281,11 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       <Rail
         inbox={{
           data,
+          detail,
+          select: setDetail,
           visible: inbox,
           show: (on) => {
+            setDetail(undefined);
             setInbox(on);
             offset.current = 0;
             setOrigin(undefined);
@@ -370,7 +376,8 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       onTouchEnd={(e) => {
         if (mode === "compact" && gesture.current < 24 && e.nativeEvent.pageX - gesture.current > 75) {
           if (displayed) show(false);
-          else if (fromThread) backToInbox();
+          else if (fromThread || origin) backToInbox();
+          else if (detail && !chat) setDetail(undefined);
           else if (sidebar) close();
           else select(undefined);
         }
@@ -449,6 +456,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                     label={inbox && origin === main.id ? "Back to 待辦事項" : "Chats"}
                     onPress={() => {
                       Keyboard.dismiss();
+                      if (inbox && origin === main.id) return backToInbox();
                       if (mode === "compact") {
                         select(undefined);
                         close();

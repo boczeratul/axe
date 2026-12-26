@@ -28,6 +28,13 @@ export type Todo = {
   chat?: number;
   message?: number;
   details?: string;
+  telegram?: number;
+  revision?: string;
+  answer?: string;
+  choice?: string;
+  closed?: boolean;
+  board?: boolean;
+  changed?: boolean;
 };
 export function badge(count: number) {
   return count > 99 ? "99+" : count ? String(count) : "";
@@ -44,13 +51,18 @@ function taskOf(refs: string[], text: string) {
 }
 function location(text: string, bot: string, chats: Chat[], server: string) {
   const link = text.match(
-    /(?:https?:\/\/[^\s/]+|axe:\/)?\/(?:chats?|threads?)\/\d+(?:\?[\w=&]+)?|\bchat:\d+(?:\?thread=\d+)?/i,
+    /(?:https?:\/\/[^\s/]+|axe:\/)?\/(?:chats?|threads?)\/\d+(?:\?[\w=&]+)?|\bchat:\d+(?:\?[\w=&]+)?/i,
   )?.[0];
   if (link)
     try {
       const url = new URL(link.replace(/^chat:(\d+)/, "/chats/$1"), server);
       const id = Number(url.searchParams.get("thread") ?? link.split("?")[0].split(/[/:]/).pop());
-      if ((url.protocol === "axe:" || url.origin === new URL(server).origin) && id)
+      if (
+        (url.protocol === "axe:" || url.origin === new URL(server).origin) &&
+        Number.isSafeInteger(id) &&
+        id > 0 &&
+        !chats.some((c) => c.id === id && !botsOf(c).includes(bot))
+      )
         return {
           chat: id,
           message: Number(url.searchParams.get("message") ?? url.searchParams.get("msg")) || undefined,
@@ -70,22 +82,14 @@ export function todos(
   server: string,
 ) {
   const rows: Todo[] = [];
-  const pressed = new Set(messages.map((m) => flagsOf(m).press?.message));
+  const results = new Map<number, ChatMessage>();
   for (const m of messages) {
-    const f = flagsOf(m),
-      raw = m.flags as Record<string, unknown> | null;
-    if (
-      !m.sender.startsWith("bot:") ||
-      !f.buttons?.length ||
-      f.deleted ||
-      pressed.has(m.id) ||
-      raw?.answered ||
-      raw?.closed ||
-      raw?.superseded ||
-      raw?.superseded_by ||
-      /^(?:closed|decided|superseded):/i.test(m.text.trim())
-    )
-      continue;
+    const id = flagsOf(m).press?.message ?? m.reply_to;
+    if (id && m.sender === "owner") results.set(id, m);
+  }
+  for (const m of messages) {
+    const f = flagsOf(m);
+    if (!m.sender.startsWith("bot:") || !f.buttons?.length || closed(m)) continue;
     const refs = refsOf(m);
     const task = taskOf(refs, m.text);
     if (task && !refs.includes("task:" + task)) refs.push("task:" + task);
@@ -97,6 +101,7 @@ export function todos(
       at: m.at,
       chat: m.chat_id,
       message: m.id,
+      revision: f.edited_at ?? m.at,
       refs,
       task,
     });
@@ -105,33 +110,40 @@ export function todos(
   function add(row: Todo) {
     // Board card refs use bot_messages IDs, a different space from chat_messages.
     const card = row.refs.find((r) => r.startsWith("card:"));
-    const sameCard = card && rows.find((x) => x.bot === row.bot && x.refs.includes(card));
-    const byMessage = row.message ? rows.filter((x) => x.message === row.message) : [];
-    const matches = byMessage.length
-      ? byMessage
-      : rows.filter((x) => row.task && row.task === x.task && !(x.message && row.message));
-    const match = sameCard || (matches.length === 1 ? matches[0] : undefined);
-    if (
-      !match ||
-      (!sameCard && !row.message && match.key.startsWith(row.key[0]) && match.question !== row.question) ||
-      (row.message && match.chat && row.chat && row.chat !== match.chat)
-    ) {
+    const match = rows.find(
+      (x) =>
+        x.bot === row.bot &&
+        ((card && x.refs.includes(card)) ||
+          (row.message && row.message === x.message && row.chat === x.chat) ||
+          (!row.message && !x.message && !card && !x.telegram && row.task && row.task === x.task && !x.board)),
+    );
+    if (!match) {
       rows.push(row);
       return;
+    }
+    if (row.board) {
+      match.key = row.key;
+      match.board = true;
+      match.revision = row.revision;
+      if (match.message) {
+        match.question = row.question;
+        match.kind = row.kind;
+      }
     }
     match.refs = [...new Set([...match.refs, ...row.refs])];
     match.title ??= row.title;
     match.task ??= row.task;
     match.chat ??= row.chat;
     match.message ??= row.message;
-    if (Date.parse(row.at) < Date.parse(match.at)) match.at = row.at;
+    if (row.board || Date.parse(row.at) < Date.parse(match.at)) match.at = row.at;
     if (row.question !== match.question) match.details = [match.details, row.question].filter(Boolean).join("\n");
   }
   for (const { task, ask, since } of attentionQueue(tasks, asks).escalated) {
-    const bot = ownerName(ask?.bot ?? task.owner);
+    const bot = ownerName(task.owner?.startsWith("bot:") ? task.owner : (ask?.bot ?? task.owner));
     const question = ask?.question || task.title;
     add({
       key: "t" + task.id,
+      revision: ask?.id ?? since,
       bot,
       question,
       kind: categoryLabel(ask?.category) || "Escalated",
@@ -147,28 +159,71 @@ export function todos(
     const task = l.task ?? taskOf(refs, "Board: " + l.text);
     if (task && !refs.includes("task:" + task)) refs.push("task:" + task);
     const loc = location([l.ref, l.text].join(" "), l.bot, chats, server);
-    const id = loc.message ?? (Number(l.text.match(/\b(?:msg|message)\s*[:#]?\s*(\d+)\b/i)?.[1]) || undefined);
-    const exact = id ? messages.find((m) => m.id === id && m.sender === "bot:" + l.bot) : undefined;
+    const telegram = Number(l.ref?.match(/^card:(\d+)$/)?.[1]) || undefined;
+    const id =
+      telegram || !loc.chat
+        ? undefined
+        : (loc.message ?? (Number(l.text.match(/\b(?:msg|message)\s*[:#]?\s*(\d+)\b/i)?.[1]) || undefined));
+
     add({
       key: "b" + l.id,
+      board: true,
+      telegram,
+      revision: JSON.stringify([l.since, l.text, l.ref]),
       bot: l.bot,
       question: l.text,
       kind: "Decision",
       at: new Date(l.since * 1000).toISOString(),
       refs,
       task,
-      chat: loc.chat || exact?.chat_id,
-      message: loc.chat || exact ? id : undefined,
+      chat: loc.chat,
+      message: id,
     });
   }
   for (const row of rows) {
-    const related = messages.filter(
-      (m) => m.sender === "bot:" + row.bot && refsOf(m).some((r) => row.refs.includes(r)),
-    );
-    const ids = new Set(related.map((m) => m.chat_id));
-    if (!row.chat && ids.size === 1) row.chat = related[0].chat_id;
     row.chat ??= chatWith(chats, row.bot)?.id;
+    const original = messages.find(
+      (m) => m.id === row.message && m.chat_id === row.chat && m.sender === "bot:" + row.bot,
+    );
+    if (original) {
+      const result = results.get(original.id);
+      if (result && result.chat_id === original.chat_id && Date.parse(result.at) >= Date.parse(row.at)) {
+        row.answer = flagsOf(result).press?.label || result.text || "Attachment";
+        row.choice = flagsOf(result).press?.data;
+      }
+      row.closed = closed(original);
+    }
     row.refs = row.refs.filter((r) => /^(task|doc):/.test(r));
   }
   return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.key.localeCompare(b.key));
+}
+
+export function closed(m: ChatMessage) {
+  const raw = m.flags as Record<string, unknown> | null;
+  return !!(
+    flagsOf(m).deleted ||
+    raw?.answered ||
+    raw?.closed ||
+    raw?.superseded ||
+    raw?.superseded_by ||
+    /^(?:closed|decided|superseded):/i.test(m.text.trim())
+  );
+}
+export function version(row: Todo) {
+  return JSON.stringify([row.bot, row.revision, row.question, row.details, row.message, row.kind]);
+}
+export function group(rows: Todo[], receipts: Record<string, { version: string; text: string; choice?: string }>) {
+  const waiting: Todo[] = [],
+    answered: Todo[] = [];
+  for (const row of rows) {
+    const saved = receipts[row.key];
+    const item = !saved
+      ? row
+      : saved.version === version(row)
+        ? { ...row, answer: saved.text, choice: row.choice ?? saved.choice }
+        : { ...row, answer: undefined, changed: true };
+    if (item.answer || item.closed) answered.push(item);
+    else waiting.push(item);
+  }
+  return { rows: [...waiting, ...answered], count: waiting.length };
 }
