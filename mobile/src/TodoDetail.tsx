@@ -186,7 +186,7 @@ function TelegramButton({ row }: { row: Todo }) {
   async function open() {
     if (!ask) return;
     // iOS cannot report whether the receiving client kept the draft.
-    const copied = await Clipboard.setStringAsync(ask.draft, { localOnly: true }).catch(() => false);
+    const copied = await Clipboard.setStringAsync(ask.draft, { ios: { localOnly: true } }).catch(() => false);
     const status = copied ? "Question copied. Paste it if the draft is empty." : "Couldn’t copy the question.";
     setNotice(status);
     try {
