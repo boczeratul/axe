@@ -94,7 +94,8 @@ public class AxeWebModule: Module {
 extension Connection {
   func openSocket(_ after: Int?) throws {
     closeSocket()
-    var request = try api("chat/ws" + (after.map { "?after=\($0)" } ?? ""))
+    let stream = includeTopics ? "chat/ws?topics=1" : "chat/ws?topics=0"
+    var request = try api(stream + (after.map { "&after=\($0)" } ?? ""))
     var url = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
     url.scheme = origin.scheme == "https" ? "wss" : "ws"
     request.url = url.url
@@ -103,6 +104,8 @@ extension Connection {
   }
 
   func closeSocket() {
+    // A chat-only key can lack stats.read. Retry the ordinary chat stream.
+    if (socket?.response as? HTTPURLResponse)?.statusCode == 403 { includeTopics = false }
     socket?.cancel(with: .goingAway, reason: nil)
     socket = nil
   }

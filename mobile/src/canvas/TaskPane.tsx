@@ -31,6 +31,7 @@ export function TaskPane(props: Props) {
             #{task.id} · {task.status || task.state} · {task.owner}
           </Hint>
           <Label style={{ fontSize: k.textH1, fontWeight: "700" }}>{task.title}</Label>
+          <Latest taskId={resource.id} />
           {task.detail?.length > 262144 ? (
             <Hint>Specification too large for inline preview.</Hint>
           ) : (
@@ -41,6 +42,19 @@ export function TaskPane(props: Props) {
         <Events {...props} />
       )}
     </View>
+  );
+}
+function Latest({ taskId }: { taskId: number }) {
+  const { events, error } = useView({ kind: "task.events", taskId });
+  const last = events.at(-1);
+  if (!last) return error ? <Hint>{error}</Hint> : null;
+  return (
+    <Card>
+      <Hint>Latest activity · {new Date(last.at).toLocaleString()}</Hint>
+      <Label numberOfLines={3}>
+        {[last.actor, last.kind, last.to_value, last.body].filter(Boolean).join(" · ")}
+      </Label>
+    </Card>
   );
 }
 function Events({ resource, view, follow }: Props) {

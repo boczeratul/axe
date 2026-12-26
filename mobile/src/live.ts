@@ -44,6 +44,21 @@ export class Live {
       heard = Date.now();
       const f = parseFrame(data);
       if (!f) return;
+      // refs.batch has no topic mapping. Refresh only subscribed entries,
+      // using the hub's debounce and request batching across all panes.
+      if (
+        (f.type === "topics_changed" &&
+          f.topics.some((t) => /^(\*|tasks|bots?|docs|blobs|goals|services|tunnels)(:|$)/.test(t))) ||
+        [
+          "message",
+          "message_updated",
+          "message_deleted",
+          "chat_changed",
+          "chat_removed",
+          "context_state_changed",
+        ].includes(f.type)
+      )
+        this.hub.touch("refs", { force: true });
       switch (f.type) {
         case "hello":
           this.hub.setPrincipal(f.principal);

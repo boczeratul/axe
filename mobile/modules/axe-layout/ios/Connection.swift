@@ -48,6 +48,7 @@ final class Connection {
   let base: URL
   let network: URLSession
   var socket: URLSessionWebSocketTask?
+  var includeTopics = true
   private var mint: Task<String, Error>?
   private var generation = 0
   var identity: [String: String] { ["server": profile.server, "id": profile.id] }

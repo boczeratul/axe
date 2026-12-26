@@ -9,7 +9,9 @@ import { Attachment } from "./canvas/FilePane";
 
 import { SymbolView } from "expo-symbols";
 import { request } from "./transport";
-import { useSession } from "./session";
+import { RefDock } from "./RefDock";
+import { referenceViews, dockRefs, type References } from "./references";
+import { useSession, useView } from "./session";
 import { Markdown } from "./Markdown";
 import { actionSheet, Hint, Label, styles as s, useColors, problem } from "./ui";
 
@@ -54,6 +56,7 @@ export function Message({
   const { hub } = useSession();
   const c = useColors();
   const row = useRef<React.ElementRef<typeof View>>(null);
+  const refs = [...new Set(refsOf(m))];
   const own = m.sender === "owner";
   const f = flagsOf(m);
   const original = useMessage(m.chat_id, m.reply_to, quoted);
@@ -158,6 +161,9 @@ export function Message({
         onPress={showRoot ? () => showRoot(m.id) : undefined}
         onLongPress={f.deleted && !showRoot ? undefined : menu}
         style={{
+          // Anchor the bubble width before metadata arrives so the body
+          // cannot rewrap as a loading card gains its title.
+          width: !f.deleted && refs.length ? "100%" : undefined,
           maxWidth: "100%",
           alignSelf: align,
           paddingHorizontal: k.bubbleInset,
@@ -185,35 +191,14 @@ export function Message({
           <Hint>Message deleted</Hint>
         ) : (
           <>
-            <Preview text={f.press?.label ?? m.text} id={m.id} row={row} color={own ? c.own : c.bot}>
-              {!!m.text && <Markdown text={f.press?.label ?? m.text} follow={follow} />}
-              {attachmentsOf(m).map((file, i) => (
-                <Attachment
-                  key={i}
-                  href={"/b/" + file.sha256 + "/" + encodeURIComponent(file.name)}
-                  name={file.name}
-                  image={file.mime?.startsWith("image/") ?? false}
-                  follow={follow}
-                />
-              ))}
-            </Preview>
-            {refsOf(m).map((ref) => (
-              <Pressable
-                key={ref}
-                accessibilityRole="link"
-                testID={ref}
-                accessibilityLabel={ref}
-                style={
-                  ref.startsWith("widget:")
-                    ? [s.pill, { backgroundColor: c.tint, minHeight: 44, justifyContent: "center" }]
-                    : { minHeight: 44, justifyContent: "center" }
-                }
-                onLongPress={() => follow(ref, true)}
-                onPress={() => follow(ref)}
-              >
-                <Label style={{ color: c.accent }}>{ref}</Label>
-              </Pressable>
-            ))}
+            <MessageContent
+              refs={refs}
+              m={m}
+              text={f.press?.label ?? m.text}
+              row={row}
+              color={own ? c.own : c.bot}
+              follow={follow}
+            />
             {f.form && (
               <Pressable style={[s.pill, { backgroundColor: c.surface }]} onPress={() => follow(f.form!.link)}>
                 <Label style={{ color: c.accent }}>
@@ -267,5 +252,38 @@ export function Message({
         )}
       </Pressable>
     </View>
+  );
+}
+
+type ContentProps = Pick<Props, "m" | "follow"> &
+  Pick<React.ComponentProps<typeof Preview>, "text" | "row" | "color">;
+function MessageContent({ refs, ...props }: ContentProps & { refs: string[] }) {
+  return refs.length ? <ReferencedContent {...props} refs={refs} /> : <Body {...props} />;
+}
+function ReferencedContent({ refs, ...props }: ContentProps & { refs: string[] }) {
+  const batch = useView({ kind: "refs.batch", refs });
+  const views = referenceViews(batch.refs);
+  const dock = dockRefs(props.text, refs).map((ref) => views.get(ref)!);
+  return (
+    <>
+      <Body {...props} views={views} />
+      <RefDock views={dock} follow={props.follow} />
+    </>
+  );
+}
+function Body({ m, text, row, color, follow, views }: ContentProps & { views?: References }) {
+  return (
+    <Preview text={text} id={m.id} row={row} color={color}>
+      {!!m.text && <Markdown views={views} text={text} follow={follow} />}
+      {attachmentsOf(m).map((file, i) => (
+        <Attachment
+          key={i}
+          href={"/b/" + file.sha256 + "/" + encodeURIComponent(file.name)}
+          name={file.name}
+          image={file.mime?.startsWith("image/") ?? false}
+          follow={follow}
+        />
+      ))}
+    </Preview>
   );
 }

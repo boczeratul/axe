@@ -44,6 +44,10 @@ Choose **Control Plane** from the picker or the Chats menu. The app opens the po
 
 The Control Plane opens stored files in the native preview, including when a page directs you to a file automatically. An embedded frame cannot open a stored file as a page. Small HTML files appear as source text. Tap **Export** on a document to choose a location in Files.
 
+A chat or thread shows one or two references as cards below the message, even when the body is collapsed. Larger groups wrap as chips. With six or more, tap **+N more** to expand the group. References named in prose appear inline. Code and link labels stay literal. A missing reference shows its status and cannot be opened.
+
+Tap a task card, inline reference or task link on the connected portal to see the task’s state, owner, latest activity and specification. **Events** shows the full history. **Open in pane** and **New tab** open the task in Canvas. Cards use the shared reference model and the hub’s batched lookups. Socket changes refresh subscribed references across panes.
+
 Tap a link or attachment for a preview sheet. Swipe down to dismiss it. **Open in pane** keeps what you were reading beside the current pane. If both places are taken, it replaces the selected pane. **New tab** keeps the current tab intact. Long-press a link for the same choices. Chat and bot references take you to the conversation.
 
 - On a phone, use the back arrow or swipe from the left edge to return to chat. Tap **Canvas** to go back to your tabs. On wider screens Canvas opens beside the thread you are writing in, or beside the chat if no thread is open. The back arrow hides Canvas and brings back the conversation layout.
@@ -66,7 +70,7 @@ Each overview follows server changes through the shared data hub. Its filters ar
 
 ### Store widgets
 
-The picker lists valid store manifests. Tap a `widget:` pill in chat to see the title and version. **Update available** acknowledges a new version or bundle. If the manifest disappears, the open pane shows a removal notice and is left out of the next saved layout.
+The picker lists valid store manifests. Tap a `widget:` card or chip in chat to see the title and version. **Update available** acknowledges a new version or bundle. If the manifest disappears, the open pane shows a removal notice and is left out of the next saved layout.
 
 Open the widget in Axe Desktop to run it. Desktop can block outbound requests independently of the page. Public WebKit scheme handlers on iOS cannot intercept built-in HTTP and HTTPS requests, so this app only displays native details. It never loads a widget bundle or gives it a web view, message bridge, key or portal session.
 

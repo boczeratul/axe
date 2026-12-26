@@ -2,6 +2,8 @@ import { metrics as k } from "./tokens";
 import { Attachment } from "./canvas/FilePane";
 import { memo, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { refWords } from "../../desktop/src/shared/refs";
+import { chipText, type References } from "./references";
 import { marked, type Token } from "marked";
 import { setStringAsync } from "expo-clipboard";
 import { Label, styles as s, useColors } from "./ui";
@@ -10,18 +12,56 @@ export const Markdown = memo(function Markdown({
   text,
   follow,
   heading,
+  views,
 }: {
   text: string;
+  views?: References;
   heading?: (name: string, y: number) => void;
   follow: import("./canvas/links").Follow;
 }) {
   const c = useColors();
-  function inline(tokens: Token[]): ReactNode {
+  const known = new Set(views?.keys());
+  function inline(tokens: Token[], inLink = false): ReactNode {
     return tokens.map((t, i) => {
-      const children = "tokens" in t && t.tokens ? inline(t.tokens ?? []) : "text" in t ? t.text : t.raw;
+      const children =
+        "tokens" in t && t.tokens
+          ? inline(t.tokens ?? [], inLink || t.type === "link" || t.type === "image")
+          : "text" in t
+            ? t.text
+            : t.raw;
       switch (t.type) {
         case "text":
-          if (typeof children === "string" && children.includes("widget:"))
+          if (!inLink && typeof children === "string" && children.includes(":")) {
+            const hits = refWords(children, known);
+            const parts: ReactNode[] = [];
+            let start = 0;
+            for (const { ref, start: at, end } of hits) {
+              const v = views!.get(ref)!;
+              const missing = v.status === "missing";
+              parts.push(
+                children.slice(start, at),
+                <Text
+                  key={at}
+                  accessibilityRole={missing ? "text" : "link"}
+                  onPress={missing ? undefined : () => follow(ref)}
+                  onLongPress={missing ? undefined : () => follow(ref, true)}
+                  style={{ color: missing ? c.sub : c.info, backgroundColor: c.tint, fontWeight: "500" }}
+                >
+                  {" "}
+                  {chipText(v)}{" "}
+                </Text>,
+              );
+              start = end;
+            }
+            if (hits.length)
+              return (
+                <Text key={i}>
+                  {parts}
+                  {children.slice(start)}
+                </Text>
+              );
+          }
+          if (!inLink && typeof children === "string" && children.includes("widget:"))
             return (
               <Text key={i}>
                 {children.split(/(\bwidget:[a-z0-9][a-z0-9._-]{0,63}\b)/g).map((part, index) =>
