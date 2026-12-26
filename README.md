@@ -13,6 +13,8 @@ and macOS, and **Axe Desktop**, the macOS app that bundles it.
   <img src="docs/assets/first-run.svg" alt="Install, axe mono, the portal's start panel, then a first doc written and a first task queued" width="760">
 </p>
 
+[Build and run Axe on an iPhone or iOS Simulator](mobile/README.md).
+
 ## Quick start
 
 ```sh
