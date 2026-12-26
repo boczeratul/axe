@@ -34,6 +34,7 @@ import { place, type Pane } from "./canvas/state";
 import { draftId, layout, panes, threadSplit, type Focus, type Target } from "./model";
 import { request } from "./transport";
 import { Bar, Icon, Hint, Label, actionSheet, styles as s, useColors, problem } from "./ui";
+import { threadsButton } from "./railModel";
 import { Rail, Threads, title } from "./Rail";
 import { VoiceContext } from "./VoiceControls";
 import { Conversation } from "./Conversation";
@@ -485,7 +486,8 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                 ) : (
                   <Icon
                     name="threads"
-                    label="Threads"
+                    id="Threads"
+                    {...threadsButton(main)}
                     onPress={() => (sidebar && !displayed ? close() : list(main))}
                   />
                 )}

@@ -102,6 +102,7 @@ export function Icon({
   label,
   onPress,
   color,
+  badge,
   disabled = false,
   id,
 }: {
@@ -109,6 +110,7 @@ export function Icon({
   label: string;
   onPress: () => void;
   color?: string;
+  badge?: string;
   disabled?: boolean;
   id?: string;
 }) {
@@ -129,13 +131,40 @@ export function Icon({
       })}
     >
       {name === "threads" ? (
-        <ThreadsIcon color={color ?? c.ink} />
+        <View style={badge ? { right: 4, top: 6 } : undefined}>
+          <ThreadsIcon color={color ?? c.ink} />
+        </View>
       ) : (
         <SymbolView
           name={name}
           tintColor={color ?? c.ink}
           size={name === "arrow.up.circle.fill" ? m.sendIcon : m.canvasActionIcon}
         />
+      )}
+      {badge && (
+        <Label
+          accessible={false}
+          pointerEvents="none"
+          maxFontSizeMultiplier={1.3}
+          numberOfLines={1}
+          style={{
+            position: "absolute",
+            top: 0,
+            right: 0,
+            minWidth: 18,
+            paddingHorizontal: 4,
+            textAlign: "center",
+            fontSize: 12,
+            lineHeight: 18,
+            fontWeight: "600",
+            color: c.info,
+            backgroundColor: c.tint,
+            borderRadius: 12,
+            overflow: "hidden",
+          }}
+        >
+          {badge}
+        </Label>
       )}
     </Pressable>
   );

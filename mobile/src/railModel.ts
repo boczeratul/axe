@@ -1,5 +1,12 @@
 import { botsOf, isReadOnly, isThread, unchatted, type BotSummary, type Chat } from "@axe-os/api-types";
 
+export function threadsButton(chat: Chat) {
+  const count = isReadOnly(chat) ? 0 : (chat.thread_summary?.unread ?? 0);
+  return count > 0
+    ? { label: `Threads, ${count} unread`, badge: count > 99 ? "99+" : String(count) }
+    : { label: "Threads" };
+}
+
 export function title(chat: Chat) {
   if (isThread(chat)) return cleanDisplayTitle(chat.title || "") || `Thread #${chat.id}`;
   const bots = botsOf(chat);
