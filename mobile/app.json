@@ -10,6 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "io.axe-os.mobile",
       "infoPlist": {
+        "LSApplicationQueriesSchemes": ["tg"],
         "NSSpeechRecognitionUsageDescription": "Turn speech into a draft on this device. Audio stays on this device.",
         "NSLocalNetworkUsageDescription": "Connect to your Axe server on the local network.",
         "NSAppTransportSecurity": {

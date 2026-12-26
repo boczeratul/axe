@@ -100,6 +100,7 @@ export type ServerVersion = Omit<WireVersion, "capabilities" | "max_blob_bytes">
  * defensively (`botsFrom`). `state` is `active` or `paused`.
  */
 export type BotSummary = {
+  telegram?: { username: string };
   name: string;
   agent: string;
   state: string;
@@ -116,7 +117,9 @@ export function botsFrom(v: unknown): BotSummary[] {
   for (const b of v) {
     if (typeof b !== "object" || b === null || typeof (b as { name?: unknown }).name !== "string") continue;
     const r = b as Record<string, unknown>;
+    const username = (r.telegram as { username?: unknown } | null)?.username;
     out.push({
+      ...(typeof username === "string" ? { telegram: { username } } : {}),
       name: r.name as string,
       agent: typeof r.agent === "string" ? r.agent : "",
       state: typeof r.state === "string" ? r.state : "",

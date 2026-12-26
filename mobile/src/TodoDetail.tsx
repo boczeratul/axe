@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Keyboard, Linking, Pressable, ScrollView, View } from "react-native";
 import { flagsOf, isReadOnly, refsOf, type Chat, type ChatMessage } from "@axe-os/api-types";
+import * as Clipboard from "expo-clipboard";
+import { openTelegram, telegramAsk } from "./telegram";
 import { Composer } from "./Composer";
 import { Message } from "./Message";
 import { RefDock } from "./RefDock";
@@ -92,7 +94,6 @@ function Detail({
           <RefDock views={refs.flatMap((r) => views.get(r) ?? [])} follow={inbox.follow} />
           {!!telegram && (
             <>
-              <Hint>Original on Telegram</Hint>
               {card?.id === telegram && (
                 <>
                   <Label>{card.text}</Label>
@@ -117,6 +118,7 @@ function Detail({
           />
         )}
         <View style={{ paddingHorizontal: 16, gap: 8 }}>
+          {!!telegram && <TelegramButton key={key} row={row} />}
           {!telegram && !loading && (chat || writable) && (
             <Pressable
               testID="original"
@@ -172,5 +174,47 @@ function Detail({
         />
       )}
     </View>
+  );
+}
+
+function TelegramButton({ row }: { row: Todo }) {
+  const c = useColors();
+  const { bots } = useView({ kind: "bots.list" });
+  const ask = telegramAsk(row, bots.find((b) => b.name === row.bot)?.telegram?.username);
+  const [notice, setNotice] = useState("");
+  if (!ask) return null;
+  async function open() {
+    if (!ask) return;
+    // iOS cannot report whether the receiving client kept the draft.
+    const copied = await Clipboard.setStringAsync(ask.draft, { localOnly: true }).catch(() => false);
+    const status = copied ? "Question copied. Paste it if the draft is empty." : "Couldn’t copy the question.";
+    setNotice(status);
+    try {
+      await openTelegram(ask, Linking);
+    } catch {
+      setNotice("Couldn’t open Telegram. " + status);
+    }
+  }
+  return (
+    <>
+      <Pressable
+        testID="ask-telegram"
+        accessibilityRole="button"
+        accessibilityLabel="Ask in Telegram"
+        onPress={open}
+        style={({ pressed }) => [
+          s.row,
+          {
+            minHeight: 48,
+            borderRadius: 12,
+            backgroundColor: pressed ? c.selected : c.tint,
+            paddingHorizontal: 14,
+          },
+        ]}
+      >
+        <Label style={{ color: c.info, fontWeight: "600" }}>Ask in Telegram ↗</Label>
+      </Pressable>
+      <Hint>{notice || "Copies the question as a backup. You choose when to send."}</Hint>
+    </>
   );
 }
