@@ -63,7 +63,7 @@ import { companionPatch, parseUiState, pickUiState } from "./ui-state";
 import { useOverlayCoversCanvas } from "./native-occlusion";
 import { clickOnModifiedEnter, replayAppKey } from "./key-scope";
 import { useOpenTargets } from "./open-targets";
-import { RcAttributionBar, RcConsentDialog, RcDriveFrame, RcDrivePill, useRcDrive } from "./components/rc-drive";
+import { RcAttributionBar, RcConsentDialog, RcDrivePill, RcRing, useRcDrive } from "./components/rc-drive";
 
 export function Providers({
   api,
@@ -124,7 +124,6 @@ function Frame({
   profileId = null,
   flashedPaneIds,
   canvasLoading = false,
-  rcFrame,
   children,
 }: {
   start?: React.ReactNode;
@@ -136,7 +135,6 @@ function Frame({
   profileId?: string | null;
   flashedPaneIds?: ReadonlySet<string>;
   canvasLoading?: boolean;
-  rcFrame?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const store = useHudStore();
@@ -189,7 +187,6 @@ function Frame({
       />
       <main ref={workspaceRef} className={shell.workspace} data-testid="workspace" aria-label="Workspace">
         {showCanvas ? <CanvasWorkspace theme={theme} profileId={profileId} flashedPaneIds={flashedPaneIds} loading={canvasLoading} /> : <DotCanvas />}
-        {rcFrame}
       </main>
       {cards}
       {children}
@@ -232,15 +229,22 @@ function Shell() {
   }, [store]);
   const heldRef = useRef(false);
   const onHeld = useCallback((held: boolean) => void (heldRef.current = held), []);
+  /** The Settings section on screen (undefined: open, not on one yet; null: closed). */
+  const shownSectionRef = useRef<SettingsSection | null | undefined>(null);
   /** Settings for remote control: `close` is refused while the owner has unsaved edits there. */
   const rcSettings = useMemo(
     () => ({
-      open: openAt,
+      open: (at: SettingsSection) => {
+        shownSectionRef.current = at;
+        openAt(at);
+      },
       close: () => {
         if (heldRef.current) return false;
+        shownSectionRef.current = null;
         setSettings(false);
         return true;
       },
+      current: () => shownSectionRef.current,
     }),
     [openAt],
   );
@@ -251,6 +255,9 @@ function Shell() {
     lastSectionRef.current = at;
     setLastSection(at);
   }, []);
+  useEffect(() => {
+    shownSectionRef.current = settings ? (lastSectionRef.current ?? undefined) : null;
+  }, [settings, lastSection]);
   const [reporting, setReporting] = useState<{ from: ReportFrom; n: number } | null>(null);
   const report = useCallback((from: ReportFrom) => {
     // Over Settings the dialog would be a second one: it takes its place.
@@ -454,7 +461,6 @@ function Shell() {
       profileId={activeId ?? null}
       flashedPaneIds={flashedPaneIds}
       canvasLoading={workspaceLoading}
-      rcFrame={<RcDriveFrame drive={drive} flash={flashTarget === "window"} surface="workspace" primary={form !== "full" || !activeId} />}
       middle={
         <div className={banners.pills}>
           <RcDrivePill drive={drive} />
@@ -533,8 +539,7 @@ function Shell() {
           onWidth={(w) => void api.updateProfile(activeId, { sideWidth: w })}
           onRailWidth={(w) => void api.updateProfile(activeId, { railWidth: w })}
           drive={drive}
-          flashCompanion={flashTarget === "companion"}
-          flashWindow={flashTarget === "window"}
+          flashCompanion={flashTarget === "companion" && form === "side"}
         />
       )}
       <SettingsDialog key={opened} open={settings} onOpenChange={setSettings} state={state} updates={updates} target={target} onSectionChange={onSectionChange} onHeld={onHeld} />
@@ -544,6 +549,8 @@ function Shell() {
       </Dialog>
       {reportDialog}
       <RcConsentDialog drive={drive} />
+      {/* The docked chat and a pane flash by themselves; any other change is the window's. */}
+      <RcRing drive={drive} flash={flashTarget === "companion" ? form !== "side" : flashTarget === "window" && !flashedPaneIds.size} />
     </Frame>
     </ProfileIdContext.Provider>
   );
