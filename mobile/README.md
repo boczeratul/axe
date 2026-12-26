@@ -6,7 +6,7 @@ Build a Release app on your Mac, then pair it with an Axe server. The app includ
 
 1. Install [Xcode](https://developer.apple.com/xcode/) from the Mac App Store. Open it once, accept the license and finish setup. In **Xcode → Settings → Components**, install iOS support and an iOS Simulator runtime.
 2. Install [Node.js 24](https://nodejs.org/en/download) with npm and CocoaPods (`brew install cocoapods` with [Homebrew](https://brew.sh/)). In Terminal, check `node -v`, `npm -v` and `pod --version`.
-3. Allow about 50 GiB free after installing Xcode and the runtime. On an Apple silicon Mac, Expo and CocoaPods took about 85 seconds and Xcode took 52 seconds in a trial build. Allow extra time for downloads. With empty caches, npm and CocoaPods alone took over five minutes on a slower connection. The checkout, dependencies, caches and build products used about 5 GiB afterward. Xcode temporarily allocated another 37 GiB during compilation. Download time varies.
+3. Allow about 50 GiB free after installing Xcode and the runtime. On an Apple silicon Mac, a clean simulator build took about 10 minutes including downloads (9 min 44 s with fresh npm, CocoaPods and Xcode build directories). The checkout, dependencies, caches and build products used 4.8 GiB afterward. Xcode temporarily allocated another 37 GiB during compilation. Download times vary.
 
 Tested with macOS 27.2.1, Xcode 27.3, iOS Simulator 27.3, Node 24.16.0, npm 11.13.0 and CocoaPods 1.17.0.
 
@@ -20,7 +20,7 @@ cd axe
 ./mobile/build-ios.sh simulator
 ```
 
-The script installs dependencies, generates the Xcode project in `mobile/ios` and launches Axe. It uses a running iPhone simulator if available, otherwise an iPhone on the newest installed runtime. Look for **Connect to Axe**. In Xcode 27, select the running iPhone in Device Hub if its screen isn't visible.
+The script installs dependencies, generates the Xcode project in `mobile/ios` and launches Axe. It uses a running iPhone simulator if available, otherwise an iPhone on the newest installed runtime. To choose a specific iPhone, set `SIMULATOR_UDID` to its identifier from `xcrun simctl list devices available`. Look for **Connect to Axe**. In Xcode 27, select the running iPhone in Device Hub if its screen isn't visible.
 
 ### Run on your iPhone
 
