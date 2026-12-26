@@ -45,7 +45,13 @@ test("coalesces movement, leaves content alone and discards pending frames on ca
   try {
     flushSync(() =>
       root.render(
-        <Split divider={{ min: 320, max: 480, x: 400, end: 800, space: 800 }} commit={commit} onRegion={vi.fn()}>
+        <Split
+          railShift={() => 0}
+          commitRail={vi.fn()}
+          divider={{ min: 320, max: 480, x: 400, end: 800, space: 800 }}
+          commit={commit}
+          onRegion={vi.fn()}
+        >
           <SplitPane style={{ width: 400 }}>
             <Content />
           </SplitPane>

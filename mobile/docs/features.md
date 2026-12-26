@@ -139,6 +139,10 @@ Run `node mobile/tokens.mjs` from the repository root when Quiet or Desktop CSS 
 - Ordinary browser panes have nonpersistent WebKit storage and no app bridge. HTTP is allowed for web content. This setting does not relax App Transport Security for native API requests. Prefer HTTPS.
 - There is no embedded node or Android build. The server has no APNs support, so the app cannot notify you while closed.
 
+### Chats sidebar
+
+At 1,000 safe points and wider, drag the right edge of Chats or 待辦事項. The handle appears under a pointer or while dragging. Double-tap to restore the default, or adjust **Chats sidebar width** with VoiceOver. The device remembers the width in points. Narrower windows temporarily limit it to keep room for the chat, Threads and Canvas. Run `./mobile/test-simulator.sh --rail` for the 13-inch iPad checks.
+
 ### Hardware keyboard and Telegram cards
 
 Command+Return sends from the focused chat, thread or to-do reply. Return inserts a newline. Finish composing marked text before sending. The iPad `--keyboard` test uses SimulatorKit to send hardware key events from the Mac and checks the resulting messages in the isolated database. It also captures a dark landscape Telegram card. Use `--card` for the folded light appearance. Telegram code blocks have the same Copy action as chat code blocks. Tap a hidden spoiler to reveal it.

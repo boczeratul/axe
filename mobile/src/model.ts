@@ -100,9 +100,23 @@ export function chatLink(input: string, server: string) {
   }
 }
 
+const paneMinimum = 320;
+
+// Settings holds the user's choice in points. A smaller window only limits
+// the projection of that choice, never the stored preference.
+export function railSplit(width: number, end: number, companion: "threads" | "canvas" | "none", saved: unknown) {
+  const reserve =
+    companion === "canvas" ? 360 + paneMinimum : companion === "threads" ? 2 * paneMinimum : paneMinimum;
+  const max = Math.max(0, Math.min(420, Math.floor(end - reserve)));
+  const min = Math.min(220, max);
+  const preferred =
+    typeof saved === "number" && Number.isFinite(saved) && saved > 0 ? saved : Math.min(248, width * 0.29);
+  return { min, max, x: Math.max(min, Math.min(max, Math.round(preferred))) };
+}
+
 // The fraction is relative to the safe space after the Chats rail.
 export function threadSplit(space: number, fraction: number) {
-  const min = 320;
+  const min = paneMinimum;
   const max = space - min;
   const preferred = Number.isFinite(fraction) ? fraction : 0.5;
   return { min, max, left: Math.max(min, Math.min(max, Math.round(space * preferred))) };

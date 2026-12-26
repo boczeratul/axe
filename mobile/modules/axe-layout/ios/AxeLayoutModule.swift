@@ -5,7 +5,7 @@ public class AxeLayoutModule: Module {
   public func definition() -> ModuleDefinition {
     Name("AxeLayout")
     View(RegionView.self) {
-      Events("onRegion", "onResize")
+      Events("onRegion", "onResize", "onHoverGrip")
       Prop("divider") { (view: RegionView, bounds: [Double]) in
         view.divider = bounds.map { CGFloat($0) }
       }
@@ -48,6 +48,27 @@ final class SendCommandView: ExpoView {
 // window coordinates on each layout, including after a scene resize.
 final class RegionView: ExpoView, UIGestureRecognizerDelegate {
   let onResize = EventDispatcher()
+  let onHoverGrip = EventDispatcher()
+  private lazy var hover = UIHoverGestureRecognizer(target: self, action: #selector(trackPointer))
+  private var highlighted = false
+
+  @objc private func trackPointer() {
+    let point = hover.location(in: self)
+    let inside = hover.state != .ended && hover.state != .cancelled && divider.count == 3 &&
+      bounds.contains(point) && abs(point.x - divider[1]) <= 22
+    if inside != highlighted {
+      highlighted = inside
+      onHoverGrip(["inside": inside])
+    }
+  }
+
+  // Give a horizontal grab priority over a list's pan. Vertical motion
+  // fails gestureRecognizerShouldBegin and goes straight to the list.
+  func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                         shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+    recognizer === pan && other === (other.view as? UIScrollView)?.panGestureRecognizer
+  }
+
   private var grabOffset: CGFloat = 0
   private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(drag))
   private lazy var reset = UITapGestureRecognizer(target: self, action: #selector(restore))
@@ -67,6 +88,8 @@ final class RegionView: ExpoView, UIGestureRecognizerDelegate {
 
   override func willMove(toWindow next: UIWindow?) {
     super.willMove(toWindow: next)
+    hover.view?.removeGestureRecognizer(hover)
+    next?.addGestureRecognizer(hover)
     for recognizer in [pan as UIGestureRecognizer, reset] {
       recognizer.view?.removeGestureRecognizer(recognizer)
       recognizer.delegate = self

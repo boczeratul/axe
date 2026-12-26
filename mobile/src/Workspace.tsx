@@ -31,7 +31,7 @@ import { Picker } from "./canvas/Picker";
 import { Canvas, Preview } from "./canvas/Canvas";
 import { route } from "./canvas/links";
 import { place, type Pane } from "./canvas/state";
-import { draftId, layout, panes, threadSplit, type Focus, type Target } from "./model";
+import { draftId, layout, panes, railSplit, threadSplit, type Focus, type Target } from "./model";
 import { request } from "./transport";
 import { Bar, Icon, Hint, Label, actionSheet, styles as s, useColors, problem } from "./ui";
 import { threadsButton } from "./railModel";
@@ -56,6 +56,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const [selected, select] = useState<Chat>();
   const [side, setSide] = useState<Target>();
   const [browser, browse] = useState(false);
+  const [savedRail, setSavedRail] = useState<unknown>(() => Settings.get("railWidth"));
   const [fraction, setFraction] = useState<number>(() => Settings.get("threadSplit") ?? 0.5);
   const sidebar = browser || !!side;
   const [requestedDrawer, setDrawer] = useState(false);
@@ -315,7 +316,18 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   );
   const split = (visible.thread || displayed) && (visible.main || besideThread);
   const vertical = region && region.height > region.width && region.height > 0 ? region : null;
-  const railWidth = visible.rail ? Math.min(248, width * 0.29) : 0;
+  const railBounds = railSplit(
+    width,
+    vertical ? vertical.x : width - insets.right,
+    vertical || !split ? "none" : displayed ? "canvas" : "threads",
+    savedRail,
+  );
+  const railWidth = visible.rail ? railBounds.x : 0;
+  function resizeRail(x: number) {
+    const next = x < 0 ? 0 : Math.max(railBounds.min, Math.min(railBounds.max, Math.round(x)));
+    Settings.set({ railWidth: next });
+    setSavedRail(next);
+  }
   const mainWidth = vertical && split ? Math.max(0, vertical.x - railWidth) : undefined;
   // When UIKit reserves a horizontal band, keep both panes together in
   // the larger unobstructed half. A flat device normally reserves no band.
@@ -363,6 +375,13 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const gesture = useRef(0);
   return (
     <Split
+      rail={visible.rail && !covered && railBounds.max > railBounds.min ? railBounds : undefined}
+      commitRail={resizeRail}
+      railShift={(delta) => {
+        if (vertical && split) return -delta;
+        if (!visible.main || !visible.thread || displayed) return 0;
+        return threadSplit(space - delta, fraction).left - left;
+      }}
       divider={
         adjustable
           ? { min: leftEdge + min, x: leftEdge + left, max: leftEdge + max, end: leftEdge + space, space }
@@ -409,7 +428,8 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
         ]}
       >
         {(visible.rail || (compact ? !displayed : !chat)) && (
-          <View
+          <SplitPane
+            rail
             pointerEvents={compact && chat ? "none" : "auto"}
             accessibilityElementsHidden={compact && !!chat}
             style={
@@ -423,7 +443,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
             }
           >
             {rail()}
-          </View>
+          </SplitPane>
         )}
         {!chat && visible.rail && !displayed && (
           <View style={[s.flex, { alignItems: "center", justifyContent: "center" }]}>
@@ -506,7 +526,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
         )}
         {chat && companion.content && (
           <SplitPane
-            sidebar
+            sidebar={!displayed}
             key={"sidebar-" + chat.id}
             accessibilityElementsHidden={!visible.thread || drawer}
             pointerEvents={visible.thread ? "auto" : "none"}

@@ -4,7 +4,7 @@ import { AxeDataHub } from "@axe-os/data-hub";
 import { pairingLink } from "../../desktop/src/shared/profiles";
 import { Live } from "./live";
 import { transport } from "./transport";
-import { blank, chatLink, draftId, layout, panes, threadSplit, submit, type Target } from "./model";
+import { blank, chatLink, draftId, layout, panes, railSplit, threadSplit, submit, type Target } from "./model";
 
 import { native } from "./native";
 vi.mock("./native", () => ({
@@ -184,4 +184,18 @@ it("routes todo replies to the exact thread, or quotes context without a reply i
     expect.objectContaining({ chatId: 2, replyTo: undefined, text: "> Trail meeting\n\nYes" }),
   );
   expect(draftId(target)).not.toBe(draftId({ ...target, key: "b4" }));
+});
+
+it("projects the device rail preference without replacing it on rotation or opening another pane", () => {
+  const saved = 419.8;
+  expect(railSplit(1376, 1376, "threads", saved)).toEqual({ min: 220, x: 420, max: 420 });
+  expect(railSplit(1032, 1032, "threads", saved).x).toBe(392);
+  expect(railSplit(1032, 1020, "canvas", saved).x).toBe(340);
+  expect(railSplit(1032, 1032, "none", saved).x).toBe(420);
+  expect(railSplit(1376, 1376, "threads", saved).x).toBe(420);
+  expect(railSplit(1000, 500, "none", saved).x).toBe(180);
+  expect(railSplit(1000, 1000, "none", 10).x).toBe(220);
+  for (const reset of [0, -1, undefined, NaN, Infinity, "300"]) {
+    expect(railSplit(1000, 1000, "threads", reset).x).toBe(248);
+  }
 });
