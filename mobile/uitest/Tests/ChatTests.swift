@@ -191,6 +191,14 @@ final class ChatTests: XCTestCase {
         let draft = control("compose-chat-1")
         draft.tap()
         draft.typeText("Meet at nine")
+        // The inverted history can report the pre-keyboard card frame to
+        // XCTest. Return through Chats and verify the draft before tapping.
+        if app.keyboards.firstMatch.exists {
+            if !control("chat-1").isHittable { tap("Chats") }
+            tap("chat-1")
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        }
+        XCTAssertEqual(draft.value as? String, "Meet at nine")
         tap("doc:trail.md")
         XCTAssertTrue(app.staticTexts["Coastal walk"].waitForExistence(timeout: 8))
         tap("New tab")
