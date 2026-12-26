@@ -10,6 +10,7 @@ import { FilePane } from "./FilePane";
 import { TaskPane } from "./TaskPane";
 import { overviews } from "./catalog";
 import { WidgetPane } from "./Picker";
+import { validateBrowserUrl } from "../../../desktop/src/shared/browser";
 import { WebPane } from "./WebPane";
 
 type Registry = {
@@ -35,7 +36,14 @@ function entry(resource: Resource) {
     component: ComponentType<Viewer<Resource["kind"]>>;
   };
 }
-export const paneTitle = ({ resource }: Pane) => entry(resource).title(resource);
+export function paneTitle({ resource, view }: Pane) {
+  if (resource.kind === "web" && view.url) {
+    const current = validateBrowserUrl(view.url);
+    if (current.ok) return current.parsed.host;
+  }
+  if (resource.kind === "tunnel" && view.host) return view.host;
+  return entry(resource).title(resource);
+}
 export function ViewerPane({
   focused = true,
   pane,

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Modal, Pressable, ScrollView, View } from "react-native";
 import { useSession } from "../session";
 import { Bar, Icon, Label, styles as s, useColors } from "../ui";
+import { PageActions } from "./WebPane";
 import { Action } from "./common";
 import type { Follow } from "./links";
 import { paneTitle, ViewerPane } from "./registry";
@@ -21,6 +22,7 @@ export function Preview({
   place: (p: Pane, newTab: boolean) => void;
   follow: Follow;
 }) {
+  const [actions, setActions] = useState<React.ReactElement | null>(null);
   const c = useColors();
   return (
     <Modal presentationStyle="pageSheet" animationType="slide" allowSwipeDismissal onRequestClose={() => set()}>
@@ -31,12 +33,15 @@ export function Preview({
             <Label numberOfLines={1} style={[s.flex, s.title]}>
               {paneTitle(pane)}
             </Label>
+            {actions}
           </Bar>
-          <ViewerPane
-            pane={pane}
-            change={(patch) => set({ ...pane, view: { ...pane.view, ...patch } })}
-            follow={follow}
-          />
+          <PageActions.Provider value={setActions}>
+            <ViewerPane
+              pane={pane}
+              change={(patch) => set({ ...pane, view: { ...pane.view, ...patch } })}
+              follow={follow}
+            />
+          </PageActions.Provider>
           <Bar style={{ justifyContent: "space-evenly", borderTopWidth: 0.5, borderBottomWidth: 0 }}>
             <Action title="Open in pane" onPress={() => place(pane, false)} />
             <Action title="New tab" onPress={() => place(pane, true)} />
@@ -75,6 +80,7 @@ export function Canvas({
     return () => cancelAnimationFrame(frame);
   }, [state.active, slots, tabWidth]);
   const drag = useRef(0);
+  const [actions, setActions] = useState<React.ReactElement | null>(null);
   const c = useColors();
   useEffect(() => {
     const changes = AppState.addEventListener("change", (s) => setForeground(s === "active"));
@@ -151,6 +157,7 @@ export function Canvas({
             </Pressable>
           ))}
         </ScrollView>
+        {actions}
         <Icon name="plus" label="Open Canvas" id="Add tab" onPress={picker} />
         <Icon name="xmark" label="Close pane" onPress={() => close(tab.focus)} />
       </Bar>
@@ -208,12 +215,14 @@ export function Canvas({
                     },
                   ]}
                 >
-                  <ViewerPane
-                    focused={i === tab.focus}
-                    pane={pane}
-                    change={(v) => patch(pane.id, v)}
-                    follow={follow}
-                  />
+                  <PageActions.Provider value={setActions}>
+                    <ViewerPane
+                      focused={i === tab.focus}
+                      pane={pane}
+                      change={(v) => patch(pane.id, v)}
+                      follow={follow}
+                    />
+                  </PageActions.Provider>
                 </View>
               </View>
             );

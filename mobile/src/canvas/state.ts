@@ -24,6 +24,7 @@ export type Selection = {
   removed?: boolean;
   filter?: string;
   url?: string;
+  host?: string; // Tunnel title only. Never persist a handoff URL.
   expanded?: string[];
   offset?: number;
 };

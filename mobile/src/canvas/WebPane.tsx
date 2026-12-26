@@ -1,16 +1,24 @@
-import { metrics as k } from "../tokens";
-import { useEffect, useRef, useState, type Ref } from "react";
-import { Linking, Share, TextInput, View, type ViewProps } from "react-native";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactElement,
+  useState,
+  type Ref,
+} from "react";
+import { Linking, Share, View, type ViewProps } from "react-native";
 import { requireNativeView } from "expo";
 import {
   validateBrowserUrl,
   validateTunnelHandoffLocation,
   isControlPlaneUrl,
 } from "../../../desktop/src/shared/browser";
-import { route } from "./links";
 import { native } from "../native";
 import { useSession } from "../session";
-import { Icon, styles as s, useColors, problem, actionSheet } from "../ui";
+import { Icon, styles as s, Hint, problem, actionSheet } from "../ui";
 import { Action, Notice, type Viewer } from "./common";
 
 type Page = { command: (action: string) => Promise<void> };
@@ -23,14 +31,18 @@ const Web = requireNativeView<
     onLink: (e: { nativeEvent: { url: string } }) => void;
   }
 >("AxeWeb");
-export function WebPane({ resource, view, change, follow }: Viewer<"web" | "portal" | "tunnel">) {
+// Each bar owns a slot. Only its focused, mounted browser supplies the button.
+export const PageActions = createContext<(button: ReactElement | null) => void>(() => {});
+export function WebPane({ focused, resource, view, change, follow }: Viewer<"web" | "portal" | "tunnel">) {
   const { auth } = useSession();
   const portal = resource.kind === "portal";
-  const c = useColors();
+  const publish = useContext(PageActions);
   const page = useRef<Page>(null);
-  const [initial, setInitial] = useState(() => (resource.kind === "tunnel" ? "" : (view.url ?? resource.url)));
+  const [initial, setInitial] = useState(() =>
+    resource.kind === "tunnel" ? "" : (view.url ?? resource.url),
+  );
   const [current, set] = useState<Status>({});
-  const [draft, edit] = useState<string>();
+  const [attempt, retry] = useState(0);
   const [problemText, fail] = useState("");
   const address = current.url || initial;
   const valid = validateBrowserUrl(address);
@@ -50,71 +62,54 @@ export function WebPane({ resource, view, change, follow }: Viewer<"web" | "port
     return () => {
       visible = false;
     };
-  }, [auth.id, resource]);
-  const command = (action: string) => {
-    if (["reload", "signIn", "signOut"].includes(action)) set({});
-    void page.current?.command(action === "reload" && current.error ? "retry" : action);
-  };
-  const handoff = valid.ok && valid.parsed.pathname === "/__axe_tunnel_auth";
-  function go(value: string) {
-    const checked = validateBrowserUrl(/^[\w+.-]+:/.test(value) ? value : "https://" + value);
-    if (!checked.ok) return problem("Enter an HTTP or HTTPS address without credentials.");
-    edit(undefined);
-    const link = route(checked.url, auth.server);
-    if (link.kind !== (portal ? "portal" : "web")) return follow(checked.url);
-    if (link.url === initial && link.url === address) return command("reload");
-    setInitial(link.url);
-    set({});
-  }
-  if (!initial) return <Notice text={problemText} />;
-  if (!valid.ok || (portal && !isControlPlaneUrl(initial, auth.server))) return <Notice text="Invalid address." />;
+  }, [auth.id, resource, attempt]);
+  const enabled =
+    valid.ok &&
+    valid.parsed.pathname !== "/__axe_tunnel_auth" &&
+    (!portal || isControlPlaneUrl(initial, auth.server));
+  const command = useCallback(
+    (action: string) => {
+      set((old) => ({ ...old, error: false, signIn: false }));
+      void page.current?.command(action === "reload" && current.error ? "retry" : action);
+    },
+    [current.error],
+  );
+  useLayoutEffect(() => {
+    if (!focused) return;
+    publish(
+      <Icon
+        name="ellipsis.circle"
+        label="Page actions"
+        disabled={!enabled}
+        onPress={() =>
+          actionSheet({
+            ...(current.back ? { Back: () => command("back") } : {}),
+            ...(current.forward ? { Forward: () => command("forward") } : {}),
+            Reload: () => command("reload"),
+            "Open in Safari": () => Linking.openURL(address).catch(() => problem("Could not open the link.")),
+            Share: () => Share.share({ url: address }),
+            ...(portal ? { "Sign out": () => command("signOut") } : {}),
+          })
+        }
+      />,
+    );
+    return () => publish(null);
+  }, [publish, focused, enabled, current, address, portal, command]);
+  if (problemText)
+    return (
+      <Failure
+        text={problemText}
+        retry={() => {
+          fail("");
+          retry(attempt + 1);
+        }}
+      />
+    );
+  if (!initial) return <Notice />;
+  if (!valid.ok || (portal && !isControlPlaneUrl(initial, auth.server)))
+    return <Notice text="Invalid address." />;
   return (
-    <View style={s.flex}>
-      <View style={[s.row, { backgroundColor: c.nav, paddingHorizontal: 4 }]}>
-        <Icon name="chevron.left" label="Back" disabled={!current.back} onPress={() => command("back")} />
-        <Icon
-          name="chevron.right"
-          label="Forward"
-          disabled={!current.forward}
-          onPress={() => command("forward")}
-        />
-        <TextInput
-          accessibilityLabel="Address"
-          style={[
-            s.flex,
-            {
-              color: c.ink,
-              fontSize: k.textBody,
-              minHeight: k.touch,
-              backgroundColor: c.own,
-              padding: 8,
-              borderRadius: 10,
-            },
-          ]}
-          keyboardType="url"
-          autoCapitalize="none"
-          autoCorrect={false}
-          selectTextOnFocus
-          returnKeyType="go"
-          value={draft ?? (handoff ? "Opening tunnel…" : address)}
-          onChangeText={edit}
-          onSubmitEditing={(e) => go(e.nativeEvent.text)}
-          onBlur={() => edit(undefined)}
-        />
-        <Icon name="arrow.clockwise" label="Reload" onPress={() => command("reload")} />
-        <Icon
-          name="ellipsis.circle"
-          label="Page actions"
-          disabled={handoff}
-          onPress={() =>
-            actionSheet({
-              "Open in Safari": () => Linking.openURL(address).catch(() => problem("Could not open the link.")),
-              Share: () => Share.share({ url: address }),
-              ...(portal ? { "Sign out": () => command("signOut") } : {}),
-            })
-          }
-        />
-      </View>
+    <View style={s.flex} onTouchEnd={(event) => event.stopPropagation()}>
       <Web
         ref={page}
         style={current.signIn || current.error ? { height: 0 } : s.flex}
@@ -123,7 +118,11 @@ export function WebPane({ resource, view, change, follow }: Viewer<"web" | "port
           // WebKit reports the previous URL again after a rejected navigation.
           // Only the next user action should dismiss the error or sign-in prompt.
           set((old) => ({ ...old, ...e }));
-          if (e.url && resource.kind !== "tunnel") change({ url: e.url });
+          if (e.url) {
+            const checked = validateBrowserUrl(e.url);
+            if (checked.ok)
+              change(resource.kind === "tunnel" ? { host: checked.parsed.host } : { url: e.url });
+          }
         }}
         onLink={(e) => follow(e.nativeEvent.url)}
       />
@@ -132,8 +131,17 @@ export function WebPane({ resource, view, change, follow }: Viewer<"web" | "port
           <Action title="Sign in" onPress={() => command("signIn")} />
         </View>
       ) : current.error ? (
-        <Notice text="Unable to load this page. Tap Reload to retry." />
+        <Failure text="Unable to load this page." retry={() => command("reload")} />
       ) : null}
+    </View>
+  );
+}
+
+function Failure({ text, retry }: { text: string; retry: () => void }) {
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+      <Hint accessibilityLiveRegion="polite">{text}</Hint>
+      <Action title="Retry" onPress={retry} />
     </View>
   );
 }
