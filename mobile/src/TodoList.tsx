@@ -4,12 +4,12 @@ import { SymbolView } from "expo-symbols";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Chat } from "@axe-os/api-types";
 import type { Follow } from "./canvas/links";
-import { useView } from "./session";
+import { useSession, useView } from "./session";
 import { referenceViews } from "./references";
 import { RefDock } from "./RefDock";
 import { Bar, Hint, Icon, Label, styles as s, useColors } from "./ui";
 import { ago } from "./railModel";
-import { badge, type Todo } from "./todos";
+import { badge, group, type Todo } from "./todos";
 import type { useTodos } from "./useTodos";
 
 import { TodoDetail } from "./TodoDetail";
@@ -81,7 +81,8 @@ export function TodoList({ inbox, now, chats }: { inbox: Inbox; now: number; cha
 
   const refs = [...new Set(data.rows.flatMap((r) => r.refs))];
   const views = referenceViews(useView({ kind: "refs.batch", refs }).refs);
-  const current = data.rows.find((r) => r.key === detail?.key);
+  const { drafts } = useSession();
+  const current = data.all.find((r) => r.key === detail?.key);
   return (
     <View style={s.flex}>
       <View style={s.flex} accessibilityElementsHidden={!!detail} pointerEvents={detail ? "none" : "auto"}>
@@ -124,7 +125,7 @@ export function TodoList({ inbox, now, chats }: { inbox: Inbox; now: number; cha
               </View>
             ) : undefined
           }
-          renderItem={({ item: r, index }) => {
+          renderItem={({ item: r }) => {
             const thread = chats.find((t) => t.id === r.chat && t.parent_chat_id);
             const context = [thread?.title, r.task && "#" + r.task + (r.title ? " " + r.title : ""), r.kind]
               .filter(Boolean)
@@ -139,7 +140,6 @@ export function TodoList({ inbox, now, chats }: { inbox: Inbox; now: number; cha
                   gap: 6,
                 }}
               >
-                {index === data.count && <Label style={[s.title, { color: c.live }]}>Answered</Label>}
                 <Pressable
                   testID={"todo-" + r.key}
                   accessibilityRole="button"
@@ -164,7 +164,7 @@ export function TodoList({ inbox, now, chats }: { inbox: Inbox; now: number; cha
         <View style={StyleSheet.absoluteFill}>
           <TodoDetail
             key={detail.key}
-            row={current ?? detail}
+            row={current ?? group([detail], drafts.answers()).all[0]}
             removed={!current && !data.loading && !data.missing.length}
             inbox={inbox}
             chats={chats}

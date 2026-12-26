@@ -34,6 +34,7 @@ type Props = {
   readOnly: boolean;
   quoted?: ChatMessage;
   answered?: string;
+  choiceKey?: string;
   onChoice?: (data: string, label: string) => void;
   closed?: boolean;
   onReply?: (m: ChatMessage) => void;
@@ -48,6 +49,7 @@ export function Message({
   readOnly,
   quoted,
   answered,
+  choiceKey,
   onChoice,
   closed,
   onReply,
@@ -102,7 +104,9 @@ export function Message({
       chatId: m.chat_id,
       msgId: m.id,
       data,
-      idempotencyKey: onChoice ? "todo-" + m.id + "-" + (f.edited_at ?? "original") : randomUUID(),
+      idempotencyKey: onChoice
+        ? "todo-" + choiceKey + "-" + m.id + "-" + (f.edited_at ?? "original")
+        : randomUUID(),
     });
     setPending(false);
     if (r.ok) {

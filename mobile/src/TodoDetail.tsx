@@ -6,18 +6,12 @@ import { Message } from "./Message";
 import { RefDock } from "./RefDock";
 import { referenceViews } from "./references";
 import { useSession, useView } from "./session";
-import { request } from "./transport";
+
 import { closed, version, type Todo } from "./todos";
 import { ago } from "./railModel";
 import { Bar, Hint, Icon, Label, styles as s, useColors } from "./ui";
 import type { Inbox } from "./TodoList";
 
-type Card = {
-  id: number;
-  direction: string;
-  text: string;
-  flags?: { buttons?: string[][]; answered?: { label?: string }; closed?: string };
-};
 type Props = { inbox: Inbox; row: Todo; now: number; chats: Chat[]; removed: boolean };
 
 export function TodoDetail(props: Props) {
@@ -30,7 +24,7 @@ export function TodoDetail(props: Props) {
 }
 
 function Original({ chatId, id, ...props }: Props & { chatId: number; id: number }) {
-  const { hub, drafts } = useSession();
+  const { hub } = useSession();
   const page = useView({ kind: "chat.messages", chatId, limit: 50 });
   const [missing, setMissing] = useState(false);
   const m = page.messages.find((m) => m.id === id);
@@ -45,29 +39,7 @@ function Original({ chatId, id, ...props }: Props & { chatId: number; id: number
     };
   }, [hub, chatId, id, page.status, m]);
   const original = m?.sender === "bot:" + props.row.bot && m.chat_id === chatId ? m : undefined;
-  const replies = page.messages.filter(
-    (x) => x.sender === "owner" && (x.reply_to === id || flagsOf(x).press?.message === id),
-  );
-  const press = replies.find((x) => flagsOf(x).press?.message === id);
-  const result = replies.at(-1);
-  const revision = version(props.row);
-  const { key, at, answer, changed } = props.row;
-  useEffect(() => {
-    if (!original || changed || answer || !result || Date.parse(result.at) < Date.parse(at)) return;
-    drafts.record(key, {
-      version: revision,
-      text: flagsOf(result).press?.label || result.text || "Attachment",
-      choice: press && flagsOf(press).press?.data,
-    });
-  }, [drafts, key, revision, result, press, original, at, answer, changed]);
-  return (
-    <Detail
-      {...props}
-      original={original}
-      choice={press && flagsOf(press).press?.data}
-      loading={!m && !missing && page.status !== "error"}
-    />
-  );
+  return <Detail {...props} original={original} loading={!m && !missing && page.status !== "error"} />;
 }
 
 function Detail({
@@ -77,13 +49,11 @@ function Detail({
   chats,
   removed,
   original,
-  choice,
   loading,
-}: Props & { original?: ChatMessage; choice?: string; loading?: boolean }) {
-  const { auth, drafts } = useSession();
+}: Props & { original?: ChatMessage; loading?: boolean }) {
+  const { drafts } = useSession();
   const c = useColors();
-  const [card, setCard] = useState<Card>();
-  const { telegram, bot, chat, key, changed } = row;
+  const { telegram, bot, chat, key, card } = row;
   const target = chats.find((x) => x.id === chat);
   const refs = row.refs.filter((r) => !original || !refsOf(original).includes(r));
   const views = referenceViews(useView({ kind: "refs.batch", refs }).refs);
@@ -91,29 +61,8 @@ function Detail({
     drafts.record(key, {
       version: version(row),
       text: row.answer ? row.answer + "\n" + text : text,
-      choice: data ?? row.choice ?? choice,
+      choice: data ?? row.choice,
     });
-  const board = inbox.data.loading;
-  const revision = version(row);
-  useEffect(() => {
-    if (!telegram || board) return;
-    const ac = new AbortController();
-    void request<Card[]>(
-      auth,
-      `bots/${encodeURIComponent(bot)}/tg/history?before=${telegram + 1}&limit=1`,
-      undefined,
-      ac.signal,
-    ).then((r) => {
-      if (ac.signal.aborted || !r.ok || !Array.isArray(r.value)) return;
-      const m = r.value[0];
-      if (m?.id === telegram && m.direction === "out" && typeof m.text === "string") {
-        setCard(m);
-        if (!changed && (m.flags?.answered || m.flags?.closed))
-          drafts.record(key, { version: revision, text: m.flags.answered?.label || "Closed on Telegram" });
-      }
-    });
-    return () => ac.abort();
-  }, [auth, telegram, bot, board, drafts, key, revision, changed]);
   const back = () => {
     Keyboard.dismiss();
     inbox.select(undefined);
@@ -135,7 +84,9 @@ function Detail({
         contentContainerStyle={{ paddingVertical: 12, gap: 12 }}
       >
         <View style={{ paddingHorizontal: 16, gap: 8 }}>
-          {removed && <Label style={{ color: c.warning }}>No longer waiting · removed</Label>}
+          {(removed || (row.closed && !row.answer)) && (
+            <Label style={{ color: c.warning }}>No longer waiting · {removed ? "removed" : "closed"}</Label>
+          )}
           {(!original || row.question !== original.text) && <Label>{row.question}</Label>}
           {!!row.details && <Label>{row.details}</Label>}
           <RefDock views={refs.flatMap((r) => views.get(r) ?? [])} follow={inbox.follow} />
@@ -160,7 +111,8 @@ function Detail({
             readOnly={!writable || removed}
             follow={inbox.follow}
             closed={closed(original)}
-            answered={choice ?? row.choice}
+            answered={row.choice}
+            choiceKey={key}
             onChoice={(data, label) => record(label, data)}
           />
         )}

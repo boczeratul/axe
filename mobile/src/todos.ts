@@ -34,7 +34,10 @@ export type Todo = {
   choice?: string;
   closed?: boolean;
   board?: boolean;
-  changed?: boolean;
+  shared?: boolean;
+  sourceAt?: string;
+  answeredAt?: string;
+  card?: Card;
 };
 export function badge(count: number) {
   return count > 99 ? "99+" : count ? String(count) : "";
@@ -80,6 +83,8 @@ export function todos(
   messages: ChatMessage[],
   chats: Chat[],
   server: string,
+  cards: Card[] = [],
+  shared: Record<string, string> = {},
 ) {
   const rows: Todo[] = [];
   const results = new Map<number, ChatMessage>();
@@ -112,10 +117,18 @@ export function todos(
     const card = row.refs.find((r) => r.startsWith("card:"));
     const match = rows.find(
       (x) =>
+        !(x.board && row.board) &&
         x.bot === row.bot &&
         ((card && x.refs.includes(card)) ||
           (row.message && row.message === x.message && row.chat === x.chat) ||
-          (!row.message && !x.message && !card && !x.telegram && row.task && row.task === x.task && !x.board)),
+          (!row.message &&
+            !x.message &&
+            !row.telegram &&
+            !card &&
+            !x.telegram &&
+            row.task &&
+            row.task === x.task &&
+            !x.board)),
     );
     if (!match) {
       rows.push(row);
@@ -124,6 +137,7 @@ export function todos(
     if (row.board) {
       match.key = row.key;
       match.board = true;
+      match.telegram = row.telegram;
       match.revision = row.revision;
       if (match.message) {
         match.question = row.question;
@@ -159,7 +173,7 @@ export function todos(
     const task = l.task ?? taskOf(refs, "Board: " + l.text);
     if (task && !refs.includes("task:" + task)) refs.push("task:" + task);
     const loc = location([l.ref, l.text].join(" "), l.bot, chats, server);
-    const telegram = Number(l.ref?.match(/^card:(\d+)$/)?.[1]) || undefined;
+    const telegram = Number(l.ref?.match(/^card:(\d+)$/)?.[1] ?? l.text.match(/\bcard:(\d+)\b/)?.[1]) || undefined;
     const id =
       telegram || !loc.chat
         ? undefined
@@ -169,7 +183,7 @@ export function todos(
       key: "b" + l.id,
       board: true,
       telegram,
-      revision: JSON.stringify([l.since, l.text, l.ref]),
+      revision: JSON.stringify([l.since, l.text]),
       bot: l.bot,
       question: l.text,
       kind: "Decision",
@@ -180,18 +194,33 @@ export function todos(
       message: id,
     });
   }
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const key = source(row);
+    if (key && row.board) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
   for (const row of rows) {
     row.chat ??= chatWith(chats, row.bot)?.id;
+    const key = source(row);
+    row.shared = !!key && ((counts.get(key) ?? 0) > 1 || shared[row.key] === key);
     const original = messages.find(
       (m) => m.id === row.message && m.chat_id === row.chat && m.sender === "bot:" + row.bot,
     );
-    if (original) {
+    const card = cards.find((m) => m.bot === row.bot && m.id === row.telegram && m.direction === "out");
+    row.card = card;
+    row.sourceAt = original?.at ?? card?.at;
+    if (!row.shared && original) {
       const result = results.get(original.id);
-      if (result && result.chat_id === original.chat_id && Date.parse(result.at) >= Date.parse(row.at)) {
+      if (result && result.chat_id === original.chat_id && Date.parse(result.at) >= Date.parse(original.at)) {
         row.answer = flagsOf(result).press?.label || result.text || "Attachment";
         row.choice = flagsOf(result).press?.data;
+        row.answeredAt = result.at;
       }
       row.closed = closed(original);
+    }
+    if (!row.shared && (card?.flags?.answered || card?.flags?.closed)) {
+      row.answer =
+        card.flags.answered?.label || (card.flags.closed ? "Closed on Telegram" : "Answered on Telegram");
     }
     row.refs = row.refs.filter((r) => /^(task|doc):/.test(r));
   }
@@ -210,20 +239,55 @@ export function closed(m: ChatMessage) {
   );
 }
 export function version(row: Todo) {
+  if (row.board) return JSON.stringify([row.bot, row.revision]);
   return JSON.stringify([row.bot, row.revision, row.question, row.details, row.message, row.kind]);
 }
-export function group(rows: Todo[], receipts: Record<string, { version: string; text: string; choice?: string }>) {
-  const waiting: Todo[] = [],
-    answered: Todo[] = [];
-  for (const row of rows) {
-    const saved = receipts[row.key];
-    const item = !saved
-      ? row
-      : saved.version === version(row)
-        ? { ...row, answer: saved.text, choice: row.choice ?? saved.choice }
-        : { ...row, answer: undefined, changed: true };
-    if (item.answer || item.closed) answered.push(item);
-    else waiting.push(item);
+export type Card = {
+  bot: string;
+  id: number;
+  at: string;
+  direction: string;
+  text: string;
+  flags?: { buttons?: string[][]; answered?: { label?: string }; closed?: string };
+};
+export type Receipt = { version: string; text: string; choice?: string; at?: string };
+
+export function source(row: Todo) {
+  if (row.telegram) return row.bot + ":card:" + row.telegram;
+  if (row.message) return row.chat + ":message:" + row.message;
+}
+
+// Installed builds stored [since, text, ref] inside the revision. The link
+// and the presentation (including a joined escalation) aren't the question.
+export function sameQuestion(row: Todo, saved: Receipt) {
+  if (!row.board) return saved.version === version(row);
+  try {
+    const [bot, revision] = JSON.parse(saved.version);
+    const [since, text] = JSON.parse(revision);
+    return (
+      bot === row.bot &&
+      row.revision === JSON.stringify([since, text]) &&
+      !(saved.at && row.sourceAt && Date.parse(row.sourceAt) > Date.parse(saved.at))
+    );
+  } catch {
+    return false;
   }
-  return { rows: [...waiting, ...answered], count: waiting.length };
+}
+
+export function group(items: Todo[], receipts: Record<string, Receipt>) {
+  const all = items.map((row) => {
+    const saved = receipts[row.key];
+    if (!saved) return row;
+    if (sameQuestion(row, saved)) return { ...row, answer: saved.text, choice: row.choice ?? saved.choice };
+    // A changed line must not inherit the old message's answer.
+    if (
+      saved.at &&
+      (Date.parse(row.answeredAt ?? "") > Date.parse(saved.at) ||
+        Date.parse(row.sourceAt ?? "") > Date.parse(saved.at))
+    )
+      return row;
+    return { ...row, answer: undefined, choice: undefined, closed: false };
+  });
+  const rows = all.filter((r) => !r.answer && !r.closed);
+  return { all, rows, count: rows.length };
 }

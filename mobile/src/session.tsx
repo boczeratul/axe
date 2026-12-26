@@ -1,3 +1,4 @@
+import type { Receipt } from "./todos";
 import { MobileHub } from "./TodoHub";
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import { AxeDataHub, type ViewSpec } from "@axe-os/data-hub";
@@ -9,14 +10,19 @@ import { blank, draftId, submit, type Draft, type ReplyTarget } from "./model";
 
 // Keep in-flight work above the panes so switching threads cannot lose a
 // failed send or accidentally assign its completion to another conversation.
-export type Receipt = { version: string; text: string; choice?: string };
 export class Drafts {
   private values: Record<string, Draft> = {};
   private listeners = new Set<() => void>();
+  shared: Record<string, string> = {};
+  rememberShared(key: string, source: string) {
+    if (this.shared[key] === source) return;
+    this.shared[key] = source;
+    this.flush();
+  }
   private receipts: Record<string, Receipt> = {};
   answers = () => this.receipts;
   record(key: string, receipt: Receipt) {
-    this.receipts = { ...this.receipts, [key]: receipt };
+    this.receipts = { ...this.receipts, [key]: { at: new Date().toISOString(), ...receipt } };
     for (const listener of this.listeners) listener();
     this.flush();
   }
@@ -27,7 +33,8 @@ export class Drafts {
   async restore() {
     const raw = await SecureStore.getItemAsync(this.name);
     if (raw) {
-      const { _answers, ...values } = JSON.parse(raw);
+      const { _answers, _shared, ...values } = JSON.parse(raw);
+      this.shared = _shared ?? {};
       this.receipts = _answers ?? {};
       this.values = values;
     }
@@ -49,7 +56,7 @@ export class Drafts {
   flush() {
     if (this.disposed) return;
     clearTimeout(this.timer);
-    const raw = JSON.stringify({ ...this.values, _answers: this.receipts }, (key, v) =>
+    const raw = JSON.stringify({ ...this.values, _answers: this.receipts, _shared: this.shared }, (key, v) =>
       key === "busy" ? undefined : v,
     );
     this.pending = this.pending.then(() => SecureStore.setItemAsync(this.name, raw)).catch(() => {});

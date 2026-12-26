@@ -1,7 +1,7 @@
 import { AxeDataHub, TOPIC_PACE_MS, type HubEvent } from "@axe-os/data-hub";
 import type { Board } from "../../web/lib/api";
 import { request, transport, type Credentials } from "./transport";
-import type { Decision } from "./todos";
+import type { Card, Decision, Todo } from "./todos";
 
 type Boards = Record<string, { status: "loading" | "ready" | "error"; lines: Decision[] }>;
 
@@ -93,4 +93,32 @@ export class MobileHub extends AxeDataHub {
     }
     if (this.dirty) this.invalidate();
   }
+}
+
+// A single history window can cover nearby IDs, even if other bots
+// occupy some of the intervening slots. Never send a request per row.
+export async function readCards(auth: Credentials, rows: Pick<Todo, "bot" | "telegram">[], signal: AbortSignal) {
+  const cards: Card[] = [];
+  const bots = new Set(rows.filter((r) => r.telegram).map((r) => r.bot));
+  for (const bot of bots) {
+    const ids = rows.filter((r) => r.bot === bot && r.telegram).map((r) => r.telegram!);
+    while (ids.length && !signal.aborted) {
+      const end = Math.max(...ids);
+      const start = Math.min(...ids.filter((id) => end - id < 100));
+      const r = await request<Card[]>(
+        auth,
+        `bots/${encodeURIComponent(bot)}/tg/history?before=${end + 1}&limit=${end - start + 1}`,
+        undefined,
+        signal,
+      );
+      if (r.ok && Array.isArray(r.value)) {
+        for (const m of r.value) {
+          if (ids.includes(m?.id) && m.direction === "out" && typeof m.text === "string")
+            cards.push({ ...m, bot });
+        }
+      }
+      for (let i = ids.length - 1; i >= 0; i--) if (ids[i] >= start) ids.splice(i, 1);
+    }
+  }
+  return cards;
 }
