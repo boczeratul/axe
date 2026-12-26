@@ -20,6 +20,7 @@ const Sandbox = requireNativeView<
     assets: typeof source;
     onMessage: (e: { nativeEvent: { text: string } }) => void;
     onFailure: () => void;
+    onTheme: (e: { nativeEvent: { dark: boolean } }) => void;
   }
 >("AxeWidget");
 type Props = Viewer<"widget"> & { manifest: WidgetManifest; hash: string };
@@ -47,7 +48,9 @@ function Runtime({
   const [ready, start] = useState(false);
   const [visible, show] = useState(AppState.currentState === "active");
   const [reducedMotion, motion] = useState(false);
-  const theme = useColorScheme() === "dark" ? "dark" : "light";
+  const [appearance, setAppearance] = useState<string>();
+  const systemTheme = useColorScheme();
+  const theme = appearance ?? (systemTheme === "dark" ? "dark" : "light");
   const page = useRef<Page>(null);
   const [subs] = useState(() => new Map<string, { unsubscribe(): void; setPaused(value: boolean): void }>());
   const [port] = useState(() => ({ started: false }));
@@ -201,6 +204,7 @@ function Runtime({
         style={s.flex}
         assets={source}
         onMessage={(e) => message(e.nativeEvent.text)}
+        onTheme={(e) => setAppearance(e.nativeEvent.dark ? "dark" : "light")}
         onFailure={() => fail(true)}
       />
     </View>

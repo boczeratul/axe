@@ -25,7 +25,7 @@ public class AxeWidgetModule: Module {
       return source
     }
     View(WidgetView.self) {
-      Events("onMessage", "onFailure")
+      Events("onMessage", "onFailure", "onTheme")
       Prop("assets") { (view: WidgetView, assets: [String: String]) in view.start(assets) }
       AsyncFunction("send") { (view: WidgetView, value: String) in view.send(value) }
     }
@@ -73,6 +73,20 @@ private final class Endpoint: NSObject, WKURLSchemeHandler, WKScriptMessageHandl
 final class WidgetView: ExpoView, WKNavigationDelegate, WKUIDelegate {
   let onMessage = EventDispatcher()
   let onFailure = EventDispatcher()
+  let onTheme = EventDispatcher()
+  private var appearance: UIUserInterfaceStyle?
+
+  private func reportTheme() {
+    let value = traitCollection.userInterfaceStyle
+    guard value != .unspecified, value != appearance else { return }
+    appearance = value
+    onTheme(["dark": value == .dark])
+  }
+
+  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+    super.traitCollectionDidChange(previousTraitCollection)
+    reportTheme()
+  }
   private var web: WKWebView?
   private var initial = true
   private var started = false
@@ -127,6 +141,7 @@ final class WidgetView: ExpoView, WKNavigationDelegate, WKUIDelegate {
   override func layoutSubviews() {
     super.layoutSubviews()
     web?.frame = bounds
+    reportTheme()
   }
   func webView(
     _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
