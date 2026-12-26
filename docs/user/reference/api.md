@@ -1050,6 +1050,9 @@ string and the optional selection preview in `GET /api/runtime-config`.
 Older nodes skip exact runtime entries. Upgrade nodes before relying on them.
 Protocol 4 is the node that never asks for work: `min_node_protocol` is 4,
 while CLIs of any level are served.
+Protocol 5 adds optional `model_limits` to runtime reports and rule
+explanations. Older nodes omit them and older servers can ignore them.
+Both minimums stay the same.
 The node, the CLI and Axe Desktop send their level on every request and
 WebSocket upgrade as
 `x-axe-protocol: N` (`crates/axe-core/src/version.rs`); a request without it

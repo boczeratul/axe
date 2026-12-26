@@ -501,6 +501,55 @@ fn a_bot_session_from_before_runtimes_still_resumes() {
 }
 
 #[test]
+fn failed_model_limit_retries_the_next_model_on_the_same_login() {
+    let rig = Rig::new(&[("claude-1", CLAUDE, "")]);
+    rig.set_rule(&["claude-code:fable", "claude-code:opus"]);
+    let id = rig.add();
+    let log = rig.out().join("quota.jsonl");
+    std::fs::write(&log, r#"{"type":"rate_limit_event","rate_limit_info":{"rateLimitType":"seven_day_overage_included","status":"rejected","resetsAt":4000000000,"usageScopes":{"claimed":{"usage_scope":"one","utilization":1}}}}
+{"type":"result","is_error":true,"api_error":"usage_limit_reached","result":"limit"}"#).unwrap();
+    std::fs::write(rig.out().join("fail"), log.display().to_string()).unwrap();
+    rig.dispatch();
+    assert_eq!(rig.state("claude-1")["state"], "ok");
+    assert!(rig.task(id).not_before.is_none());
+    let shown = rig.srv.ok(&["rule", "explain", "--task", &id.to_string()]);
+    assert!(shown.contains("Fable out until"), "{shown}");
+    let listed = rig.srv.ok(&["runtimes", "list"]);
+    assert!(
+        listed.contains("Fable out until") && listed.contains("100% used"),
+        "{listed}"
+    );
+    std::fs::remove_file(rig.out().join("fail")).unwrap();
+    rig.dispatch();
+    assert_eq!(rig.starts(id)[1]["use"], "claude-code:opus");
+    assert_eq!(rig.task(id).state, "done");
+}
+
+#[test]
+fn all_model_choices_held_wait_for_the_first_reset() {
+    let held = r#"{"state":"ok","model_limits":{"scope:one":{"model":"Fable","held":true,"resets_at":4000000000}}}"#;
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new(&[
+        ("claude-1", CLAUDE, held),
+        (
+            "claude-2",
+            &claude_on(dir.path().to_str().unwrap()),
+            &held.replace("4000000000", "3000000000"),
+        ),
+        ("codex-1", CODEX, ""),
+    ]);
+    rig.set_rule(&["claude-code:fable"]);
+    let id = rig.add();
+    rig.dispatch();
+    let task = rig.task(id);
+    assert_eq!((task.state.as_str(), task.runs), ("pending", 0));
+    assert!(task.not_before.unwrap().starts_with("2065-"));
+    assert!(rig.calls().is_empty());
+    let log = rig.srv.ok(&["task", "log", &id.to_string()]);
+    assert!(log.contains("Fable out until"), "{log}");
+}
+
+#[test]
 fn quota_retry_uses_only_a_healthy_configured_alternative() {
     for (uses, pinned, codex_state, retry) in [
         (true, false, "", true),
