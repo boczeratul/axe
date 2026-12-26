@@ -18,9 +18,13 @@ extension ChatTests {
         let grip = control("Threads sidebar width")
         grip.doubleTap()
         let input = control("compose-chat-1")
+        // Finish the previous case's draft on the isolated loopback fixture.
+        let previous = control("send-chat-1")
+        if previous.exists && previous.isHittable {
+            previous.tap()
+            XCTAssertTrue(previous.waitForNonExistence(timeout: 5))
+        }
         input.tap()
-        // Other cases intentionally leave a draft in this simulator's Keychain.
-        input.typeKey("a", modifierFlags: .command)
         input.typeText("Trail draft")
         XCTAssertEqual(input.value as? String, "Trail draft")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
