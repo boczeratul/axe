@@ -26,7 +26,7 @@ export function Preview({
   children: ReactNode;
 }) {
   const c = useColors();
-  const { cap, expanded, toggle } = useContext(Previews)!;
+  const previews = useContext(Previews);
   const [height, measure] = useState(0);
   const resizing = useContext(Resizing);
   const natural = useRef(0);
@@ -35,6 +35,8 @@ export function Preview({
   useLayoutEffect(() => {
     if (!resizing) measure(natural.current);
   }, [resizing]);
+  if (!previews) return <View style={{ gap: 4 }}>{children}</View>;
+  const { cap, expanded, toggle } = previews;
   const open = expanded.has(id);
   const long = open || needsToggle(height, cap);
   const clipped = !open && long;

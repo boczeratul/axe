@@ -7,7 +7,7 @@ import { launchImageLibraryAsync } from "expo-image-picker";
 import { File } from "expo-file-system";
 import type { Chat } from "@axe-os/api-types";
 import { useDraft, useSession } from "./session";
-import { draftId, type Target, type Draft } from "./model";
+import { draftId, type ReplyTarget, type Draft } from "./model";
 import { useVoice, VoiceButtons, VoicePanel } from "./VoiceControls";
 import { upload } from "./transport";
 import { Hint, Icon, Label, actionSheet, styles as s, useColors, problem } from "./ui";
@@ -19,11 +19,11 @@ export function Composer({
   onBlur,
   sent,
 }: {
-  target: Target;
+  target: ReplyTarget;
   created?: (chat: Chat) => void;
   onFocus: () => void;
   onBlur: () => void;
-  sent: () => void;
+  sent: (text: string) => void;
 }) {
   const { hub, drafts, auth } = useSession();
   const draft = useDraft(target);
@@ -66,7 +66,8 @@ export function Composer({
   async function send() {
     const next = await drafts.send(hub, target);
     if (next) created?.(next);
-    if (!drafts.get(id).error) sent();
+    if (next !== undefined && !drafts.get(id).error)
+      sent([draft.text.trim(), ...draft.attachments.map((f) => f.name)].filter(Boolean).join("\n"));
   }
   const disabled = draft.busy || uploading || (!draft.text.trim() && !draft.attachments.length);
   const attachButton = (
@@ -128,7 +129,12 @@ export function Composer({
         </View>
       ))}
       {draft.error && (
-        <Pressable onPress={send} style={{ minHeight: k.touch, padding: k.space1, justifyContent: "center" }}>
+        <Pressable
+          testID={"retry-" + id}
+          accessibilityRole="button"
+          onPress={send}
+          style={{ minHeight: k.touch, padding: k.space1, justifyContent: "center" }}
+        >
           <Label style={{ color: c.danger }}>Send failed · {draft.error} · Retry</Label>
         </Pressable>
       )}

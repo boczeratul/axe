@@ -169,3 +169,19 @@ it("keeps both panes usable when restoring the split at another width", () => {
   expect(threadSplit(640, 0.9).left).toBe(320);
   expect(threadSplit(800, NaN).left).toBe(400);
 });
+
+it("routes todo replies to the exact thread, or quotes context without a reply id", async () => {
+  const action = vi.fn().mockResolvedValue({ ok: true, value: root });
+  const hub = { action } as unknown as AxeDataHub;
+  const target = { kind: "todo" as const, key: "b3", bot: "cedar", chatId: 2, context: "Trail\nmeeting" };
+  const draft = { ...blank, text: "Yes" };
+  await submit(hub, { ...target, message: 8 }, draft, "first");
+  expect(action).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "sendMessage", chatId: 2, replyTo: 8, text: "Yes" }),
+  );
+  await submit(hub, target, draft, "next");
+  expect(action).toHaveBeenLastCalledWith(
+    expect.objectContaining({ chatId: 2, replyTo: undefined, text: "> Trail meeting\n\nYes" }),
+  );
+  expect(draftId(target)).not.toBe(draftId({ ...target, key: "b4" }));
+});

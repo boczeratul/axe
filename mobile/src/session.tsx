@@ -5,20 +5,32 @@ import * as SecureStore from "expo-secure-store";
 import { randomUUID } from "expo-crypto";
 import { type Credentials } from "./transport";
 import { CanvasStore } from "./canvas/store";
-import { blank, draftId, submit, type Draft, type Target } from "./model";
+import { blank, draftId, submit, type Draft, type ReplyTarget } from "./model";
 
 // Keep in-flight work above the panes so switching threads cannot lose a
 // failed send or accidentally assign its completion to another conversation.
+export type Receipt = { version: string; text: string; choice?: string };
 export class Drafts {
   private values: Record<string, Draft> = {};
   private listeners = new Set<() => void>();
+  private receipts: Record<string, Receipt> = {};
+  answers = () => this.receipts;
+  record(key: string, receipt: Receipt) {
+    this.receipts = { ...this.receipts, [key]: receipt };
+    for (const listener of this.listeners) listener();
+    this.flush();
+  }
   private pending = Promise.resolve();
   private disposed = false;
   private timer?: ReturnType<typeof setTimeout>;
   constructor(private name: string) {}
   async restore() {
     const raw = await SecureStore.getItemAsync(this.name);
-    if (raw) this.values = JSON.parse(raw);
+    if (raw) {
+      const { _answers, ...values } = JSON.parse(raw);
+      this.receipts = _answers ?? {};
+      this.values = values;
+    }
   }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -37,7 +49,9 @@ export class Drafts {
   flush() {
     if (this.disposed) return;
     clearTimeout(this.timer);
-    const raw = JSON.stringify(this.values, (key, v) => (key === "busy" ? undefined : v));
+    const raw = JSON.stringify({ ...this.values, _answers: this.receipts }, (key, v) =>
+      key === "busy" ? undefined : v,
+    );
     this.pending = this.pending.then(() => SecureStore.setItemAsync(this.name, raw)).catch(() => {});
   }
   async clear() {
@@ -46,7 +60,7 @@ export class Drafts {
     await this.pending;
     await SecureStore.deleteItemAsync(this.name);
   }
-  async send(hub: AxeDataHub, target: Target) {
+  async send(hub: AxeDataHub, target: ReplyTarget) {
     const id = draftId(target);
     const d = this.get(id);
     if (d.busy || (!d.text.trim() && !d.attachments.length)) return;
@@ -95,7 +109,7 @@ export function useView<S extends ViewSpec>(spec: S) {
   }, [encoded, hub]);
   return useSyncExternalStore(store.subscribe, store.get);
 }
-export function useDraft(target: Target) {
+export function useDraft(target: ReplyTarget) {
   const { drafts } = useSession();
   const id = draftId(target);
   return useSyncExternalStore(drafts.subscribe, () => drafts.get(id));

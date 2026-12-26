@@ -6,12 +6,16 @@ export type Target =
   | { kind: "chat"; chat: Chat }
   | { kind: "reply"; parent: Chat; root: ChatMessage }
   | { kind: "new"; parent: Chat };
-export const draftId = (target: Target) =>
-  target.kind === "chat"
-    ? "chat-" + target.chat.id
-    : target.kind === "reply"
-      ? "reply-" + target.root.id
-      : "new-" + target.parent.id;
+export type ReplyTarget =
+  Target | { kind: "todo"; key: string; bot: string; chatId?: number; message?: number; context: string };
+export const draftId = (target: ReplyTarget) =>
+  target.kind === "todo"
+    ? "todo-" + target.key
+    : target.kind === "chat"
+      ? "chat-" + target.chat.id
+      : target.kind === "reply"
+        ? "reply-" + target.root.id
+        : "new-" + target.parent.id;
 export type Draft = {
   text: string;
   attachments: Attachment[];
@@ -36,7 +40,7 @@ export function panes(width: number, thread: boolean, focus: Focus | null) {
 
 export async function submit(
   hub: AxeDataHub,
-  target: Target,
+  target: ReplyTarget,
   draft: Draft,
   key: string,
 ): Promise<Result<Chat | null>> {
@@ -46,6 +50,24 @@ export async function submit(
     attachments: draft.attachments,
     idempotencyKey: draft.key ?? key,
   };
+  if (target.kind === "todo") {
+    let chatId = target.chatId;
+    if (!chatId) {
+      const pair = await hub.action({ type: "pairChat", bot: target.bot });
+      if (!pair.ok) return pair;
+      chatId = pair.value.id;
+    }
+    const sent = await hub.action({
+      type: "sendMessage",
+      chatId,
+      ...message,
+      replyTo: target.message,
+      text: target.message
+        ? message.text
+        : "> " + target.context.replace(/\s+/g, " ").trim().slice(0, 140) + "\n\n" + message.text,
+    });
+    return sent.ok ? ok(null) : sent;
+  }
   if (target.kind === "new") {
     const result = await hub.action({ type: "startThread", chatId: target.parent.id, ...message });
     return result.ok ? ok(result.value.thread) : result;

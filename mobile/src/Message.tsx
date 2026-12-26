@@ -34,6 +34,8 @@ type Props = {
   readOnly: boolean;
   quoted?: ChatMessage;
   answered?: string;
+  onChoice?: (data: string, label: string) => void;
+  closed?: boolean;
   onReply?: (m: ChatMessage) => void;
   onThread?: (m: ChatMessage) => void;
   follow: import("./canvas/links").Follow;
@@ -46,6 +48,8 @@ export function Message({
   readOnly,
   quoted,
   answered,
+  onChoice,
+  closed,
   onReply,
   onThread,
   follow,
@@ -61,6 +65,7 @@ export function Message({
   const f = flagsOf(m);
   const original = useMessage(m.chat_id, m.reply_to, quoted);
   const [choice, choose] = useState<string>();
+  const lock = useRef(false);
   const [pending, setPending] = useState(false);
   const answer = answered ?? choice;
   const thread = m.thread;
@@ -89,17 +94,25 @@ export function Message({
     actionSheet(options, options.Delete ? "Delete" : undefined);
   };
   async function press(data: string) {
+    if (lock.current || answer || closed) return;
+    lock.current = true;
     setPending(true);
     const r = await hub.action({
       type: "pressButton",
       chatId: m.chat_id,
       msgId: m.id,
       data,
-      idempotencyKey: randomUUID(),
+      idempotencyKey: onChoice ? "todo-" + m.id + "-" + (f.edited_at ?? "original") : randomUUID(),
     });
     setPending(false);
-    if (r.ok) choose(data);
-    else problem(r.error);
+    if (r.ok) {
+      const result = flagsOf(r.value).press;
+      choose(result?.data ?? data);
+      onChoice?.(result?.data ?? data, result?.label ?? buttons.find((b) => b[1] === data)?.[0] ?? data);
+    } else {
+      lock.current = false;
+      problem(r.error);
+    }
   }
   const align = own ? "flex-end" : "flex-start";
   return (
@@ -206,33 +219,41 @@ export function Message({
                 </Label>
               </Pressable>
             )}
-            {buttons.length > 0 && (
-              <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
-                {buttons.map(([label, data], index) => {
-                  const solid = answer ? answer === data : index === 0 && !readOnly;
-                  return (
-                    <Pressable
-                      key={data}
-                      accessibilityRole="button"
-                      disabled={pending || !!answer || readOnly}
-                      onPress={() => press(data)}
-                      style={[
-                        s.pill,
-                        {
-                          borderWidth: 1,
-                          borderColor: solid ? c.ink : c.control,
-                          backgroundColor: solid ? c.ink : "transparent",
-                        },
-                      ]}
-                    >
-                      <Label style={{ fontSize: k.textControl, fontWeight: "500", color: solid ? c.bg : c.ink }}>
-                        {answer === data ? "✓ " : ""}
-                        {label}
-                      </Label>
-                    </Pressable>
-                  );
-                })}
-              </View>
+            {pending && <Hint>Sending…</Hint>}
+            {closed ? (
+              <Hint>Closed</Hint>
+            ) : onChoice && answer ? (
+              <Label>✓ {buttons.find((b) => b[1] === answer)?.[0] ?? answer}</Label>
+            ) : (
+              buttons.length > 0 && (
+                <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
+                  {buttons.map(([label, data], index) => {
+                    const solid = answer ? answer === data : index === 0 && !readOnly;
+                    return (
+                      <Pressable
+                        key={data}
+                        accessibilityRole="button"
+                        disabled={pending || !!answer || readOnly}
+                        onPress={() => press(data)}
+                        style={[
+                          s.pill,
+                          {
+                            borderWidth: 1,
+                            minHeight: onChoice ? 46 : k.touch,
+                            borderColor: solid ? c.ink : c.control,
+                            backgroundColor: solid ? c.ink : "transparent",
+                          },
+                        ]}
+                      >
+                        <Label style={{ fontSize: k.textControl, fontWeight: "500", color: solid ? c.bg : c.ink }}>
+                          {answer === data ? "✓ " : ""}
+                          {label}
+                        </Label>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )
             )}
           </>
         )}
