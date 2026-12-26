@@ -192,8 +192,15 @@ final class ChatTests: XCTestCase {
         } else {
             pageAction("Share")
             let close = app.buttons["Close"].firstMatch
-            XCTAssertTrue(close.waitForExistence(timeout: 8))
-            close.tap()
+            // The system share controller can also appear as a popover with no Close button.
+            if close.waitForExistence(timeout: 3) {
+                close.tap()
+            } else {
+                let copy = app.cells["Copy"].firstMatch
+                XCTAssertTrue(copy.waitForExistence(timeout: 5))
+                copy.tap()
+                XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
+            }
             pageAction("Open in Safari")
             XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 10))
             app.activate()
