@@ -1,3 +1,5 @@
+import { useTodos } from "./useTodos";
+import type { Todo } from "./todos";
 import { useReducedMotion, useSlide } from "./useSlide";
 import { Surface } from "./Surface";
 import {
@@ -45,6 +47,10 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const [preview, previewItem] = useState<Pane>();
   const displayed = showing && !!saved.tabs.length;
   const summary = useView({ kind: "chats.summary" });
+  const data = useTodos(summary);
+  const [inbox, setInbox] = useState(false);
+  const [origin, setOrigin] = useState<number>();
+  const offset = useRef(0);
   const [selected, select] = useState<Chat>();
   const [side, setSide] = useState<Target>();
   const [browser, browse] = useState(false);
@@ -52,7 +58,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const sidebar = browser || !!side;
   const [requestedDrawer, setDrawer] = useState(false);
   const [focus, setFocus] = useState<Focus | null>(null);
-  const [jump, setJump] = useState<{ id: number }>();
+  const [jump, setJump] = useState<{ id: number; chat?: number }>();
   const [region, setRegion] = useState<Region>();
   const c = useColors();
   const window = useWindowDimensions();
@@ -102,6 +108,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       browse((listed) => listed && !isThread(next));
       previewItem(undefined);
       show(false);
+      setOrigin(undefined);
       select(parent);
       setSide(isThread(next) ? { kind: "chat", chat: next } : undefined);
       setJump(undefined);
@@ -241,9 +248,46 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   };
   const openCanvas = saved.tabs.length ? reveal : picker;
   const retained = side?.kind === "chat" && side.chat.unread > 0 && !thread?.archived_at ? side.chat : undefined;
+  const visit = async (row: Todo) => {
+    let target = row.chat ? await resolve(row.chat) : undefined;
+    if (!target && row.bot && row.bot !== "human") {
+      const pair = await hub.action({ type: "pairChat", bot: row.bot });
+      if (!pair.ok) return problem(pair.error);
+      target = pair.value;
+    }
+    if (!target) {
+      if (row.task) void follow("task:" + row.task);
+      return;
+    }
+    await open(target);
+    browse(false);
+    setOrigin(target.id);
+    if (row.message && target.id === row.chat) setJump({ id: row.message, chat: target.id });
+  };
+  const backToInbox = () => {
+    close();
+    show(false);
+    setOrigin(undefined);
+    setJump(undefined);
+    if (mode === "split") setDrawer(true);
+    else if (mode === "compact") select(undefined);
+  };
+  const fromThread = inbox && origin !== undefined && origin === thread?.id;
   const rail = (close?: () => void) => (
     <Surface fullHeight color={c.nav}>
       <Rail
+        inbox={{
+          data,
+          visible: inbox,
+          show: (on) => {
+            setInbox(on);
+            offset.current = 0;
+            setOrigin(undefined);
+          },
+          visit,
+          follow,
+          offset,
+        }}
         chats={summary.chats}
         selected={thread ?? chat}
         retained={retained}
@@ -326,6 +370,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
       onTouchEnd={(e) => {
         if (mode === "compact" && gesture.current < 24 && e.nativeEvent.pageX - gesture.current > 75) {
           if (displayed) show(false);
+          else if (fromThread) backToInbox();
           else if (sidebar) close();
           else select(undefined);
         }
@@ -401,7 +446,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                 {!visible.rail ? (
                   <Icon
                     name={mode === "compact" ? "chevron.left" : "sidebar.left"}
-                    label="Chats"
+                    label={inbox && origin === main.id ? "Back to 待辦事項" : "Chats"}
                     onPress={() => {
                       Keyboard.dismiss();
                       if (mode === "compact") {
@@ -444,7 +489,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                 onBlur={() => setFocus((f) => (f === "main" ? null : f))}
                 onThread={reply}
                 follow={follow}
-                jump={jump}
+                jump={!jump?.chat || jump.chat === main.id ? jump : undefined}
               />
             </Surface>
           </SplitPane>
@@ -494,7 +539,11 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
             {pane && (
               <Surface key={draftId(pane)} fullHeight color={c.overlay}>
                 <Bar>
-                  <Icon name="chevron.left" label="Back to threads" onPress={() => list(chat)} />
+                  <Icon
+                    name="chevron.left"
+                    label={fromThread ? "Back to 待辦事項" : "Back to threads"}
+                    onPress={fromThread ? backToInbox : () => list(chat)}
+                  />
                   <View style={s.flex}>
                     {compact && <Hint numberOfLines={1}>Thread · {title(chat)}</Hint>}
                     <Label numberOfLines={1} style={s.title}>
@@ -517,6 +566,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                   onFocus={() => setFocus("thread")}
                   onBlur={() => setFocus((f) => (f === "thread" ? null : f))}
                   follow={follow}
+                  jump={jump?.chat === paneChat?.id && jump?.chat ? jump : undefined}
                   showRoot={(id) => {
                     show(false);
                     if (mode === "compact") close();

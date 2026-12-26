@@ -238,8 +238,8 @@ function History({
     [hub, chat.id, readingHistory, setAtEnd],
   );
   useEffect(() => {
-    if (jump) void locate(jump.id);
-  }, [jump, locate]);
+    if (jump && page.status === "ready") void locate(jump.id);
+  }, [jump, locate, page.status]);
   useEffect(() => {
     if (!highlight) return;
     const index = messages.findIndex((m) => m.id === highlight);

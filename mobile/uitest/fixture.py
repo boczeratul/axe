@@ -113,6 +113,9 @@ class Relay(http.server.BaseHTTPRequestHandler):
                     "cookie" if headers.get("Cookie") else "-",
                     file=out,
                 )
+        if not samples and path == "/api/bots/cedar/board":
+            self.wfile.write(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n")
+            return
         if samples and path.startswith("/api/fixture/"):
             name = path.split("/")[-1]
             if name == "update":

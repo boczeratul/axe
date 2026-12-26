@@ -1,3 +1,4 @@
+import { TodoList, TodoButton, type Inbox } from "./TodoList";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffect, useState } from "react";
 import { Alert, FlatList, Pressable, ActivityIndicator, TextInput, useWindowDimensions, View } from "react-native";
@@ -237,6 +238,7 @@ function InlineThreads({
   );
 }
 export function Rail({
+  inbox,
   chats,
   selected,
   retained,
@@ -248,6 +250,7 @@ export function Rail({
   disconnect,
   close,
 }: {
+  inbox: Inbox;
   chats: Chat[];
   selected?: Chat;
   retained?: Chat;
@@ -297,6 +300,7 @@ export function Rail({
     else problem(r.error);
   }
   const { bottom } = useSafeAreaInsets();
+  if (inbox.visible) return <TodoList inbox={inbox} now={now} chats={chats} />;
   return (
     <View style={[s.flex, { backgroundColor: c.nav }]}>
       <Bar>
@@ -329,6 +333,7 @@ export function Rail({
         />
         {close && <Icon name="xmark" label="Close list" onPress={close} />}
       </Bar>
+      {!archived && <TodoButton {...inbox} />}
       {search && <Filter q={q} setQ={setQ} placeholder="Chats, bots and threads" />}
       <View style={{ paddingHorizontal: m.space1 }}>
         <Section name={archived ? "Archived" : "Chats"} count={count} />
@@ -500,9 +505,7 @@ export function Threads({
         <Label numberOfLines={1} style={[s.title, s.flex]}>
           Threads
         </Label>
-        {!parent.archived_at && !isReadOnly(parent) && (
-          <Icon name="plus" label="New thread" onPress={create} />
-        )}
+        {!parent.archived_at && !isReadOnly(parent) && <Icon name="plus" label="New thread" onPress={create} />}
         <Icon
           name={archived ? "archivebox.fill" : "archivebox"}
           color={archived ? c.accent : c.ink}
