@@ -5,6 +5,7 @@ import { serviceFailing, serviceState, type NodeMetricsSnapshot, type RoutinesLi
 import { TaskDot } from "@axe-os/ui";
 import type { LinkModifiers } from "../../../shared/canvas/contract";
 import { nodeLoad, nodeTitle, runtimeStatus } from "./fleet-preset";
+import { clock, modelLimits, span } from "./runtime-limits";
 import { GROUP_NOTE, type NodeRuntimes } from "./node-runtimes";
 import { loadOf, type PulseData } from "./pulse-data";
 import { age, cronWords, nodeName, openDeps, ownerKey, placeOf, plural, serviceNode, serviceOwner, since, type Finished } from "./pulse-model";
@@ -27,15 +28,6 @@ function build(v: string | null | undefined): { version: string; sha: string } {
 // ---- Nodes and runtimes ----------------------------------------------------
 
 const rate = (b: number | null) => (b === null ? "–" : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB/s` : `${Math.round(b / 1024)} KB/s`);
-/** `3d 4h`, `2h 5m`, `12m`. */
-function span(seconds: number): string {
-  if (!(seconds > 0)) return "now";
-  const d = Math.floor(seconds / 86400);
-  const h = Math.floor((seconds % 86400) / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${Math.max(1, m)}m`;
-}
-
 /** The server's build and whether every node runs it. */
 export function ServerLine({ data }: { data: PulseData }) {
   const series = data.nodeList.flatMap((n) => data.metrics[n.name]?.series ?? []);
@@ -223,16 +215,10 @@ function RuntimeUse({ r, name, now }: { r: RuntimeReport; name: string; now: num
   return (
     <>
       <AccountUse r={r} name={name} now={now} />
-      {r.model_limits?.map((l) => {
-        const reset = l.resets_at;
-        const when = reset && l.held && reset > now
-          ? `out until ${clock(reset * 1000)}`
-          : reset ? `resets in ${span(reset - now)}` : "";
-        const detail = joined([l.model, when]);
-        return l.utilization == null
-          ? <div key={l.model} className={styles.runtimeNote}>{detail}</div>
-          : <Meter key={l.model} name={`${name} ${l.model} quota used`} pct={l.utilization * 100} detail={detail} />;
-      })}
+      {modelLimits(r, now).map(({ model, pct, detail }) => pct == null
+        ? <div key={model} className={styles.runtimeNote}>{detail}</div>
+        : <Meter key={model} name={`${name} ${model} quota used`} pct={pct} detail={detail} />
+      )}
     </>
   );
 }
@@ -459,7 +445,6 @@ const until = (at: number, now: number) => {
   const s = (at - now) / 1000;
   return !(at > 0) ? "" : s <= 0 ? "due now" : s < 60 ? "in <1m" : `in ${age(s)}`;
 };
-const clock = (at: number) => (at > 0 ? new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 const time = (iso: string | undefined) => Date.parse(iso ?? "");
 
 function serviceRow(s: ServiceSummary, nodes: readonly NodeSummary[], nodesReady: boolean, now: number): AutoRow & { rank: number } {

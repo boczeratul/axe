@@ -6,7 +6,7 @@ Build a Release app on your Mac, then pair it with an Axe server. The app includ
 
 1. Install [Xcode](https://developer.apple.com/xcode/) from the Mac App Store. Open it once, accept the license and finish setup. In **Xcode → Settings → Components**, install iOS support and an iOS Simulator runtime.
 2. Install [Node.js 24](https://nodejs.org/en/download) with npm and CocoaPods (`brew install cocoapods` with [Homebrew](https://brew.sh/)). In Terminal, check `node -v`, `npm -v` and `pod --version`.
-3. Allow about 50 GiB free after installing Xcode and the runtime. On an Apple silicon Mac the first simulator build took about three minutes. The checkout, dependencies, caches and build products used about 5 GiB afterward. Xcode temporarily allocated another 37 GiB during compilation. Download time varies.
+3. Allow about 50 GiB free after installing Xcode and the runtime. On an Apple silicon Mac, Expo and CocoaPods took about 85 seconds and Xcode took 52 seconds in a trial build. Allow extra time for downloads. With empty caches, npm and CocoaPods alone took over five minutes on a slower connection. The checkout, dependencies, caches and build products used about 5 GiB afterward. Xcode temporarily allocated another 37 GiB during compilation. Download time varies.
 
 Tested with macOS 27.2.1, Xcode 27.3, iOS Simulator 27.3, Node 24.16.0, npm 11.13.0 and CocoaPods 1.17.0.
 
@@ -44,7 +44,7 @@ A free [Personal Team](https://developer.apple.com/help/account/basics/about-you
 
 ## Connect to Axe
 
-We tested with Axe server 0.17.1. If you need a server, see the [Axe quickstart](../docs/user/getting-started/quickstart.md).
+We tested pairing with Axe server 0.17.1 and ran the simulator tests against 0.17.3. If you need a server, see the [Axe quickstart](../docs/user/getting-started/quickstart.md).
 
 1. Use an address the device can reach. Simulator can reach a server on this Mac at `http://127.0.0.1:8790`. On a phone, loopback means the phone itself. Use your server's authenticated HTTPS address and allow local network access if prompted.
 2. On a trusted computer with the owner's CLI configured for that server, run `axe token pair`. Keep the link private. It works once for ten minutes.

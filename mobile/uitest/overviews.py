@@ -97,8 +97,11 @@ class Samples:
                           runs=dict(task={"bot:cedar": 1}, bot={"bot:cedar": int("pulse" in changed)}))
             return dict(node="ridge", current=sample, points=[], server_version="1.2.0")
         if path == "runtimes":
-            return dict(runtimes=[dict(name="atlas", state="ok", harness="local", in_use=1,
-                                       quota=dict(window="five_hour", utilization=0.24)),
+            return dict(runtimes=[dict(name="atlas", state="ok", harness="claude", in_use=1,
+                                       quota=dict(window="five_hour", utilization=0.24),
+                                       model_limits=[dict(model="Fable", utilization=1, held=True,
+                                                          resets_at=int(time.time())+3600),
+                                                     dict(model="Sonnet", utilization=None, held=False)]),
                                   dict(name="delta", state="needs_login" if "fleet" in changed else "ok")])
         if path == "goals":
             return [dict(id=1, name="Coastal guide", state="active", bots=["cedar"], owner="bot:cedar",

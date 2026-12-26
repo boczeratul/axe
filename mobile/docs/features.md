@@ -62,7 +62,7 @@ Each overview follows server changes through the shared data hub. Its filters ar
 
 - **Tasks** shows counts, owner, label, search and sort controls and up to 200 matches. **Runs** combines the latest 100 task runs and 100 bot runs. Tap a task run to see its trace.
 - **Cost & Usage** shows estimated spend by model, runtime or bot. Tap a daily bar for the amount. **Attention** shows escalations and unrated cards. Both have 24-hour, 7-day and 30-day ranges.
-- **Services** opens the last 100 log lines under the service you tap. **Fleet** shows node load, runtime health and quotas.
+- **Services** opens the last 100 log lines under the service you tap. **Fleet** shows node load, runtime health and quotas. Fleet and Pulse list Claude model limits below the account quota when the server reports them. A model marked **out until** can be unavailable while other models on the same login remain ready.
 - **Goals** expands to show intent and budget. Switch to **Routines** for schedules and links to the latest tasks.
 - **Pulse** puts each live run on a line from its bot to its node. Tap a task line to open it. Filter by bot or scroll down for nodes, runtimes, 14 days of activity, tasks, services and routines. Reduce Motion keeps the dots still. The animation stops when you scroll past it or leave the view. While reconnecting, Pulse labels the last known work and pauses the dots.
 

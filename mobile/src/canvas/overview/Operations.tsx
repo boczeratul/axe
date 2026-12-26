@@ -16,6 +16,7 @@ import {
   runtimeStatus,
   pctText,
 } from "../../../../desktop/src/renderer/canvas/presets/fleet-model";
+import { modelLimits } from "../../../../desktop/src/renderer/canvas/presets/runtime-limits";
 import { plural } from "../../../../desktop/src/renderer/canvas/presets/pulse-model";
 import {
   serviceNodeLabel,
@@ -35,7 +36,7 @@ import {
 } from "../../../../desktop/src/renderer/canvas/presets/goals-model";
 import { relTime } from "../../../../packages/ui/src/components/ref-view";
 import { useView } from "../../session";
-import { Label, Hint, styles as s } from "../../ui";
+import { Label, Hint, styles as s, useColors } from "../../ui";
 import { Card } from "../common";
 import { matchesService } from "./filters";
 import {
@@ -313,6 +314,7 @@ export function Runtimes({
   now: number;
   count?: number;
 }) {
+  const c = useColors();
   return (
     <View style={{ gap: 12 }}>
       <FleetHeading title="Runtimes" count={count} />
@@ -353,6 +355,17 @@ export function Runtimes({
                       </Hint>
                     </View>
                   )}
+                  {modelLimits(r, now / 1000).map(({ model, pct, detail }) => (
+                    <View
+                      key={model}
+                      style={{ gap: 6, paddingHorizontal: k.space12px, paddingBottom: k.space12px }}
+                    >
+                      {pct != null && (
+                        <Meter value={pct} color={pct >= 92 ? c.danger : pct >= 80 ? c.warning : c.accent} />
+                      )}
+                      <Hint>{pct == null ? detail : `${pctText(pct)} quota used · ${detail}`}</Hint>
+                    </View>
+                  ))}
                 </Row>
               );
             })}

@@ -72,6 +72,11 @@ extension ChatTests {
                 if !showing(after, timeout: 16) { try await api("fixture/" + key) }
             }
             XCTAssertTrue(showing(after), name + " did not refresh")
+            if key == "fleet" || key == "pulse" {
+                XCTAssertTrue(showing("24% quota used"))
+                XCTAssertTrue(showing("100% quota used · Fable · out until"))
+                XCTAssertTrue(showing("Sonnet"))
+            }
             if key == "services" {
                 tap("service-trail-feed")
                 XCTAssertTrue(showing("Loaded 24 waypoints"))

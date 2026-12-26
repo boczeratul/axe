@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
+import { runtimesFrom } from "@axe-os/api-types";
+import { modelLimits } from "../../../../desktop/src/renderer/canvas/presets/runtime-limits";
 import type { TaskSummary, Ask, Goal, NodeSample } from "@axe-os/api-types";
 import { selectTasks, serviceSummaries, routineSummaries, type RunsListItem } from "@axe-os/data-hub";
 import { stateCounts } from "../../../../desktop/src/renderer/canvas/presets/tasks-model";
@@ -188,4 +190,34 @@ describe("store metadata only", () => {
       expect(validateTier2ViewSpec(msg, grants).ok).toBe(false);
     expect(isTouchScopeAuthorized("tasks", grants)).toBe(false);
   });
+});
+
+it("keeps a legacy runtime's account quota without adding model rows", () => {
+  const [runtime] = runtimesFrom({ runtimes: [{ name: "atlas", quota: { utilization: 0.24 } }] }).runtimes;
+  expect(modelLimits(runtime!, 100)).toEqual([]);
+  expect(runtime!.quota?.utilization).toBe(0.24);
+});
+
+it("separates held, timed and unmetered model windows without holding the login", () => {
+  const [runtime] = runtimesFrom({
+    runtimes: [
+      {
+        name: "atlas",
+        state: "ok",
+        model_limits: [
+          { model: "Fable", held: true, resets_at: 200, utilization: 1 },
+          { model: "Opus", held: false, resets_at: 400, utilization: 0 },
+          { model: "Sonnet", utilization: null },
+          null,
+        ],
+      },
+    ],
+  }).runtimes;
+  const rows = modelLimits(runtime!, 100);
+  expect(rows[0]).toMatchObject({ pct: 100, detail: expect.stringMatching(/^Fable · out until /) });
+  expect(rows[1]).toMatchObject({ pct: 0, detail: "Opus · resets in 5m" });
+  expect(rows[2]).toMatchObject({ pct: null, detail: "Sonnet" });
+  expect(rows).toHaveLength(3);
+  expect(modelLimits(runtime!, 201)[0]?.detail).not.toContain("out until");
+  expect(runtime!.state).toBe("ok");
 });
