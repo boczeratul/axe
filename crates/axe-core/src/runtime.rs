@@ -35,7 +35,7 @@ use serde_json::{json, Value};
 use crate::config::{expand_tilde, Config};
 use crate::failure::{Failure, AUTH_INVALID, OUT_OF_CREDIT, PROVIDER_UNAVAILABLE, QUOTA_EXHAUSTED};
 
-mod claude;
+pub(crate) mod claude;
 pub use claude::{listed_limits, model_notice_resolved, quota_from_log, ModelLimit};
 
 pub const OK: &str = "ok";

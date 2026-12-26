@@ -75,7 +75,7 @@
    share at a glance, never so wide it crowds the other columns. */
 .meters {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-1);
 }
 
 .quota {

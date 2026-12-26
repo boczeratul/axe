@@ -172,7 +172,9 @@ describe("runtimes view", () => {
     expect(modelBars(report, at, 10)?.[0]).toMatchObject({ held: false, note: "resets t200", meter: { text: "99%" } });
     limit.held = true;
     expect(modelBars(report, at, 10)?.[0]).toMatchObject({ held: true, note: "out until t200" });
+    expect(runtimeActions(report, true, 10).retry).toBe(true);
     expect(modelBars(report, at, 201)?.[0].held).toBe(false);
+    expect(runtimeActions(report, true, 201).retry).toBe(false);
     expect(quotaBar(report, at)?.meter.text).toBe("35%");
   });
 

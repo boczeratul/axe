@@ -89,6 +89,15 @@ fn reset(v: &Value) -> Option<i64> {
     Some(if t > 100_000_000_000 { t / 1000 } else { t })
 }
 
+/// When the failed run's quota is over: the rejected account window's own
+/// reset, never the model's. Without an account rejection, the headline's.
+pub(crate) fn retry_at(info: &Value) -> Option<i64> {
+    match account(info).filter(|q| q["status"] == "rejected") {
+        Some(q) => q["resets_at"].as_i64(),
+        None => reset(info),
+    }
+}
+
 fn account(info: &Value) -> Option<Value> {
     let windows = &info["unifiedWindows"];
     let kind = info["rateLimitType"].as_str();
@@ -163,7 +172,9 @@ pub fn quota_from_log(path: &Path) -> Option<Value> {
 
 impl Registry {
     /// Read all events so a later partial report cannot erase a claim.
-    /// The bool identifies a final model rejection for the failed-exit path.
+    /// The bool identifies a final model rejection for the failed-exit path:
+    /// false when an account window was rejected too and only that path's
+    /// default hold can cover it, as the report named no reset.
     pub fn record_claude(
         &mut self,
         name: &str,
@@ -195,7 +206,9 @@ impl Registry {
                         q["resets_at"] = old["resets_at"].clone();
                     }
                 }
-                if quota.as_ref().and_then(|old| quota_hold(old, now)) <= quota_hold(&q, now) {
+                let hold = quota_hold(&q, now);
+                scoped &= q["status"] != "rejected" || hold.is_some();
+                if quota.as_ref().and_then(|old| quota_hold(old, now)) <= hold {
                     quota = Some(q);
                 }
             }

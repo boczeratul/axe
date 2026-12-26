@@ -226,7 +226,7 @@ function RuntimeUse({ r, name, now }: { r: RuntimeReport; name: string; now: num
       {r.model_limits?.map((l) => {
         const reset = l.resets_at;
         const when = reset && l.held && reset > now
-          ? `out until ${new Date(reset * 1000).toLocaleString()}`
+          ? `out until ${clock(reset * 1000)}`
           : reset ? `resets in ${span(reset - now)}` : "";
         const detail = joined([l.model, when]);
         return l.utilization == null

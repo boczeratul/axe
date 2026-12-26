@@ -3397,9 +3397,12 @@ impl Gateway {
                         m.flags["nearly_out"].is_null() && m.flags["window"].as_i64() == window
                     }
             }) {
-                return Ok(
-                    json!({"sent": false, "reason": "this window's nearly-out card is open"}),
-                );
+                let reason = if nearly {
+                    "this window's nearly-out card is open"
+                } else {
+                    "this window's model-out card is open"
+                };
+                return Ok(json!({"sent": false, "reason": reason}));
             }
         }
         if a["state"] == crate::runtime::OK && !nearly {

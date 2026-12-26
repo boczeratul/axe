@@ -182,9 +182,13 @@ export function quotaBar(
   };
 }
 
+/** Whether a model is out now: a hold ends at its reset, before the next report says so. */
+const modelOut = (l: ModelLimit, now: number) => l.held && l.resets_at != null && l.resets_at > now;
+
 export function modelBars(r: RuntimeReport, at: (t: number) => string, now = Date.now() / 1000): QuotaBar[] | undefined {
-  return r.model_limits?.map(({ model, utilization, resets_at: reset, held }) => {
-    const out = held && reset != null && reset > now;
+  return r.model_limits?.map((l) => {
+    const { model, utilization, resets_at: reset } = l;
+    const out = modelOut(l, now);
     return {
       window: model,
       meter: {
@@ -246,7 +250,7 @@ export type RuntimeActions = {
 };
 
 /** A runtime's actions; none on a node without a runtime registry. */
-export function runtimeActions(r: RuntimeReport, managed: boolean): RuntimeActions {
+export function runtimeActions(r: RuntimeReport, managed: boolean, now = Date.now() / 1000): RuntimeActions {
   const none = { install: false, login: null, check: false, retry: false, upgrade: false, remove: false };
   if (!managed) return none;
   const credit = !!r.out_of_credit || (r.providers ?? []).some((p) => p.state === "out_of_credit");
@@ -258,7 +262,7 @@ export function runtimeActions(r: RuntimeReport, managed: boolean): RuntimeActio
     install: r.state === "not_installed",
     login: canLogin ? (r.state === "needs_login" ? "Log in" : again) : null,
     check: credit,
-    retry: !credit && (r.state === "limited" || r.state === "degraded" || (r.state === "ok" && !!r.model_limits?.some((l) => l.held))),
+    retry: !credit && (r.state === "limited" || r.state === "degraded" || (r.state === "ok" && !!r.model_limits?.some((l) => modelOut(l, now)))),
     // Upgrade a working CLI; a broken one is fixed by its login or install first.
     upgrade: r.state === "ok" && !r.pending,
     remove: true,

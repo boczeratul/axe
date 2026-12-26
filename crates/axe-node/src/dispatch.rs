@@ -839,33 +839,42 @@ impl Dispatcher {
                     .of(harness)
                     .filter(|r| r.providers() == held && self.can_run(&r.name, bot, false))
                     .collect();
+                let mut holds = Vec::new();
                 match siblings
                     .iter()
+                    .filter(|r| r.healthy(now))
                     .filter(|r| {
                         let with = c.with(&r.name, &r.harness, &r.providers());
-                        r.healthy(now)
-                            && r.model_hold(
-                                effective_model(
-                                    with.as_ref(),
-                                    profile,
-                                    c.is_task_use(with.as_ref()),
-                                ),
-                                now,
-                            )
-                            .is_none()
+                        let model =
+                            effective_model(with.as_ref(), profile, c.is_task_use(with.as_ref()));
+                        let hold = r.model_hold(model, now);
+                        holds.extend(hold.map(|l| (r.name.as_str(), l)));
+                        hold.is_none()
                     })
                     .min_by_key(|r| self.in_use(&r.name))
                 {
                     Some(other) => Ok(pick(other, c.why.clone())),
-                    None => Err(NoPick::Unhealthy {
-                        until: runtime::next_healthy_of(siblings.iter().copied(), now)
-                            .max(now + 60),
-                        note: format!(
-                            "{} {name}: no healthy {harness} runtime: {}",
-                            c.why,
-                            down_states(&siblings, None, now)
-                        ),
-                    }),
+                    None => {
+                        let mut out = vec![down_states(&siblings, None, now)];
+                        out.extend(
+                            (holds.iter())
+                                .map(|(name, l)| format!("{name} {}", l.describe(crate::bot::ts))),
+                        );
+                        Err(NoPick::Unhealthy {
+                            until: holds
+                                .iter()
+                                .filter_map(|(_, l)| l.resets_at)
+                                .chain([runtime::next_healthy_of(siblings.iter().copied(), now)])
+                                .min()
+                                .unwrap()
+                                .max(now + 60),
+                            note: format!(
+                                "{} {name}: no healthy {harness} runtime: {}",
+                                c.why,
+                                out.join(", ")
+                            ),
+                        })
+                    }
                 }
             }
             (None, _) => {
