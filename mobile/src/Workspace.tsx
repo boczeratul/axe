@@ -16,14 +16,11 @@ import {
   Keyboard,
   Linking,
   Settings,
-  Platform,
   Pressable,
   StyleSheet,
   View,
   useWindowDimensions,
-  type ViewProps,
 } from "react-native";
-import { requireNativeView } from "expo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isReadOnly, isThread, threadTitleProblem, type Chat, type ChatMessage } from "@axe-os/api-types";
 import { useSession, useView } from "./session";
@@ -38,18 +35,7 @@ import { Bar, Icon, Hint, Label, actionSheet, styles as s, useColors, problem } 
 import { Rail, Threads, title } from "./Rail";
 import { VoiceContext } from "./VoiceControls";
 import { Conversation } from "./Conversation";
-
-type Region = { x: number; y: number; width: number; height: number };
-const Regions =
-  Platform.OS === "ios"
-    ? requireNativeView<
-        ViewProps & {
-          divider: number[];
-          onResize: (e: { nativeEvent: { x: number } }) => void;
-          onRegion: (event: { nativeEvent: Region }) => void;
-        }
-      >("AxeLayout")
-    : null;
+import { Split, SplitPane, type Region } from "./Split";
 
 export default function Workspace({ link, disconnect }: { link: string; disconnect: () => void }) {
   const { hub, auth, canvas } = useSession();
@@ -325,7 +311,14 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const paneChat = thread ?? (pane?.kind === "chat" ? pane.chat : undefined);
   const gesture = useRef(0);
   return (
-    <View
+    <Split
+      divider={
+        adjustable
+          ? { min: leftEdge + min, x: leftEdge + left, max: leftEdge + max, end: leftEdge + space, space }
+          : undefined
+      }
+      commit={resize}
+      onRegion={setRegion}
       style={[s.flex, usable]}
       onTouchStart={(e) => {
         gesture.current = e.nativeEvent.pageX;
@@ -385,7 +378,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
           </View>
         )}
         {main && (
-          <Animated.View
+          <SplitPane
             key={"main-" + main.id}
             accessibilityElementsHidden={!chat || !visible.main || drawer}
             pointerEvents={chat && visible.main ? "auto" : "none"}
@@ -463,10 +456,11 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                 jump={jump}
               />
             </Surface>
-          </Animated.View>
+          </SplitPane>
         )}
         {chat && companion.content && (
-          <Animated.View
+          <SplitPane
+            sidebar
             key={"sidebar-" + chat.id}
             accessibilityElementsHidden={!visible.thread || drawer}
             pointerEvents={visible.thread ? "auto" : "none"}
@@ -539,7 +533,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                 />
               </Surface>
             )}
-          </Animated.View>
+          </SplitPane>
         )}
         {displayed && (
           <View style={[s.flex, { marginLeft: split ? (vertical?.width ?? 0) : 0 }]}>
@@ -577,39 +571,6 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
           </Animated.View>
         </View>
       )}
-      {adjustable && (
-        <View
-          pointerEvents="none"
-          accessible
-          accessibilityRole="adjustable"
-          accessibilityLabel="Threads sidebar width"
-          accessibilityValue={{ text: Math.round((100 * (space - left)) / space) + "%" }}
-          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-          onAccessibilityAction={(e) =>
-            resize(leftEdge + left + (e.nativeEvent.actionName === "increment" ? -24 : 24))
-          }
-          style={{
-            position: "absolute",
-            left: leftEdge + left - 22,
-            width: 44,
-            top: 0,
-            bottom: 0,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <View style={{ width: 4, height: 36, borderRadius: 2, backgroundColor: c.sub }} />
-        </View>
-      )}
-      {Regions && (
-        <Regions
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}
-          divider={adjustable ? [leftEdge + min, leftEdge + left, leftEdge + max] : []}
-          onResize={(e) => resize(e.nativeEvent.x)}
-          onRegion={(e) => setRegion(e.nativeEvent)}
-        />
-      )}
-    </View>
+    </Split>
   );
 }

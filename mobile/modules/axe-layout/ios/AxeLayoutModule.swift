@@ -18,12 +18,17 @@ public class AxeLayoutModule: Module {
 final class RegionView: ExpoView, UIGestureRecognizerDelegate {
   let onResize = EventDispatcher()
   private let guide = UIView()
+  private var grabOffset: CGFloat = 0
   private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(drag))
   private lazy var reset = UITapGestureRecognizer(target: self, action: #selector(restore))
   // Left limit, current position, right limit, in workspace points.
   var divider: [CGFloat] = [] {
     didSet {
       guard oldValue != divider else { return }
+      // A live layout echoes the current x. Only a change in the limits
+      // (including a fold or dismissal) should interrupt the recognizer.
+      if divider.count == 3 && oldValue.count == 3 &&
+          oldValue[0] == divider[0] && oldValue[2] == divider[2] { return }
       guide.removeFromSuperview()
       pan.isEnabled = false
       pan.isEnabled = divider.count == 3
@@ -48,7 +53,9 @@ final class RegionView: ExpoView, UIGestureRecognizerDelegate {
   // Observe the strip on the window so normal touches hit the views below.
   func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
     let point = touch.location(in: self)
-    return divider.count == 3 && bounds.contains(point) && abs(point.x - divider[1]) <= 22
+    guard divider.count == 3, bounds.contains(point), abs(point.x - divider[1]) <= 22 else { return false }
+    if recognizer === pan { grabOffset = point.x - divider[1] }
+    return true
   }
 
   override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
@@ -61,7 +68,7 @@ final class RegionView: ExpoView, UIGestureRecognizerDelegate {
 
   @objc private func drag() {
     guard divider.count == 3 else { return }
-    let x = min(divider[2], max(divider[0], divider[1] + pan.translation(in: self).x))
+    let x = min(divider[2], max(divider[0], pan.location(in: self).x - grabOffset))
     switch pan.state {
     case .began, .changed:
       if pan.state == .began {
@@ -71,11 +78,13 @@ final class RegionView: ExpoView, UIGestureRecognizerDelegate {
         addSubview(guide)
       }
       guide.frame = CGRect(x: x - 1, y: 0, width: 2, height: bounds.height)
+      onResize(["x": x, "moving": true])
     case .ended:
       guide.removeFromSuperview()
       onResize(["x": x])
     default:
       guide.removeFromSuperview()
+      onResize(["x": divider[1], "cancelled": true])
     }
   }
 

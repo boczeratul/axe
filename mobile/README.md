@@ -34,7 +34,7 @@ The app saves the connection and drafts in the iOS Keychain. To clear them, tap 
 
 Tap **Threads** to toggle the right sidebar. Choose a thread, then tap its back arrow to return to the same list and filter. The × closes the sidebar. Opening the list replaces Canvas on screen and keeps its tabs.
 
-Below 640 safe points, the list and thread use the whole page. Swipe from the left edge to return to the chat. At 640 points the chat and sidebar share the screen. At 1,000 points Chats also stays visible on the left. Drag the divider to resize the sidebar, or double-tap to restore equal widths. VoiceOver users can adjust **Threads sidebar width** by swiping up or down. Each pane keeps at least 320 safe points on a flat display. The app remembers the proportion on this device. A reserved fold takes precedence.
+Below 640 safe points, the list and thread use the whole page. Swipe from the left edge to return to the chat. At 640 points the chat and sidebar share the screen. At 1,000 points Chats also stays visible on the left. Drag the divider and both panes reflow as you move, whether the sidebar shows the list or a thread. Release to save the new split, or double-tap to restore equal widths. VoiceOver users can adjust **Threads sidebar width** by swiping up or down. Each pane keeps at least 320 safe points on a flat display. The app remembers the proportion on this device. A reserved fold takes precedence.
 
 ## Canvas and the Control Plane
 

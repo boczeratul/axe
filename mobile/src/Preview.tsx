@@ -1,6 +1,7 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { SymbolView } from "expo-symbols";
+import { Resizing } from "./Split";
 import { fade, minimumCap, needsToggle } from "./collapse";
 import { metrics as k } from "./tokens";
 import { Label, styles as s, useColors } from "./ui";
@@ -27,8 +28,15 @@ export function Preview({
   const c = useColors();
   const { cap, expanded, toggle } = useContext(Previews)!;
   const [height, measure] = useState(0);
+  const resizing = useContext(Resizing);
+  const natural = useRef(0);
+  // Keep the current clipping decision while text rewraps. Only the last
+  // measurement matters, including when the gesture is cancelled.
+  useLayoutEffect(() => {
+    if (!resizing) measure(natural.current);
+  }, [resizing]);
   const open = expanded.has(id);
-  const long = needsToggle(height, cap);
+  const long = open || needsToggle(height, cap);
   const clipped = !open && long;
   const label = open ? "Show less" : "Show more";
   return (
@@ -38,13 +46,14 @@ export function Preview({
       <View
         accessible={clipped}
         accessibilityLabel={clipped ? text.trim().slice(0, 120) || "Attachments" : undefined}
-        style={!open ? { maxHeight: long || height <= cap ? cap : height, overflow: "hidden" } : undefined}
+        style={!open ? { maxHeight: long ? cap : Math.max(cap, height), overflow: "hidden" } : undefined}
       >
         <View
           onLayout={(e) => {
             const next = e.nativeEvent.layout.height;
             // No second render for ordinary rows, even on the shortest pane.
-            if (next > minimumCap || height) measure(next > minimumCap ? next : 0);
+            natural.current = next > minimumCap ? next : 0;
+            if ((!resizing || !height) && natural.current !== height) measure(natural.current);
           }}
           style={{ flexShrink: 0, gap: 4 }}
           accessibilityElementsHidden={clipped}

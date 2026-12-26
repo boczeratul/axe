@@ -271,6 +271,10 @@ function History({
         testID={"history-" + chat.id}
         ref={list}
         inverted
+        // Both panes rewrap every mounted row during a drag. Keep two
+        // screens of overscan on each side instead of the default ten.
+        windowSize={5}
+        initialNumToRender={6}
         data={messages}
         keyExtractor={(m) => String(m.id)}
         keyboardDismissMode="interactive"
