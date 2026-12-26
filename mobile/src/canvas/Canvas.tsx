@@ -101,7 +101,10 @@ export function Canvas({
     if (!next.tabs.length) back();
   };
   return (
-    <View style={[s.flex, { backgroundColor: c.overlay }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <View
+      style={[s.flex, { backgroundColor: c.overlay }]}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+    >
       <Bar style={{ backgroundColor: c.nav }}>
         <Icon name="chevron.left" label={thread ? "Show thread" : "Back to chats"} onPress={back} />
         <ScrollView
@@ -205,7 +208,12 @@ export function Canvas({
                     },
                   ]}
                 >
-                  <ViewerPane pane={pane} change={(v) => patch(pane.id, v)} follow={follow} />
+                  <ViewerPane
+                    focused={i === tab.focus}
+                    pane={pane}
+                    change={(v) => patch(pane.id, v)}
+                    follow={follow}
+                  />
                 </View>
               </View>
             );

@@ -1,3 +1,4 @@
+import { Widget } from "./Widget";
 import { Surface } from "../Surface";
 import { metrics as k } from "../tokens";
 import { useEffect, useState } from "react";
@@ -10,8 +11,8 @@ import {
 import { useSession, useView } from "../session";
 import { Filter } from "../Rail";
 import { Bar, Icon, Label, Hint, useColors, styles as s } from "../ui";
-import { Action, Card, Notice, body, type Viewer } from "./common";
-import { overviews, widgetInfo, type Overview } from "./catalog";
+import { Action, Notice, type Viewer } from "./common";
+import { overviews, storeManifest, widgetInfo, type Overview } from "./catalog";
 import { route, type Resource } from "./links";
 
 function Result({
@@ -124,7 +125,7 @@ export function Picker({ open, close }: { open: (r: Resource) => void; close: ()
                 open={open}
               />
             )}
-            {widgets.length > 0 && <Hint style={{ marginTop: 12 }}>Store widgets · details only on iOS</Hint>}
+            {widgets.length > 0 && <Hint style={{ marginTop: 12 }}>Store widgets</Hint>}
             {widgets.map((w) => (
               <Result
                 key={w.id}
@@ -150,7 +151,12 @@ export function Picker({ open, close }: { open: (r: Resource) => void; close: ()
   );
 }
 
-export function WidgetPane({ resource: { id }, view, change }: Viewer<"widget">) {
+export function WidgetPane(props: Viewer<"widget">) {
+  const {
+    resource: { id },
+    view,
+    change,
+  } = props;
   const path = storeWidgetManifestPath(id);
   const listing = useView({ kind: "docs.list", prefix: "widgets" });
   const detail = useView({ kind: "doc.detail", path });
@@ -171,22 +177,24 @@ export function WidgetPane({ resource: { id }, view, change }: Viewer<"widget">)
         text={listing.error || detail.error || (detail.status === "ready" ? "Invalid widget manifest." : null)}
       />
     );
+  const manifest = storeManifest(id, detail.doc?.content);
+  if (!manifest || manifest.entry.kind !== "blob") return <Notice text="Invalid widget manifest." />;
+  if (first && first !== revision)
+    return (
+      <View style={s.flex}>
+        <Notice text={current.title + " · " + current.version} />
+        <Action
+          title="Update available"
+          onPress={() => change({ version: revision, widgetState: undefined })}
+        />
+      </View>
+    );
   return (
-    <ScrollView contentContainerStyle={body}>
-      <Card>
-        <Hint>Store widget</Hint>
-        <Label style={s.title}>{current.title}</Label>
-        <Hint>
-          widget:{id} · {current.version}
-        </Hint>
-        {first && first !== revision && (
-          <Action title="Update available" onPress={() => change({ version: revision })} />
-        )}
-        <Label>
-          Open this widget in Axe Desktop. iOS can show its details, but can’t enforce the same network
-          restrictions.
-        </Label>
-      </Card>
-    </ScrollView>
+    <Widget
+      key={revision + JSON.stringify(manifest.requestedCapabilities)}
+      {...props}
+      manifest={manifest}
+      hash={manifest.entry.ref.slice(5)}
+    />
   );
 }

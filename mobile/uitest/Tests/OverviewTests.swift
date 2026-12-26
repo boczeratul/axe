@@ -22,6 +22,40 @@ extension ChatTests {
         XCTAssertEqual(field.value as? String, text)
     }
 
+    func testStoreWidgets() async throws {
+        guard ProcessInfo.processInfo.environment["FIXTURE_WIDGETS"] != nil else { throw XCTSkip("Use --widgets") }
+        guard #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge else { throw XCTSkip("Use Duo") }
+        for theme in ["dark", "light"] {
+            app.terminate()
+            hinge.angle = 0
+            XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
+            connect()
+            if control("Back to chats").exists { tap("Back to chats") }
+            if !control("widget:svcmap").exists { tap("chat-1") }
+            for id in ["svcmap", "axe-pulse"] {
+                for folded in [true, false] {
+                    hinge.angle = folded ? 0 : .pi
+                    try await Task.sleep(for: .seconds(1))
+                    tap("widget:" + id)
+                    let name = id + (folded ? "-folded-" : "-unfolded-") + theme
+                    let target = app.webViews.descendants(matching: .any)
+                        .matching(NSPredicate(format: "label CONTAINS %@", id == "svcmap" ? "Trail gateway" : "Map the coastal trail")).firstMatch
+                    XCTAssertTrue(target.waitForExistence(timeout: 10))
+                    try await Task.sleep(for: .seconds(1))
+                    shot(name)
+                    if id == "axe-pulse" {
+                        for _ in 0..<5 where !target.isHittable { app.webViews.firstMatch.swipeUp() }
+                    }
+                    target.tap()
+                    XCTAssertTrue(showing(id == "svcmap" ? "Sample reading" : "Check the trail before Saturday"))
+                    shot(name + "-tap")
+                    tap("Close preview")
+                }
+                hinge.angle = 0
+            }
+        }
+    }
+
     func testOverviews() async throws {
         guard ProcessInfo.processInfo.environment["FIXTURE_OVERVIEWS"] != nil else { throw XCTSkip("Use --overviews") }
         if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = 0 }
@@ -31,8 +65,8 @@ extension ChatTests {
         tap("chat-1")
         for id in ["distance", "unsafe"] {
             tap("widget:" + id)
-            XCTAssertTrue(showing("Open this widget in Axe Desktop"))
-            XCTAssertFalse(app.webViews.firstMatch.exists)
+            XCTAssertTrue(showing(id == "distance" ? "Twelve miles" : "Blocked requests"))
+            XCTAssertTrue(app.webViews.firstMatch.exists)
             shot("Widget " + id)
             tap("Close preview")
         }
@@ -108,7 +142,7 @@ extension ChatTests {
         tap("Close pane")
         searchCanvas("distance")
         tap("pick-Trail distance")
-        XCTAssertTrue(showing("Open this widget in Axe Desktop"))
+        XCTAssertTrue(showing("Twelve miles"))
         try await api("fixture/update")
         XCTAssertTrue(showing("Update available"))
         shot("Update available")

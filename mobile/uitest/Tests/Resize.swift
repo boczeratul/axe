@@ -18,8 +18,15 @@ extension ChatTests {
         let grip = control("Threads sidebar width")
         grip.doubleTap()
         let input = control("compose-chat-1")
+        // Finish the previous case's draft on the isolated loopback fixture.
+        let previous = control("send-chat-1")
+        if previous.exists && previous.isHittable {
+            previous.tap()
+            XCTAssertTrue(previous.waitForNonExistence(timeout: 5))
+        }
         input.tap()
         input.typeText("Trail draft")
+        XCTAssertEqual(input.value as? String, "Trail draft")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         let main = control("history-1")
         let list = control("thread-list")

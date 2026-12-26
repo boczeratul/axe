@@ -1,5 +1,7 @@
 """Synthetic operations on the loopback relay. No worker or live instance."""
 import datetime
+import os
+from pathlib import Path
 import json
 import time
 import urllib.parse
@@ -14,8 +16,9 @@ def seed(fixture, work):
         fixture("task", "add", "--owner", "bot:cedar", "--title", title)
     for name, title, js in [
         ("distance", "Trail distance", "export function mount(root) {root.textContent='Twelve miles'}"),
-        ("unsafe", "Untrusted example", """export function mount() {
-            fetch('/widget-network');
+        ("unsafe", "Untrusted example", """export function mount(root) {
+            root.textContent='Blocked requests';
+            fetch('/widget-network').catch(()=>{});
             window.top.postMessage({type:'hub_action', payload:'x'.repeat(70000)}, '*');
             window.location.href = '/widget-navigation';
         }"""),
@@ -32,6 +35,22 @@ def seed(fixture, work):
         fixture("doc", "set", "widgets/" + name + "/manifest.json", text=json.dumps(manifest))
         if name == "distance":
             (work / "updated.json").write_text(json.dumps(dict(manifest, version="1.1.0")))
+    if os.getenv("AXE_WIDGET_FIXTURES"):
+        folder = Path(os.environ["AXE_WIDGET_FIXTURES"])
+        for name in ("svcmap", "axe-pulse"):
+            raw = (folder / (name + ".json")).read_text()
+            sha = fixture("blob", "add", str(folder / (name + ".js")))
+            assert json.loads(raw)["entry"]["ref"] == "blob:" + sha
+            fixture("doc", "set", "widgets/" + name + "/manifest.json", text=raw)
+        nodes = [dict(id=i, kind=k, name=n, st="ok", why="Sample reading", m=dict(cpu=25, mem=42, disk=38))
+                 for i,k,n in [("edge", "edge", "Trail gateway"), ("host:core","host","Atlas"),
+                               ("host:backoffice","host","Harbor"), ("host:ridge","host","Ridge"),
+                               ("store","db","Trail archive")]]
+        links = [dict(st="ok", basis="measured", **{"from":a, "to":b}) for a,b in
+                 [("edge","host:core"), ("edge","host:backoffice"), ("host:core","host:ridge"), ("host:ridge","store")]]
+        data = dict(at=stamp(), envs={k:dict(nodes=nodes, links=links) for k in ("prod","dev","staging")})
+        fixture("doc", "set", os.environ["AXE_WIDGET_MAP_DOC"], text=json.dumps(data))
+        fixture("chat", "send", "cedar", "Sample widgets", "--ref", "widget:svcmap", "--ref", "widget:axe-pulse")
     fixture("chat", "send", "cedar", "Trail tools", "--ref", "widget:distance", "--ref", "widget:unsafe")
 
 
@@ -92,7 +111,7 @@ class Samples:
         if path == "nodes":
             return [dict(name="ridge", connected=True, state="active")]
         if path == "node/metrics":
-            sample = dict(cpu_percent=38, cpu_cores=8, mem_used_bytes=7*2**30, mem_total_bytes=16*2**30,
+            sample = dict(load1=1.2, load5=1.1, load15=1.0, cpu_percent=38, cpu_cores=8, mem_used_bytes=7*2**30, mem_total_bytes=16*2**30,
                           disk_total_bytes=128*2**30, disk_free_bytes=72*2**30, node_version="1.2.0",
                           runs=dict(task={"bot:cedar": 1}, bot={"bot:cedar": int("pulse" in changed)}))
             return dict(node="ridge", current=sample, points=[], server_version="1.2.0")

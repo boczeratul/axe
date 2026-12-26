@@ -119,8 +119,15 @@ extension ChatTests {
         XCTAssertEqual(app.sheets.count, 0)
         XCTAssertTrue(main.isHittable)
         XCTAssertLessThan(main.frame.maxX, list.frame.minX)
+        // Finish the previous case's draft on the isolated loopback fixture.
+        let previous = control("send-chat-1")
+        if previous.exists && previous.isHittable {
+            previous.tap()
+            XCTAssertTrue(previous.waitForNonExistence(timeout: 5))
+        }
         main.tap()
         main.typeText("Main draft")
+        XCTAssertEqual(main.value as? String, "Main draft")
         tap("Include archived")
         let filter = app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Filter'")).firstMatch
         filter.tap()

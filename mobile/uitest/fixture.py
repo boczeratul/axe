@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 
 from overviews import Samples, seed
-samples = Samples() if "--overviews" in sys.argv else None
+samples = Samples() if "--overviews" in sys.argv or "--widgets" in sys.argv else None
 
 work = pathlib.Path(sys.argv[1])
 port = int(sys.argv[2])

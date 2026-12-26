@@ -14,22 +14,25 @@ export const overviews = {
 export type Overview = keyof typeof overviews;
 export type WidgetInfo = { id: string; title: string; version: string; revision: string };
 
-// The native viewer only accepts display metadata. Never hand a bundle, its
-// URL, schema, defaults, capabilities or a message channel to a web view.
-export function widgetInfo(id: string, content?: string): WidgetInfo | null {
+export function storeManifest(id: string, content?: string) {
   if (!isStoreWidgetId(id) || !content || content.length > 65536) return null;
   try {
     const result = validateManifest(JSON.parse(content));
     if (!result.ok) return null;
     const m = result.value;
     if (m.id !== id || m.source !== "store" || m.entry.kind !== "blob") return null;
-    return {
-      id,
-      title: m.title.trim().slice(0, 140),
-      version: m.version,
-      revision: m.version + "@" + m.entry.ref.slice(5),
-    };
+    return m;
   } catch {
     return null;
   }
+}
+export function widgetInfo(id: string, content?: string): WidgetInfo | null {
+  const m = storeManifest(id, content);
+  if (!m || m.entry.kind !== "blob") return null;
+  return {
+    id,
+    title: m.title.trim().slice(0, 140),
+    version: m.version,
+    revision: m.version + "@" + m.entry.ref.slice(5),
+  };
 }
