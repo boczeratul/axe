@@ -49,7 +49,7 @@ a phone each runtime is a card with the same facts and actions:
   and a working one offers *Add provider* for one more key. A provider
   login is `"method": "api_key", "provider": <id>`, as `axe runtimes login
   --provider`.
-- *Check* when it is out of credit, *Retry* when it is limited or degraded
+- *Check* when it is out of credit, *Retry* when it is limited, degraded or has a held model
   (see [Runtimes](../concepts/runtimes.md), Retrying).
 - *Upgrade* when it is working (`POST /api/runtimes/upgrade` with
   `{"runtime": <name>}`, as `axe runtimes upgrade <runtime>`): its CLI moves
@@ -70,9 +70,10 @@ name (`Week`, `5-hour`, `Week (Opus)`, with the model group where it has one:
 is full in the danger color, `100% used · limit reached`. A spend-metered
 runtime shows its spend this week with no bar (it has no limit); a runtime
 whose harness reports none, or whose report is not current (failing, needs
-login), shows `–`. One window is kept per runtime: a Claude runtime shows
-its week or its five hours, whichever its last run reported; Codex and
-Antigravity, the most used of theirs.
+login), shows `–`. Claude shows the account bar first, then each known model limit
+with its share and reset. A working login can show Fable at 100% with
+*out until* and a time. Other models remain available. *Retry* clears all
+model holds on that login. Codex and Antigravity show their most used window.
 
 **Web logins** (`POST /api/runtimes/<name>/login` with `"via": "web"`,
 `runtime_login` and `LoginVia` in `server.rs`) send nothing to Telegram; the

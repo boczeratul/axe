@@ -582,6 +582,7 @@ enum SourceFile {
   SOURCE_FILE_AXE_SERVER_SERVER_COMPRESS_RS = 173 [(name) = "axe-server/server/compress.rs"];
   SOURCE_FILE_AXE_CORE_NOTIFICATION_NOTICES_RS = 174 [(name) = "axe-core/notification/notices.rs"];
   SOURCE_FILE_AXE_CORE_TELEMETRY_TIMING_RS = 175 [(name) = "axe-core/telemetry/timing.rs"];
+  SOURCE_FILE_AXE_CORE_RUNTIME_CLAUDE_RS = 176 [(name) = "axe-core/runtime/claude.rs"];
 }
 
 // A call from Axe (macOS)'s window to the app's core.

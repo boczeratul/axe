@@ -1471,6 +1471,7 @@
       "axe-core/run_meta.rs",
       "axe-core/run_roots.rs",
       "axe-core/runtime.rs",
+      "axe-core/runtime/claude.rs",
       "axe-core/runtime_config.rs",
       "axe-core/runtime_views.rs",
       "axe-core/schedule.rs",

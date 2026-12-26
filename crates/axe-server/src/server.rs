@@ -1107,6 +1107,12 @@ fn runtime_config_view(
                     v[k] = x;
                 }
             }
+            if let Some(limits) = seen
+                .and_then(|s| t.listed(&s.view))
+                .and_then(|r| r.get("model_limits"))
+            {
+                v["model_limits"] = limits.clone();
+            }
             if t.session {
                 v["session"] = json!(true);
             }
@@ -1235,7 +1241,12 @@ fn unplaced(
     let runtime = session.and_then(|s| {
         let list = seen.view.runtimes.as_deref().unwrap_or_default();
         crate::runtime::resolve_listed(list, &s.agent)
-            .filter(|r| crate::runtime::listed_runs(r, None, now))
+            .filter(|r| {
+                crate::runtime::listed_runs(r, None, now)
+                    && !crate::runtime::listed_limits(r)
+                        .iter()
+                        .any(|l| l.holds(plan.model_on(node, r, None).as_deref(), now))
+            })
             .and_then(|r| r["name"].as_str().map(String::from))
     });
     if let Some(r) = runtime {

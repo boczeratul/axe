@@ -1166,9 +1166,11 @@ axe rc watch companion.form --json           # NDJSON stream for one path
     harness reported none), `in_use` (live runs) and `until` (when an
     unhealthy runtime is expected back), as `runtimesFrom` in
     `packages/api-types/src/index.ts` reads them. The node keeps one
-    quota window per runtime (the last Claude Code reported, the most used
-    of Codex's and Antigravity's), so a widget gets one bar, not both the
-    5-hour and the weekly. `stats.attention` takes `since`, `until`,
+    account window per runtime. Pulse shows that bar first, then the optional
+    `model_limits` array from Claude. Each entry has `model` (family name),
+    `utilization` (share used, 0–1 or null), `resets_at` (Unix seconds or
+    null) and `held` (only this family is out until the reset). A runtime
+    can be healthy with a held model. Older nodes omit the array. `stats.attention` takes `since`, `until`,
     `bot`, `stepDays`, `tz` and `heatmapDays` (sent as `step_days`, `tz`
     and `heatmap_days`), so a widget can ask for the same day x hour
     `heatmap` the control plane's Attention tab draws
