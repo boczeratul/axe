@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "Axe",
+    "slug": "axe-mobile",
+    "version": "0.1.0",
+    "scheme": ["axe-desktop", "axe", "axe-desktop-edge"],
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "io.axe-os.mobile",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": ["tg"],
+        "NSSpeechRecognitionUsageDescription": "Turn speech into a draft on this device. Audio stays on this device.",
+        "NSLocalNetworkUsageDescription": "Connect to your Axe server on the local network.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true,
+          "NSAllowsArbitraryLoadsInWebContent": true
+        }
+      }
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false,
+          "microphonePermission": "Record your voice to dictate a draft. Audio stays on this device.",
+          "photosPermission": "Choose photos to attach to messages."
+        }
+      ]
+    ],
+    "icon": "../desktop/build/icons/1024x1024.png"
+  }
+}

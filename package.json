@@ -5,7 +5,8 @@
   "workspaces": [
     "packages/*",
     "web",
-    "desktop"
+    "desktop",
+    "mobile"
   ],
   "scripts": {
     "lint": "npm run lint --workspaces --if-present",
