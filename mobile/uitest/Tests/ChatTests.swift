@@ -61,10 +61,10 @@ final class ChatTests: XCTestCase {
     }
 
     @discardableResult
-    func api(_ path: String, _ body: [String: Any]? = nil) async throws -> [String: Any] {
+    func api(_ path: String, _ body: [String: Any]? = nil, method: String = "POST") async throws -> [String: Any] {
         var request = URLRequest(url: URL(string: server + "/api/" + path)!)
         if let body {
-            request.httpMethod = "POST"
+            request.httpMethod = method
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
