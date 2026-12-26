@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Chat, BotSummary } from "@axe-os/api-types";
-import { sections, botInitials, subtitle, title } from "./railModel";
+import { sections, botInitials, subtitle, threadsButton, title } from "./railModel";
 
 function chat(id: number, principals = ["owner", "bot:cedar"], patch: Partial<Chat> = {}): Chat {
   return {
@@ -14,6 +14,21 @@ function chat(id: number, principals = ["owner", "bot:cedar"], patch: Partial<Ch
   } as Chat;
 }
 const pair = ["bot:maple", "bot:pine"];
+it.each([
+  [0, undefined],
+  [1, "1"],
+  [12, "12"],
+  [99, "99"],
+  [100, "99+"],
+] as const)("shows only the thread unread count (%i) and speaks the full number", (unread, badge) => {
+  const patch = { unread: 7, thread_summary: { total: 1, unread, working: 0 } };
+  expect(threadsButton(chat(1, undefined, patch))).toEqual({
+    label: unread ? `Threads, ${unread} unread` : "Threads",
+    badge,
+  });
+  expect(threadsButton(chat(2, pair, patch))).toEqual({ label: "Threads" });
+});
+
 it("ranks unread including thread rollups, fresh bots, then counted bot pairs by recency and id", () => {
   const { rows, count } = sections(
     [

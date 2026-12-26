@@ -1,6 +1,54 @@
 import XCTest
 
 extension ChatTests {
+    func testBadge() async throws {
+        guard #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge else {
+            throw XCTSkip("Requires a folding simulator")
+        }
+        hinge.angle = 0
+        XCUIDevice.shared.orientation = .portrait
+        let body = ["actor": "bot:cedar", "client": "fixture", "text": "North ridge forecast"]
+        let root = try await api("chats/1/messages", body)
+        let mid = try XCTUnwrap(root["id"] as? Int)
+        let thread = try await api("chats/1/messages/\(mid)/thread", ["title": "Weather updates"])
+        let id = try XCTUnwrap(thread["id"] as? Int)
+        connect()
+        tap("chat-1")
+        let button = control("Threads")
+        func check(_ label: String) {
+            XCTAssertTrue(button.wait(for: \.label, toEqual: label, timeout: 8), button.label)
+        }
+        check("Threads")
+        let initial = button.frame
+        let reply = ["actor": "bot:cedar", "client": "fixture", "text": "Clear skies"]
+        try await api("chats/\(id)/messages", reply)
+        check("Threads, 1 unread")
+        XCTAssertEqual(initial, button.frame)
+        capture("Threads folded 1")
+        try await api("chats/1/messages", ["actor": "bot:cedar", "client": "fixture", "text": "Trail map ready"])
+        XCTAssertTrue(app.staticTexts["Trail map ready"].waitForExistence(timeout: 6))
+        XCTAssertEqual(button.label, "Threads, 1 unread")
+        var last = 0
+        for _ in 2...12 {
+            let message = try await api("chats/\(id)/messages", reply)
+            last = try XCTUnwrap(message["id"] as? Int)
+        }
+        check("Threads, 12 unread")
+        capture("Threads folded 12")
+        hinge.angle = .pi
+        XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 6))
+        checkTargets(["Canvas", "Threads"])
+        capture("Threads unfolded 12")
+        try await api("chats/\(id)/read", ["seq": last])
+        check("Threads")
+        try await api("chats/\(id)/messages", reply)
+        check("Threads, 1 unread")
+        capture("Threads unfolded 1")
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.2)).tap()
+        tap("thread-\(id)")
+        check("Threads")
+    }
+
     func testThreadInsets() async throws {
         guard #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge else {
             throw XCTSkip("Requires a folding simulator")
