@@ -882,6 +882,8 @@ export type ChatSurfaceProps = {
   threadFocus?: boolean;
   /** Shows the thread bar's focus button (Full chat): toggles `threadFocus`. */
   onThreadFocus?: (on: boolean) => void;
+  /** A message of the chat or its open thread to scroll to; a new object is a new jump. */
+  jumpTo?: { chat: number; id: number; n: number } | null;
   /** A new profile's only chat, on this Mac or elsewhere: it greets. */
   greet?: "local" | "remote";
   /** A strip under the header, above the messages. */
@@ -911,6 +913,7 @@ export function ChatSurface({
   splitSurface = false,
   threadFocus = false,
   onThreadFocus,
+  jumpTo = null,
   greet,
   notice,
 }: ChatSurfaceProps) {
@@ -939,7 +942,12 @@ export function ChatSurface({
     if (rootMissing && rootId !== null) void hubLoadUntil(api, chat.id, rootId).catch(() => {});
   }, [api, chat.id, rootId, rootMissing]);
   // A jump belongs to its chat: a later chat's list never replays it.
-  const [jump, setJump] = useState<(Jump & { chat: number }) | null>(null);
+  const [jump, setJump] = useState<(Jump & { chat: number }) | null>(jumpTo);
+  const [hostJump, setHostJump] = useState(jumpTo);
+  if (jumpTo !== hostJump) {
+    setHostJump(jumpTo);
+    if (jumpTo) setJump(jumpTo);
+  }
   const showInChat = (id: number) => {
     // Narrow, the thread covers the chat: back to it first.
     const resizer = surface.current?.querySelector<HTMLElement>('[data-testid="thread-resizer"]');
@@ -1277,6 +1285,7 @@ export function ChatSurface({
             empty="No replies yet"
             root={root && { chat, m: root, readOnly, quoted: parent.data?.find((m) => m.id === root.reply_to) }}
             onShowInChat={showInChat}
+            jump={shown.thread && jump?.chat === shown.thread.id ? jump : null}
           />
           <div className={styles.dock} data-variant="thread">
             {!threadReadOnly && shown.thread && <StatusLine chat={shown.thread} bot={title} />}

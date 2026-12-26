@@ -276,6 +276,7 @@ enum Operation {
   OPERATION_TELEMETRY_MAX = 256 [(name) = "telemetry.max"];
   OPERATION_TASK_STATES = 257 [(name) = "task.states"];
   OPERATION_RC_RUN = 258 [(name) = "rc.run"];
+  OPERATION_RC_ASK = 259 [(name) = "rc.ask"];
 }
 
 // The kind of address a request went to. `:id` stands for whatever was there; the real value is never sent.
@@ -737,6 +738,8 @@ enum Channel {
   CHANNEL_START_SETUP = 145 [(name) = "start-setup"];
   CHANNEL_FINISH_SETUP = 146 [(name) = "finish-setup"];
   CHANNEL_PICK_FOLDER = 147 [(name) = "pick-folder"];
+  CHANNEL_RC_ANSWER = 148 [(name) = "rc-answer"];
+  CHANNEL_RC_ANSWER_TYPING = 149 [(name) = "rc-answer-typing"];
 }
 
 // What you did to the data the window shows.
@@ -1150,6 +1153,12 @@ enum Control {
   CONTROL_SETTINGS_INSTALL_CLI = 375 [(name) = "settings-install-cli"];
   CONTROL_SIGNIN = 376;
   CONTROL_STARTING = 377;
+  CONTROL_RC_HIGHLIGHT = 378 [(name) = "rc-highlight"];
+  CONTROL_RC_HIGHLIGHT_CAPTION = 379 [(name) = "rc-highlight-caption"];
+  CONTROL_RC_QUESTION = 380 [(name) = "rc-question"];
+  CONTROL_RC_QUESTION_BUTTON = 381 [(name) = "rc-question-button"];
+  CONTROL_RC_QUESTION_DISMISS = 382 [(name) = "rc-question-dismiss"];
+  CONTROL_RC_QUESTION_TEXT = 383 [(name) = "rc-question-text"];
 }
 
 // A key chord the app acts on. No other key is looked at.
