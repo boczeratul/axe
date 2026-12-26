@@ -149,4 +149,9 @@ if [[ -n "$auth_flag" && "${AXE_IOS_VOICE_TESTS:-}" == 1 ]]; then
   xcrun simctl install "$device" "$work/Axe.app"
   cd uitest
   check testVoiceControls
+  sqlite3 "$work/fixture.db" "INSERT INTO channels(bot_id,kind,username,state,created_at,updated_at)
+    SELECT id,'telegram','TrailFixtureBot','active',datetime('now'),datetime('now') FROM bots WHERE name='birch'"
+  sqlite3 "$work/fixture.db" "INSERT INTO bot_messages(id,bot_id,direction,chat_id,message_id,kind,text,at)
+    SELECT 91,id,'out',10,50,'text','Shall we meet by the trail map for lunch?',datetime('now') FROM bots WHERE name='birch'"
+  check testTelegramLink
 fi

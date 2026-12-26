@@ -43,6 +43,8 @@ extension ChatTests {
         tap(row)
         XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout:8))
         checkTargets(["Cliff path","Beach","original"])
+        XCTAssertTrue(control("original").label.contains("Go to original message"))
+        XCTAssertFalse(control("ask-telegram").exists)
         func checkQuestion() {
             let bubble = control("bubble-\(id)")
             XCTAssertTrue(bubble.frame.contains(bubble.staticTexts.matching(identifier: option).firstMatch.frame))
@@ -168,6 +170,39 @@ extension ChatTests {
         tap("Back to Chats")
         XCTAssertTrue(button.wait(for: \.label, toEqual:"待辦事項", timeout:10))
     }
+    // The simulator bundle intercepts openURL after the real iOS scheme check.
+    func testTelegramLink() async throws {
+        if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = 0 }
+        let text = "午餐 & 地圖 #2 · card:91"
+        let line = try await api("bots/birch/board/items", ["text":text, "section":"Decide"])
+        let id = try XCTUnwrap(line["id"] as? Int)
+        connect()
+        let count = control("todos")
+        XCTAssertTrue(count.wait(for: \.label, toEqual:"待辦事項, 1", timeout:12))
+        tap("todos")
+        tap("todo-b\(id)")
+        checkTargets(["ask-telegram"])
+        shot("Telegram detail")
+        XCTAssertFalse(control("original").exists)
+        tap("ask-telegram")
+        let alert = app.alerts["Open URL"]
+        XCTAssertTrue(alert.waitForExistence(timeout:5))
+        let url = try XCTUnwrap(alert.staticTexts.allElementsBoundByIndex.map(\.label).first { $0.hasPrefix("https://") })
+        let parts = try XCTUnwrap(URLComponents(string:url))
+        XCTAssertEqual(parts.host, "t.me")
+        XCTAssertEqual(parts.path, "/TrailFixtureBot")
+        let draft = try XCTUnwrap(parts.queryItems?.first { $0.name == "text" }?.value)
+        XCTAssertTrue(draft.contains("#\(id)（Telegram 訊息 #91）"))
+        XCTAssertTrue(draft.contains("--reply-to 91"))
+        XCTAssertTrue(draft.hasSuffix(text))
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(app.staticTexts["Question copied. Paste it if the draft is empty."].waitForExistence(timeout:5))
+        tap("Back to list")
+        XCTAssertTrue(control("todo-b\(id)").waitForExistence(timeout:5))
+        tap("Back to Chats")
+        XCTAssertTrue(count.wait(for: \.label, toEqual:"待辦事項, 1", timeout:8))
+    }
+
     func testBoardFailure() async throws {
         guard ProcessInfo.processInfo.environment["FIXTURE_KEY"] != nil else { throw XCTSkip("Use Canvas fixture") }
         if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = .pi }
@@ -182,6 +217,7 @@ extension ChatTests {
         XCTAssertTrue(app.staticTexts["• South"].exists)
         XCTAssertFalse(app.buttons["South"].exists)
         XCTAssertFalse(control("original").exists)
+        XCTAssertFalse(control("ask-telegram").exists)
         let field = control("compose-todo-b1")
         field.tap()
         field.typeText("South please")
