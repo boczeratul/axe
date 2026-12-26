@@ -131,9 +131,7 @@ export function Icon({
       })}
     >
       {name === "threads" ? (
-        <View style={badge ? { right: 4, top: 6 } : undefined}>
-          <ThreadsIcon color={color ?? c.ink} />
-        </View>
+        <ThreadsIcon color={color ?? c.ink} />
       ) : (
         <SymbolView
           name={name}
@@ -142,29 +140,32 @@ export function Icon({
         />
       )}
       {badge && (
-        <Label
-          accessible={false}
+        // Grow toward the bar's trailing inset, keeping the list rows clear.
+        <View
           pointerEvents="none"
-          maxFontSizeMultiplier={1.3}
-          numberOfLines={1}
-          style={{
-            position: "absolute",
-            top: 0,
-            right: 0,
-            minWidth: 18,
-            paddingHorizontal: 4,
-            textAlign: "center",
-            fontSize: 12,
-            lineHeight: 18,
-            fontWeight: "600",
-            color: c.info,
-            backgroundColor: c.tint,
-            borderRadius: 12,
-            overflow: "hidden",
-          }}
+          style={{ position: "absolute", bottom: 27, left: 22, right: -6, alignItems: "flex-start" }}
         >
-          {badge}
-        </Label>
+          <Label
+            accessible={false}
+            adjustsFontSizeToFit
+            maxFontSizeMultiplier={1.3}
+            numberOfLines={1}
+            style={{
+              minWidth: 16,
+              paddingHorizontal: 2,
+              textAlign: "center",
+              fontSize: 12,
+              lineHeight: 16,
+              fontWeight: "600",
+              color: c.info,
+              backgroundColor: c.tint,
+              borderRadius: 12,
+              overflow: "hidden",
+            }}
+          >
+            {badge}
+          </Label>
+        </View>
       )}
     </Pressable>
   );

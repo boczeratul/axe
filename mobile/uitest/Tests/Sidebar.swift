@@ -1,6 +1,27 @@
 import XCTest
 
 extension ChatTests {
+    // Measure the drawn glyph inside the hit target. The badge can cover its
+    // top edge, so compare the unobstructed lower half as the count changes.
+    private func ink(_ button: XCUIElement, lowerHalf: Bool = false) throws -> CGRect {
+        let image = try XCTUnwrap(button.screenshot().image.cgImage)
+        let w = image.width, h = image.height
+        let gray = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+            bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        gray.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let pixels = try XCTUnwrap(gray.data).assumingMemoryBound(to: UInt8.self)
+        var bounds = CGRect.null
+        for y in (lowerHalf ? h / 2 : 0)..<h {
+            for x in 0..<w where abs(Int(pixels[y * w + x]) - Int(pixels[0])) > 120 {
+                bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
+            }
+        }
+        XCTAssertFalse(bounds.isNull)
+        let frame = button.frame
+        return bounds.applying(CGAffineTransform(scaleX: frame.width / CGFloat(w), y: frame.height / CGFloat(h)))
+            .offsetBy(dx: frame.minX, dy: frame.minY)
+    }
+
     func testBadge() async throws {
         guard #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge else {
             throw XCTSkip("Requires a folding simulator")
@@ -20,31 +41,43 @@ extension ChatTests {
         }
         check("Threads")
         let initial = button.frame
+        let glyph = try ink(button, lowerHalf: true)
+        XCTAssertEqual(try ink(button).midY, try ink(control("Canvas")).midY, accuracy: 0.5)
         let reply = ["actor": "bot:cedar", "client": "fixture", "text": "Clear skies"]
         try await api("chats/\(id)/messages", reply)
         check("Threads, 1 unread")
         XCTAssertEqual(initial, button.frame)
+        XCTAssertEqual(try ink(button, lowerHalf: true), glyph)
         capture("Threads folded 1")
         try await api("chats/1/messages", ["actor": "bot:cedar", "client": "fixture", "text": "Trail map ready"])
         XCTAssertTrue(app.staticTexts["Trail map ready"].waitForExistence(timeout: 6))
         XCTAssertEqual(button.label, "Threads, 1 unread")
+        for _ in 2...12 { try await api("chats/\(id)/messages", reply) }
+        check("Threads, 12 unread")
+        XCTAssertEqual(try ink(button, lowerHalf: true), glyph)
+        capture("Threads folded 12")
         var last = 0
-        for _ in 2...12 {
+        for count in 13...100 {
+            // Keep both batches under the fixture bot's 60 posts per minute.
+            if count == 51 { try await Task.sleep(for: .seconds(61)) }
             let message = try await api("chats/\(id)/messages", reply)
             last = try XCTUnwrap(message["id"] as? Int)
         }
-        check("Threads, 12 unread")
-        capture("Threads folded 12")
+        check("Threads, 100 unread")
+        XCTAssertEqual(try ink(button, lowerHalf: true), glyph)
+        capture("Threads folded 99+")
         hinge.angle = .pi
         XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 6))
         checkTargets(["Canvas", "Threads"])
-        capture("Threads unfolded 12")
+        capture("Threads unfolded 99+")
         try await api("chats/\(id)/read", ["seq": last])
         check("Threads")
-        try await api("chats/\(id)/messages", reply)
-        check("Threads, 1 unread")
-        capture("Threads unfolded 1")
         button.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.2)).tap()
+        XCTAssertTrue(control("thread-list").waitForExistence(timeout: 6))
+        capture("Threads open 0")
+        for _ in 1...3 { try await api("chats/\(id)/messages", reply) }
+        check("Threads, 3 unread")
+        capture("Threads open 3")
         tap("thread-\(id)")
         check("Threads")
     }
