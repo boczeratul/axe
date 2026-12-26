@@ -10,6 +10,37 @@ public class AxeLayoutModule: Module {
         view.divider = bounds.map { CGFloat($0) }
       }
     }
+    View(SendCommandView.self) {
+      Events("onSendCommand")
+    }
+  }
+}
+
+// Only the focused editor's ancestors participate in UIKit's responder chain.
+// Keep the command installed even for empty drafts so it can't insert a newline.
+final class SendCommandView: ExpoView {
+  let onSendCommand = EventDispatcher()
+
+  override var keyCommands: [UIKeyCommand]? {
+    let send = UIKeyCommand(input: "\r", modifierFlags: .command, action: #selector(submitDraft))
+    send.title = "Send"
+    send.discoverabilityTitle = "Send"
+    send.wantsPriorityOverSystemBehavior = true
+    if #available(iOS 26.0, *) { send.repeatBehavior = .nonRepeatable }
+    return [send]
+  }
+
+  @objc private func submitDraft() {
+    func editor(in view: UIView) -> UITextView? {
+      if view.isFirstResponder { return view as? UITextView }
+      for child in view.subviews {
+        if let field = editor(in: child) { return field }
+      }
+      return nil
+    }
+    // Leave a live IME composition entirely to the input method.
+    guard let field = editor(in: self), field.markedTextRange == nil else { return }
+    onSendCommand()
   }
 }
 

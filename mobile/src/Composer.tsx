@@ -1,7 +1,16 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { metrics as k } from "./tokens";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, TextInput, useWindowDimensions, View } from "react-native";
+import { requireNativeView } from "expo";
+import {
+  Platform,
+  type ViewProps,
+  ActivityIndicator,
+  Pressable,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { getDocumentAsync } from "expo-document-picker";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { File } from "expo-file-system";
@@ -11,6 +20,11 @@ import { draftId, type ReplyTarget, type Draft } from "./model";
 import { useVoice, VoiceButtons, VoicePanel } from "./VoiceControls";
 import { upload } from "./transport";
 import { Hint, Icon, Label, actionSheet, styles as s, useColors, problem } from "./ui";
+
+const CommandField =
+  Platform.OS === "ios"
+    ? requireNativeView<ViewProps & { onSendCommand: () => void }>("AxeLayout", "SendCommandView")
+    : View;
 
 export function Composer({
   target,
@@ -64,6 +78,7 @@ export function Composer({
     }
   }
   async function send() {
+    if (disabled) return;
     const next = await drafts.send(hub, target);
     if (next) created?.(next);
     if (next !== undefined && !drafts.get(id).error)
@@ -86,7 +101,9 @@ export function Composer({
     );
   }
   return (
-    <View style={{ paddingHorizontal: bottom ? 16 : k.composerInsetNarrow, paddingTop: 6, paddingBottom, gap: 4 }}>
+    <View
+      style={{ paddingHorizontal: bottom ? 16 : k.composerInsetNarrow, paddingTop: 6, paddingBottom, gap: 4 }}
+    >
       {voice && <VoicePanel id={id} state={voice} />}
       {draft.quote && (
         <View style={[s.row, { paddingLeft: 12, borderLeftWidth: 2, borderColor: c.sub }]}>
@@ -157,7 +174,7 @@ export function Composer({
         ]}
       >
         {!large && attachButton}
-        <View style={large ? { paddingHorizontal: k.bubbleInset } : s.flex}>
+        <CommandField onSendCommand={send} style={large ? { paddingHorizontal: k.bubbleInset } : s.flex}>
           <TextInput
             testID={"compose-" + id}
             accessibilityLabel="Message"
@@ -181,7 +198,7 @@ export function Composer({
               },
             ]}
           />
-        </View>
+        </CommandField>
         <View style={s.row}>
           {large && (
             <>
