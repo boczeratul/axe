@@ -153,17 +153,19 @@ final class ChatTests: XCTestCase {
         app.webViews.links["Explore north"].firstMatch.tap()
         try await browserPage("North headland")
         XCTAssertTrue(control("tab-0").label.contains("localhost"))
-        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+        if app.frame.width < 640 {
             shot("Browser folded")
             // The workspace also listens at the left edge in compact mode.
             let web = app.webViews.firstMatch
-            let left = web.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.5))
-            let right = web.coordinate(withNormalizedOffset: CGVector(dx: 0.975, dy: 0.5))
-            left.press(forDuration: 0.01, thenDragTo: right, withVelocity: .fast, thenHoldForDuration: 0)
+            let left = web.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
+            let right = web.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5))
+            left.press(forDuration: 0.05, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.5)),
+                       withVelocity: .fast, thenHoldForDuration: 0.1)
             try await browserPage("Public trail guide")
-            right.press(forDuration: 0.01, thenDragTo: left, withVelocity: .fast, thenHoldForDuration: 0)
+            right.press(forDuration: 0.05, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.28, dy: 0.5)),
+                       withVelocity: .fast, thenHoldForDuration: 0.1)
             try await browserPage("North headland")
-            hinge.angle = .pi
+            if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = .pi }
             try await Task.sleep(for: .seconds(3))
         }
         pageAction("Back")

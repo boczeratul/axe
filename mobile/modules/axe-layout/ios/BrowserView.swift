@@ -5,6 +5,7 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
   let onChange = EventDispatcher()
   let onLink = EventDispatcher()
   private var web: WKWebView?
+  private var historyPan: UIPanGestureRecognizer?
   private var portal: Portal?
   private var observer: NSKeyValueObservation?
   private var last: URL?
@@ -39,6 +40,8 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
   }
 
   private func discard() {
+    if let historyPan { removeGestureRecognizer(historyPan) }
+    historyPan = nil
     pending = nil
     observer = nil
     web?.stopLoading()
@@ -79,7 +82,13 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
     }
     let page = WKWebView(frame: bounds, configuration: config)
     page.navigationDelegate = self
-    page.allowsBackForwardNavigationGestures = true
+    // Recognize horizontal history drags at the edges of this pane, including
+    // when the pane is inset in a sheet or beside another browser.
+    let history = UIPanGestureRecognizer(target: self, action: #selector(navigate))
+    history.maximumNumberOfTouches = 1
+    addGestureRecognizer(history)
+    historyPan = history
+    page.scrollView.panGestureRecognizer.require(toFail: history)
     page.scrollView.contentInsetAdjustmentBehavior = .never
     page.allowsLinkPreview = false
     web = page
@@ -88,6 +97,23 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
       DispatchQueue.main.async { self?.report() }
     }
     page.load(URLRequest(url: destination))
+  }
+
+  override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+    guard let pan = historyPan, recognizer === pan, let web else {
+      return super.gestureRecognizerShouldBegin(recognizer)
+    }
+    let velocity = pan.velocity(in: web)
+    let start = pan.location(in: web).x - pan.translation(in: web).x
+    guard abs(velocity.x) > abs(velocity.y) else { return false }
+    return velocity.x > 0 ? start < 24 && web.canGoBack : start > web.bounds.width - 24 && web.canGoForward
+  }
+
+  @objc private func navigate(_ pan: UIPanGestureRecognizer) {
+    guard pan.state == .ended, let web else { return }
+    let dx = pan.translation(in: web).x
+    guard abs(dx) > 75 else { return }
+    if dx > 0 { web.goBack() } else { web.goForward() }
   }
 
   func command(_ action: String) {
