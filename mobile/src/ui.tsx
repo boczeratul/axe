@@ -77,20 +77,20 @@ function ThreadsIcon({ color }: { color: string }) {
   return (
     <View
       style={{
-        width: 20,
-        height: 20,
-        borderWidth: 1.5,
-        borderRadius: 4,
+        width: 18,
+        height: 18,
+        borderWidth: 4 / 3,
+        borderRadius: 3.5,
         borderColor: color,
         justifyContent: "center",
         alignItems: "center",
-        gap: 3,
+        gap: 8 / 3,
       }}
     >
       {[0, 1].map((row) => (
-        <View key={row} style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-          <View style={{ width: 2.5, height: 2.5, borderRadius: 1.25, backgroundColor: color }} />
-          <View style={{ width: 7.5, height: 1.5, borderRadius: 1, backgroundColor: color }} />
+        <View key={row} style={{ flexDirection: "row", alignItems: "center", gap: 5 / 3 }}>
+          <View style={{ width: 7 / 3, height: 7 / 3, borderRadius: 2, backgroundColor: color }} />
+          <View style={{ width: 7, height: 4 / 3, borderRadius: 1, backgroundColor: color }} />
         </View>
       ))}
     </View>
