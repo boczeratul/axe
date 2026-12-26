@@ -113,6 +113,10 @@ class Relay(http.server.BaseHTTPRequestHandler):
                     "cookie" if headers.get("Cookie") else "-",
                     file=out,
                 )
+        if not samples and method == "POST" and path == "/api/chats/2/messages":
+            self.rfile.read(int(headers.get("Content-Length", 0)))
+            self.wfile.write(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n")
+            return
         if not samples and path == "/api/bots/cedar/board":
             self.wfile.write(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n")
             return
@@ -268,6 +272,13 @@ fixture(
     str(image),
 )
 if not samples:
+    fixture("bot", "add", "birch")
+    fixture("chat", "send", "birch", "Shelter plans")
+    with sqlite3.connect(work / "fixture.db") as db:
+        db.execute("""INSERT INTO bot_messages(id,bot_id,direction,chat_id,message_id,kind,text,flags,at)
+            SELECT 1,id,'out',10,50,'text','Which shelter works best?',?, '2026-05-10T08:00:00Z'
+            FROM bots WHERE name='birch'""", (json.dumps({"buttons": [["South", "s"], ["West", "w"]]}),))
+    fixture("bot", "board", "add", "--bot", "birch", "--ref", "card:1", "--section", "Decide", "Choose a shelter")
     html = work / "sample.html"
     html.write_text("""<!doctype html><title>Sample file</title><body>Stored markup
 <script>

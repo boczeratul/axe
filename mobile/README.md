@@ -38,14 +38,16 @@ Below 640 safe points, the list and thread use the whole page. Swipe from the le
 
 ### 待辦事項
 
-Tap **待辦事項** above Chats to see what needs your answer. The badge shows up to 99, then **99+**. VoiceOver reads the full count. The list puts the oldest request first so a busy bot cannot bury a long wait. Tap **Full details** to read the full wording, including board items whose original card may be on Telegram. Task and document cards open the usual preview.
+Tap **待辦事項** above Chats. Waiting questions appear oldest first. The badge shows up to 99, then **99+**, and VoiceOver reads the full count. Pull to refresh. A warning names unavailable sources and offers Retry. Counts can be partial while a warning or spinner is visible.
 
-Tap the question to jump to its highlighted message, linked chat or thread, or the bot’s direct chat. A written chat number is used only when the bot belongs to that chat. Back returns to the list. Answer in the conversation. The list itself is read-only. Pull down to refresh. If a source fails, the list names it and offers Retry. Counts can be partial while the warning or spinner is visible.
+Tap a row to read and answer it in the same column. Back restores the list position. The detail page shows the full question, board context, attachments and reference cards. Use a message’s option buttons or type a reply, including after choosing an option. The chat composer supports voice and files. Each item keeps its own draft. A failed send keeps the draft and offers Retry.
 
-- The app reads open Decide items from every active bot’s board and all escalated tasks. The latest escalation question comes from Attention, with the task title as fallback. Review, goals, ordinary items and unrated cards alone never add rows.
-- Server 0.17.1 has no combined open-button feed for Axe chats. The app checks the most recent 50 messages in each of the 24 most recently active writable, unarchived chats and threads combined, ranked by last message ID. Older buttons and answers outside that window can be missed. Presses, deletions, removed buttons and explicit closure or supersession signals clear button entries. Free-text answers alone cannot reliably establish closure.
-- Matching task, card or message references combine when unambiguous. A Telegram card number and an Axe chat message number identify different records. Recent bot messages with the same reference can also identify a destination when they point to just one conversation.
-- The shared hub supplies chat, task, ask and reference subscriptions. Its mobile extension reads up to four boards at a time and coalesces board changes at the hub’s topic pace. No timer polls the list. Each source clears independently, so a Decide line remains until its bot removes it.
+- **Go to original message** opens the highlighted message, loading earlier history as needed. Back returns to the item. **Open conversation** opens the destination when there is no verified message.
+- The line above the composer identifies the destination. A verified Axe message receives a threaded or direct chat reply with its message ID. Otherwise the app quotes the item in the linked conversation or the bot’s direct chat. Escalations use the task owner and the latest escalation question, with the title as fallback. Replying leaves task state unchanged.
+- A board reference such as `card:9` identifies a Telegram record. The app reads the bot’s history with `before=10&limit=1` and checks the local ID and outgoing direction. Options appear as text. If the login cannot read the card, the board line and Telegram notice remain visible. The reply goes through Axe.
+- **Answered** groups replies below the waiting list. This device remembers sent answers with drafts in secure storage. A changed line or new question counts again. Removing the line clears its board entry. Keep typing if the bot updates the board while the page is open.
+
+The shared hub subscribes to chat, task, ask and reference updates. Its mobile extension reads up to four active bots’ boards at once. The list includes open Decide items and escalated tasks. Server 0.17.1 has no combined open-button feed. For standalone chat questions the app checks the latest 50 messages in each of the 24 most recently active writable, unarchived chats and threads. Older standalone cards or replies outside that window can be missed. Explicit chat and message links on board lines can reach beyond this window. A shared task or document alone does not identify an original message.
 
 ## Canvas and the Control Plane
 
