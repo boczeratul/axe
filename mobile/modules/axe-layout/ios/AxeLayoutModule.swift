@@ -17,7 +17,6 @@ public class AxeLayoutModule: Module {
 // window coordinates on each layout, including after a scene resize.
 final class RegionView: ExpoView, UIGestureRecognizerDelegate {
   let onResize = EventDispatcher()
-  private let guide = UIView()
   private var grabOffset: CGFloat = 0
   private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(drag))
   private lazy var reset = UITapGestureRecognizer(target: self, action: #selector(restore))
@@ -29,7 +28,6 @@ final class RegionView: ExpoView, UIGestureRecognizerDelegate {
       // (including a fold or dismissal) should interrupt the recognizer.
       if divider.count == 3 && oldValue.count == 3 &&
           oldValue[0] == divider[0] && oldValue[2] == divider[2] { return }
-      guide.removeFromSuperview()
       pan.isEnabled = false
       pan.isEnabled = divider.count == 3
       reset.isEnabled = pan.isEnabled
@@ -73,17 +71,11 @@ final class RegionView: ExpoView, UIGestureRecognizerDelegate {
     case .began, .changed:
       if pan.state == .began {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        guide.backgroundColor = .systemBlue
-        guide.isUserInteractionEnabled = false
-        addSubview(guide)
       }
-      guide.frame = CGRect(x: x - 1, y: 0, width: 2, height: bounds.height)
       onResize(["x": x, "moving": true])
     case .ended:
-      guide.removeFromSuperview()
       onResize(["x": x])
     default:
-      guide.removeFromSuperview()
       onResize(["x": divider[1], "cancelled": true])
     }
   }
