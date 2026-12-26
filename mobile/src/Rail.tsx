@@ -24,6 +24,7 @@ export function Filter({ q, setQ, placeholder }: { q: string; setQ: (q: string) 
   const c = useColors();
   return (
     <View
+      testID="filter-box"
       style={[
         s.row,
         {
@@ -33,7 +34,7 @@ export function Filter({ q, setQ, placeholder }: { q: string; setQ: (q: string) 
           borderRadius: m.radiusSm,
           paddingHorizontal: 12,
           gap: 8,
-          margin: 12,
+          margin: m.space12px,
         },
       ]}
     >
@@ -524,6 +525,7 @@ export function Threads({
       {archived && <Hint style={{ marginHorizontal: 18 }}>Including archived threads</Hint>}
       <FlatList
         testID="thread-list"
+        contentContainerStyle={{ paddingHorizontal: m.space12px, paddingVertical: 6 }}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         data={page.chats.filter((t) => t.last_message).sort(activity(retained?.id))}

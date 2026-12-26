@@ -1,6 +1,50 @@
 import XCTest
 
 extension ChatTests {
+    func testThreadInsets() async throws {
+        guard #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge else {
+            throw XCTSkip("Requires a folding simulator")
+        }
+        hinge.angle = .pi
+        XCUIDevice.shared.orientation = .portrait
+        let body = ["actor": "bot:cedar", "client": "fixture", "text": "Trail conditions"]
+        let root = try await api("chats/1/messages", body)
+        let mid = try XCTUnwrap(root["id"] as? Int)
+        let result = try await api("chats/1/messages/\(mid)/thread", ["title": "Valley route and overnight stops along the north ridge"])
+        let id = try XCTUnwrap(result["id"] as? Int)
+        try await api("chats/\(id)/messages", body)
+        connect()
+        tap("chat-1")
+        tap("Threads")
+        let name = "thread-\(id)"
+        tap(name)
+        tap("Back to threads")
+        func checkInsets() {
+            let row = control(name)
+            XCTAssertTrue(row.wait(for: \.isSelected, toEqual: true, timeout: 5))
+            let box = row.frame
+            let list = control("thread-list").frame
+            let filter = control("filter-box").frame
+            XCTAssertGreaterThanOrEqual(box.height, 44)
+            XCTAssertGreaterThan(box.minX, list.minX)
+            XCTAssertLessThan(box.maxX, list.maxX)
+            XCTAssertEqual(box.minX, filter.minX, accuracy: 1)
+            XCTAssertEqual(box.maxX, filter.maxX, accuracy: 1)
+        }
+        checkInsets()
+        capture("Threads sidebar")
+        hinge.angle = 0
+        XCTAssertTrue(control("Threads sidebar width").waitForNonExistence(timeout: 6))
+        checkInsets()
+        capture("Threads folded")
+        hinge.angle = .pi
+        XCTAssertTrue(control("Threads sidebar width").waitForExistence(timeout: 6))
+        tap("Chats")
+        let inline = control(name)
+        XCTAssertTrue(inline.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        capture("Chats inline")
+    }
+
     func testSidebar() async throws {
         guard #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge else {
             throw XCTSkip("Requires a folding simulator")
