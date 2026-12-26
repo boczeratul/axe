@@ -8,18 +8,13 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
   private var portal: Portal?
   private var observer: NSKeyValueObservation?
   private var last: URL?
+  // WebKit can revert web.url to the previous page after a provisional failure.
+  private var pending: URL?
   var source: [String: String] = [:] {
     didSet {
       guard oldValue != source else { return }
       last = nil
-      if let web, oldValue["profile"] == source["profile"],
-        let url = URL(string: source["url"] ?? ""), Origin(url) != nil,
-        let destination = portal?.local(url) ?? (portal == nil ? url : nil)
-      {
-        web.load(URLRequest(url: destination))
-      } else {
-        reloadView()
-      }
+      reloadView()
     }
   }
 
@@ -44,6 +39,7 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
   }
 
   private func discard() {
+    pending = nil
     observer = nil
     web?.stopLoading()
     web?.removeFromSuperview()
@@ -99,8 +95,11 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
     case "back": web?.goBack()
     case "forward": web?.goForward()
     case "retry":
-      last = nil
-      reloadView()
+      if let pending, let web {
+        web.load(URLRequest(url: pending))
+      } else {
+        reloadView()
+      }
     case "reload":
       if let web, web.url != nil { web.reload() } else { reloadView() }
     case "signIn": try? portal?.connection.signIn()
@@ -144,6 +143,9 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
         }
       }
       return decisionHandler(.cancel)
+    }
+    if action.targetFrame?.isMainFrame == true {
+      pending = action.request.httpMethod == "GET" ? url : nil
     }
     decisionHandler(.allow)
   }
@@ -191,7 +193,10 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
     last = actual
     onChange(["url": actual.absoluteString, "back": web.canGoBack, "forward": web.canGoForward])
   }
-  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { report() }
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    pending = nil
+    report()
+  }
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { releasePage() }
   func webView(
     _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
