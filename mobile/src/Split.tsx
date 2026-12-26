@@ -90,7 +90,9 @@ export function Split({ divider, commit, onRegion, children, ...props }: Props) 
             justifyContent: "center",
           }}
         >
-          <View style={{ width: 4, height: 36, borderRadius: 2, backgroundColor: c.sub }} />
+          {live !== undefined && (
+            <View style={{ width: 4, height: 36, borderRadius: 2, backgroundColor: c.sub }} />
+          )}
         </View>
       )}
       {Regions && (

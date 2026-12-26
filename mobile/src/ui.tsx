@@ -72,6 +72,31 @@ export function Bar({ children, style }: ViewProps) {
     </View>
   );
 }
+
+function ThreadsIcon({ color }: { color: string }) {
+  return (
+    <View
+      style={{
+        width: 20,
+        height: 20,
+        borderWidth: 1.5,
+        borderRadius: 4,
+        borderColor: color,
+        justifyContent: "center",
+        alignItems: "center",
+        gap: 3,
+      }}
+    >
+      {[0, 1].map((row) => (
+        <View key={row} style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+          <View style={{ width: 2.5, height: 2.5, borderRadius: 1.25, backgroundColor: color }} />
+          <View style={{ width: 7.5, height: 1.5, borderRadius: 1, backgroundColor: color }} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function Icon({
   name,
   label,
@@ -80,7 +105,7 @@ export function Icon({
   disabled = false,
   id,
 }: {
-  name: SFSymbol;
+  name: SFSymbol | "threads";
   label: string;
   onPress: () => void;
   color?: string;
@@ -103,11 +128,15 @@ export function Icon({
         opacity: disabled ? 0.35 : pressed ? 0.5 : 1,
       })}
     >
-      <SymbolView
-        name={name}
-        tintColor={color ?? c.ink}
-        size={name === "arrow.up.circle.fill" ? m.sendIcon : m.canvasActionIcon}
-      />
+      {name === "threads" ? (
+        <ThreadsIcon color={color ?? c.ink} />
+      ) : (
+        <SymbolView
+          name={name}
+          tintColor={color ?? c.ink}
+          size={name === "arrow.up.circle.fill" ? m.sendIcon : m.canvasActionIcon}
+        />
+      )}
     </Pressable>
   );
 }

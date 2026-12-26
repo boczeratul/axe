@@ -432,7 +432,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                 ) : (
                   <>
                     <Icon
-                      name="bubble.left.and.bubble.right"
+                      name="threads"
                       label="Threads"
                       onPress={() => (sidebar && !displayed ? close() : list(main))}
                     />
