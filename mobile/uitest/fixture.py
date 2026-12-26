@@ -65,7 +65,7 @@ class Outside(http.server.BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(f"""<!doctype html><meta name="viewport" content="width=device-width">
-<style>body {{font:18px system-ui;margin:24px;color-scheme:light dark}}
+<style>:root {{color-scheme:light dark}} body {{font:18px system-ui;margin:24px}}
 a {{display:block;padding:12px 0}} h1 {{font-size:28px}}</style>
 <h1>{title}</h1><p>Coastal walk &middot; Saturday</p>
 <a href="http://localhost:{outside.server_port}/north">Explore north</a>

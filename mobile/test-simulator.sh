@@ -134,10 +134,10 @@ elif [[ "$mode" == --canvas ]]; then
   grep -q "^GET /api/blobs/$html key -$" "$work/requests"
   if grep -Eq "^GET /(api/blobs|b)/$html.* cookie$" "$work/requests"; then exit 1; fi
   grep -q '^GET /file-checks - cookie$' "$work/requests"
-  # Between opening the file checks and leaving for Routines no session
-  # lookup is expected, even when the underlying portal reloads after a sheet.
+  # No session lookup during the file checks, even after a sheet closes.
+  # Later Back navigations revisit this page between signed-in portal routes.
   awk '/^GET \/file-checks / { files=1 }
-       /^GET \/routines / { files=0 }
+       /^GET \/routines / { exit 0 }
        files && /^GET \/api\/session / { exit 1 }' "$work/requests"
   grep -q '^clean$' "$work/outside"
   if grep -qE '^(leak|redirected)$' "$work/outside"; then exit 1; fi

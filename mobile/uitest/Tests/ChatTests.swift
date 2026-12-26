@@ -145,31 +145,33 @@ final class ChatTests: XCTestCase {
         XCTAssertFalse(app.buttons["Sign out"].exists)
         app.buttons["Reload"].firstMatch.tap()
         try await waitForPage("Updated Public trail guide")
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+            hinge.angle = 0
+            try await Task.sleep(for: .seconds(3))
+            try await browserPage("Public trail guide")
+        }
         app.webViews.links["Explore north"].firstMatch.tap()
         try await browserPage("North headland")
         XCTAssertTrue(control("tab-0").label.contains("localhost"))
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+            shot("Browser folded")
+            // The workspace also listens at the left edge in compact mode.
+            let web = app.webViews.firstMatch
+            let left = web.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.5))
+            let right = web.coordinate(withNormalizedOffset: CGVector(dx: 0.975, dy: 0.5))
+            left.press(forDuration: 0.01, thenDragTo: right, withVelocity: .fast, thenHoldForDuration: 0)
+            try await browserPage("Public trail guide")
+            right.press(forDuration: 0.01, thenDragTo: left, withVelocity: .fast, thenHoldForDuration: 0)
+            try await browserPage("North headland")
+            hinge.angle = .pi
+            try await Task.sleep(for: .seconds(3))
+        }
         pageAction("Back")
         try await browserPage("Public trail guide")
         XCTAssertTrue(control("tab-0").label.contains("127.0.0.1"))
         pageAction("Forward")
         try await browserPage("North headland")
         shot("Browser unfolded")
-        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
-            hinge.angle = 0
-            try await Task.sleep(for: .seconds(3))
-            try await browserPage("North headland")
-            shot("Browser folded")
-            // The workspace also listens at the left edge in compact mode.
-            let web = app.webViews.firstMatch
-            let left = web.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
-            let right = web.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5))
-            left.press(forDuration: 0.05, thenDragTo: right)
-            try await browserPage("Public trail guide")
-            right.press(forDuration: 0.05, thenDragTo: left)
-            try await browserPage("North headland")
-            hinge.angle = .pi
-            try await Task.sleep(for: .seconds(3))
-        }
         app.webViews.links["Tide forecast"].firstMatch.tap()
         try await browserPage("Tide times")
         tap("Open in pane")
