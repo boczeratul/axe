@@ -501,7 +501,7 @@ export function Threads({
           Threads
         </Label>
         {!parent.archived_at && !isReadOnly(parent) && (
-          <Icon name="square.and.pencil" label="New thread" onPress={create} />
+          <Icon name="plus" label="New thread" onPress={create} />
         )}
         <Icon
           name={archived ? "archivebox.fill" : "archivebox"}

@@ -261,7 +261,8 @@ final class ChatTests: XCTestCase {
         connect()
         checkTargets(["Connection", "Search chats", "Open Canvas", "chat-\(main)"])
         tap("chat-\(main)")
-        checkTargets(["Chats", "Canvas", "Threads", "New thread", "compose-chat-\(main)", "voice-chat-\(main)", "options-chat-\(main)"])
+        checkTargets(["Chats", "Canvas", "Threads", "compose-chat-\(main)", "voice-chat-\(main)", "options-chat-\(main)"])
+        XCTAssertFalse(control("New thread").exists)
         send("Hello \(name)", chat: main)
         let text = "New route \(name)"
         let root = try await api("chats/\(main)/messages", ["actor":"bot:cedar","text":text,"client":"fixture"])
@@ -271,7 +272,8 @@ final class ChatTests: XCTestCase {
         let thread = try XCTUnwrap(result["id"] as? Int)
         try await api("chats/\(thread)/messages", ["actor":"bot:cedar","text":"Trail map","client":"fixture"])
         tap("Threads")
-        checkTargets(["Close threads", "Include archived", "thread-\(thread)"])
+        checkTargets(["Close threads", "New thread", "Include archived", "thread-\(thread)"])
+        XCTAssertEqual(app.buttons.matching(identifier: "New thread").count, 1)
         tap("thread-\(thread)")
         send("Reply \(name)", chat: thread)
         if app.frame.width >= 640 {

@@ -430,20 +430,11 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                     onPress={() => update(main, { archived: false })}
                   />
                 ) : (
-                  <>
-                    <Icon
-                      name="threads"
-                      label="Threads"
-                      onPress={() => (sidebar && !displayed ? close() : list(main))}
-                    />
-                    {!isReadOnly(main) && (
-                      <Icon
-                        name="square.and.pencil"
-                        label="New thread"
-                        onPress={() => showThread({ kind: "new", parent: main })}
-                      />
-                    )}
-                  </>
+                  <Icon
+                    name="threads"
+                    label="Threads"
+                    onPress={() => (sidebar && !displayed ? close() : list(main))}
+                  />
                 )}
               </Bar>
               <Conversation
@@ -514,7 +505,11 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                   {paneChat && !isReadOnly(paneChat) && (
                     <Icon name="ellipsis.circle" label="Thread actions" onPress={() => menu(paneChat)} />
                   )}
-                  <Icon name="xmark" label="Close thread" onPress={close} />
+                  <Icon
+                    name="xmark"
+                    label="Close thread"
+                    onPress={pane.kind === "new" ? () => list(chat) : close}
+                  />
                 </Bar>
                 <Conversation
                   target={paneChat ? { kind: "chat", chat: paneChat } : pane}

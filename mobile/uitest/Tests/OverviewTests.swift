@@ -123,6 +123,7 @@ extension ChatTests {
         connect()
         if control("Back to chats").exists { tap("Back to chats") }
         tap("chat-1")
+        tap("Threads")
         tap("New thread")
         let input = control("compose-new-1")
         input.tap()

@@ -58,6 +58,7 @@ extension ChatTests {
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         XCTAssertEqual(field.value as? String, existing + " Trail forecast")
         tap("voice-chat-\(main)")
+        tap("Threads")
         tap("New thread")
         XCTAssertTrue(control("voice-new-\(main)").waitForExistence(timeout: 8))
         XCTAssertFalse(control("Stop and transcribe").exists)
@@ -67,6 +68,7 @@ extension ChatTests {
         XCTAssertTrue(thread.waitForExistence(timeout: 8))
         XCTAssertEqual(thread.value as? String, "Trail forecast")
         tap("Close thread")
+        tap("Close threads")
         XCTAssertEqual(field.value as? String, existing + " Trail forecast")
     }
 }

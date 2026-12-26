@@ -28,7 +28,7 @@ The app saves the connection and drafts in the iOS Keychain. To clear them, tap 
 
 - **Chats** puts unread conversations first, including unread threads. Bots you can start a chat with follow the existing conversations. **Read-only** lists bot pairs by latest activity and disappears when empty.
 - Tap the magnifying glass to search chats, bots and threads. Expand a chat to see its four most recent or unread threads, or open the full thread list. Use the archive button for archived conversations.
-- Long-press a message to copy it, quote it, or reply in a thread. Your first reply creates the thread. Use the compose icon in the chat header to start a separate thread.
+- Long-press a message to copy it, quote it, or reply in a thread. Your first reply creates the thread. To start a separate thread, open **Threads** in the chat header and tap **+**.
 - Tap a reply count or open the thread browser to switch threads. The thread menu offers rename, archive and unarchive. Tap the root message to find it in chat, or hold it and choose **Show in chat**. The app also understands links such as `axe://thread/42` and same-server `/chats/1?thread=42`.
 - Use **+** to attach a photo or file. Tap an attachment to preview or share it. A failed send keeps the draft and reuses its idempotency key on retry.
 

@@ -43,8 +43,36 @@ extension ChatTests {
         app.alerts.buttons["Canvas"].tap()
         tap("Close pane")
         checkClosed()
+        tap("Threads")
+        capture("Threads open")
         tap("New thread")
+        XCTAssertTrue(control("compose-new-1").waitForExistence(timeout: 5))
+        XCTAssertTrue(control("compose-chat-1").isHittable)
         tap("Close thread")
+        tap("Close threads")
         checkClosed()
+
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+            hinge.angle = 0
+            defer { hinge.angle = .pi }
+            XCTAssertTrue(control("Threads").wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertFalse(control("New thread").exists)
+            capture("Folded chat")
+            tap("Threads")
+            checkTargets(["Close threads", "New thread", "Include archived"])
+            XCTAssertEqual(app.buttons.matching(identifier: "New thread").count, 1)
+            capture("Folded threads")
+            tap("New thread")
+            let draft = control("compose-new-1")
+            XCTAssertTrue(draft.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertFalse(control("compose-chat-1").isHittable)
+            draft.tap()
+            draft.typeText("Check the crossing")
+            tap("Back to threads")
+            tap("New thread")
+            XCTAssertEqual(draft.value as? String, "Check the crossing")
+            tap("Close thread")
+            tap("Close threads")
+        }
     }
 }
