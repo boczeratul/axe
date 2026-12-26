@@ -107,6 +107,100 @@ final class ChatTests: XCTestCase {
         try await Task.sleep(for: .seconds(1))
     }
 
+    func openGuide() async throws {
+        tap("chat-1")
+        let link = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Public guide'")).firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 8))
+        link.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+        try await browserPage("Public trail guide")
+    }
+
+    func browserPage(_ title: String) async throws {
+        try await waitForPage(title)
+        XCTAssertFalse(app.textFields["Address"].firstMatch.exists)
+        checkTargets(["Page actions"])
+    }
+
+    func pageAction(_ title: String) {
+        tap("Page actions")
+        let action = app.buttons[title].firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 5), title)
+        action.tap()
+    }
+
+    func testBrowser() async throws {
+        guard ProcessInfo.processInfo.environment["FIXTURE_KEY"] != nil else { throw XCTSkip("Use the Canvas fixture") }
+        if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = .pi }
+        XCUIDevice.shared.orientation = .portrait
+        connect()
+        if control("Back to chats").exists { tap("Back to chats") }
+        try await openGuide()
+        shot("Browser preview")
+        tap("New tab")
+        try await browserPage("Public trail guide")
+        checkTargets(["Page actions", "Add tab", "Close pane"])
+        tap("Page actions")
+        XCTAssertFalse(app.buttons["Back"].exists)
+        XCTAssertFalse(app.buttons["Forward"].exists)
+        XCTAssertFalse(app.buttons["Sign out"].exists)
+        app.buttons["Reload"].firstMatch.tap()
+        try await waitForPage("Updated Public trail guide")
+        app.webViews.links["Explore north"].firstMatch.tap()
+        try await browserPage("North headland")
+        XCTAssertTrue(control("tab-0").label.contains("localhost"))
+        pageAction("Back")
+        try await browserPage("Public trail guide")
+        XCTAssertTrue(control("tab-0").label.contains("127.0.0.1"))
+        pageAction("Forward")
+        try await browserPage("North headland")
+        shot("Browser unfolded")
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+            hinge.angle = 0
+            try await Task.sleep(for: .seconds(3))
+            try await browserPage("North headland")
+            shot("Browser folded")
+            // The workspace also listens at the left edge in compact mode.
+            let web = app.webViews.firstMatch
+            let left = web.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
+            let right = web.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5))
+            left.press(forDuration: 0.05, thenDragTo: right)
+            try await browserPage("Public trail guide")
+            right.press(forDuration: 0.05, thenDragTo: left)
+            try await browserPage("North headland")
+            hinge.angle = .pi
+            try await Task.sleep(for: .seconds(3))
+        }
+        app.webViews.links["Tide forecast"].firstMatch.tap()
+        try await browserPage("Tide times")
+        tap("Open in pane")
+        try await browserPage("Tide times")
+        pageAction("Reload")
+        try await waitForPage("Updated Tide times")
+        if app.frame.width >= 1000 {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            XCTAssertTrue(control("Resize panes").waitForExistence(timeout: 8))
+            try await waitForPage("North headland")
+            shot("Browser split")
+            app.webViews.staticTexts["North headland"].firstMatch.tap()
+            pageAction("Reload")
+            try await waitForPage("Updated North headland")
+            XCUIDevice.shared.orientation = .portrait
+        } else {
+            pageAction("Share")
+            let close = app.buttons["Close"].firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 8))
+            close.tap()
+            pageAction("Open in Safari")
+            XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 10))
+            app.activate()
+        }
+        tap("Back to chats")
+        if !control("Connection").isHittable { tap("Chats") }
+        tap("Connection")
+        app.buttons["Disconnect"].firstMatch.tap()
+        XCTAssertTrue(control("server").waitForExistence(timeout: 10))
+    }
+
     func testPortal() async throws {
         guard ProcessInfo.processInfo.environment["FIXTURE_KEY"] != nil else { throw XCTSkip("Use the Canvas fixture") }
         if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = .pi }
@@ -117,10 +211,13 @@ final class ChatTests: XCTestCase {
         app.buttons["Control Plane"].firstMatch.tap()
         try await waitForPage("Map the coastal trail")
         shot("Tasks")
-        let files = app.textFields["Address"].firstMatch
-        files.tap()
-        files.typeText(server + "/file-checks\n")
-        try await waitForPage("Export and range passed")
+        XCTAssertFalse(app.textFields["Address"].firstMatch.exists)
+        tap("Back to chats")
+        try await openGuide()
+        app.webViews.links["Trail files"].firstMatch.tap()
+        try await browserPage("Export and range passed")
+        tap("New tab")
+        try await browserPage("Export and range passed")
         try await waitForPage("Sandbox loaded")
         let seek = app.webViews.buttons["Seek video"].firstMatch
         XCTAssertTrue(seek.wait(for: \.isEnabled, toEqual: true, timeout: 10))
@@ -152,15 +249,18 @@ final class ChatTests: XCTestCase {
         save.tap()
         XCTAssertTrue(save.waitForNonExistence(timeout: 10))
         for path in ["routines", "goals", "services", "redirect", "settings"] {
-            let address = app.textFields["Address"].firstMatch
-            address.tap()
-            address.typeText(server + "/" + path + "\n")
+            app.webViews.links["Visit " + path].firstMatch.tap()
             if path == "redirect" {
-                XCTAssertTrue(app.staticTexts["Unable to load this page. Tap Reload to retry."].waitForExistence(timeout: 10))
+                XCTAssertTrue(app.staticTexts["Unable to load this page."].waitForExistence(timeout: 10))
+                tap("Retry")
+                try await browserPage("Trail reopened")
+                tap("Close preview")
             } else {
                 try await waitForPage(path == "settings" ? "Runtimes" : path)
+                shot(path)
+                if path != "settings" { pageAction("Back") }
             }
-            shot(path)
+            if path != "settings" { try await waitForPage("Export and range passed") }
         }
         tap("Page actions")
         app.buttons["Sign out"].firstMatch.tap()

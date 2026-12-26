@@ -25,7 +25,7 @@ elif [[ "$mode" == --overviews ]]; then
   auth_flag=
 elif [[ "$mode" == --canvas ]]; then
   shift
-  tests=(-only-testing:Check/ChatTests/testBoardFailure -only-testing:Check/ChatTests/testCanvas -only-testing:Check/ChatTests/testPortal)
+  tests=(-only-testing:Check/ChatTests/testBrowser -only-testing:Check/ChatTests/testBoardFailure -only-testing:Check/ChatTests/testCanvas -only-testing:Check/ChatTests/testPortal)
   auth_flag=
   (cd .. && NEXT_TELEMETRY_DISABLED=1 npm -w web run build && touch crates/axe-server/src/web.rs)
 fi

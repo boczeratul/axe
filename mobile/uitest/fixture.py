@@ -53,13 +53,26 @@ class Outside(http.server.BaseHTTPRequestHandler):
             print("clean" if clean else "leak", file=out)
             if self.path == "/redirected":
                 print("redirected", file=out)
+        if self.path == "/__axe_tunnel_auth":
+            self.send_response(302)
+            self.send_header("Location", "/tide")
+            self.end_headers()
+            return
+        local = f"http://127.0.0.1:{relay.server_port}"
+        title = {"/tide": "Tide times", "/north": "North headland"}.get(self.path, "Public trail guide")
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(
-            b'<meta name="viewport" content="width=device-width"><h1></h1>'
-            b'<script>document.title = "Public trail guide"; document.querySelector("h1").textContent = document.title</script>'
-        )
+        self.wfile.write(f"""<!doctype html><meta name="viewport" content="width=device-width">
+<style>body {{font:18px system-ui;margin:24px;color-scheme:light dark}}
+a {{display:block;padding:12px 0}} h1 {{font-size:28px}}</style>
+<h1>{title}</h1><p>Coastal walk &middot; Saturday</p>
+<a href="http://localhost:{outside.server_port}/north">Explore north</a>
+<a target="_blank" href="{local}/file-checks">Trail files</a>
+<a target="_blank" href="{local}/tunnel/auth?tunnel=coast">Tide forecast</a>
+<p id="stamp"></p><script>if (performance.getEntriesByType('navigation')[0].type === 'reload')
+document.getElementById('stamp').textContent = 'Updated ' + document.querySelector('h1').textContent</script>""".encode())
 
 
 outside = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Outside)
@@ -163,7 +176,17 @@ class Relay(http.server.BaseHTTPRequestHandler):
                 + data
             )
             return
+        if path == "/tunnel/auth" and headers.get("Authorization") == "Bearer " + key:
+            self.wfile.write(
+                f"HTTP/1.1 302 Found\r\nLocation: {external}/__axe_tunnel_auth\r\nContent-Length: 0\r\n\r\n".encode()
+            )
+            return
         if path == "/redirect":
+            if (work / "rejected").exists():
+                data = b"<h1>Trail reopened</h1>"
+                self.wfile.write(f"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {len(data)}\r\n\r\n".encode() + data)
+                return
+            (work / "rejected").touch()
             self.wfile.write(
                 f"HTTP/1.1 302 Found\r\nLocation: {external}/redirected\r\nContent-Length: 0\r\n\r\n".encode()
             )
@@ -298,8 +321,16 @@ document.body.textContent = document.title;
     movie = fixture("blob", "add", str(video))
     checks = f"""<!doctype html><meta name="viewport" content="width=device-width">
 <style>button, a {{display:block; padding:10px}} iframe {{height:52px}}</style>
+<nav style="display:flex;flex-wrap:wrap">
+<a href="/routines">Visit routines</a><a href="/goals">Visit goals</a>
+<a href="/services">Visit services</a><a target="_blank" href="/redirect">Visit redirect</a>
+<a href="/settings">Visit settings</a></nav>
 <button onclick="location.href='/api/blobs/{page}'">Navigate to file</button>
 <a href="/api/blobs/{page}">Open file</a>
+<nav style="display:flex;flex-wrap:wrap">
+<a href="/routines">Visit routines</a><a href="/goals">Visit goals</a>
+<a href="/services">Visit services</a><a target="_blank" href="/redirect">Visit redirect</a>
+<a href="/settings">Visit settings</a></nav>
 <button onclick="location.href='/b/{page}/sample.html'">Navigate to named file</button>
 <a download href="/api/docs/file?path=trail.md&download=1">Download trail</a>
 <p id="result">Checking responses</p>
