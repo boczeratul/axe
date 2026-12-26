@@ -85,14 +85,17 @@ export function useWidgetWindows(profile: string | null, theme: WindowWidget["th
   }, [api, links, profile, store, theme]);
 }
 
-function WidgetContent({ pane, theme }: WindowWidget) {
+function WidgetContent({ pane, manifest, theme }: WindowWidget) {
   const containerRef = useRef<HTMLDivElement>(null);
   const host = useCanvasBoxHost({
     pane, theme, containerRef, visible: true, focused: true,
     reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
   });
+  // The overviews leave their top space to the pane header, which is not
+  // here. Pulse and store widgets bring their own.
+  const paddingTop = manifest.source === "store" || manifest.id === "axe.pulse" ? undefined : "var(--space-snug)";
   return (
-    <div ref={containerRef} className={styles.bodyInner} style={{ height: "100vh", background: "var(--canvas-pane-bg-focused)" }}>
+    <div ref={containerRef} className={styles.bodyInner} style={{ height: "100vh", paddingTop, background: "var(--canvas-pane-bg-focused)" }}>
       <PaneContent pane={pane} host={host} />
     </div>
   );
