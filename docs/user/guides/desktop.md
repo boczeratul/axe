@@ -306,6 +306,23 @@ verifies the form's signed spec and seals the values with the same code as
 first-run setup (`desktop/src/shared/sealing.ts`); only the sealed reply goes
 back to the page, which sends it to the server. Other pages get nothing.
 
+### Keep a widget on another display
+
+In the header of an overview such as Pulse or Runs, or a widget from the
+store, choose **Open in new window**. You can also Tab to the button and
+press Enter. Drag the window to the other display and use the green window
+button to enter full screen. You can keep working in the main window or
+close it on macOS. Links from the widget bring the main window forward.
+
+The canvas keeps its copy. Both views share the pane’s settings and live
+data. **⌘W** in the widget window closes just that window. Closing the
+source pane also closes its window. Browser, chat, document, blob and
+individual task panes stay in the main window.
+
+Leave the widget window open when you quit to restore it with that profile,
+including its size, display and full-screen setting. If the display is
+disconnected, the window opens on an available display.
+
 ### The window: chrome, workspace and companion
 
 The window has three layers (`desktop/src/renderer/app.tsx`):
