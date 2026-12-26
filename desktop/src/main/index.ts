@@ -391,6 +391,7 @@ function createWindow() {
     // First: tearing the views down emits events, and the window is already
     // destroyed (Restart to install closes it before the app quits).
     win = null;
+    widgetWindows?.mainClosed();
     resumeMain = undefined;
     cardsView = null;
     windowChrome = null;
@@ -971,10 +972,8 @@ app.whenReady().then(async () => {
   widgetWindows = new WidgetWindows({
     userData, app: appRef, hub: hubBridge, views: viewDeps,
     profile: () => bridge.state.status === "unauthorized" ? null : activator.state.activeId,
-    dispatch: (profile, paneId, request) => {
-      if (request.type === "link") showWindow();
-      send(CH.widgetRequest, { profile, paneId, request });
-    },
+    showMain: showWindow,
+    dispatch: (profile, paneId, request) => send(CH.widgetRequest, { profile, paneId, request }),
   });
   widgetViews = new WidgetViewManager({
     ...viewDeps,

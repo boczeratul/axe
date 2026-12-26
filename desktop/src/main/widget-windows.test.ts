@@ -27,15 +27,16 @@ vi.mock("electron", () => ({
   },
 }));
 
+const pane = { paneId: "pane_1", widgetId: "axe.runs", version: "1.0.0", configRev: 1, bindings: {}, config: {} };
+const widget = { pane, manifest: AXE_RUNS_MANIFEST, theme: "dark" as const };
+
 it("preserves native full screen across profile switch and relaunch, forgets a user close", () => {
   const userData = mkdtempSync(join(tmpdir(), "widget-windows-"));
   let profile = "a";
   const launch = () => new WidgetWindows({
     userData, profile: () => profile, app: { rendererFile: "index.html" },
-    hub: { attachWindow: () => () => {} } as never, views: {} as never, dispatch: vi.fn(),
+    hub: { attachWindow: () => () => {} } as never, views: {} as never, showMain: vi.fn(), dispatch: vi.fn(),
   });
-  const pane = { paneId: "pane_1", widgetId: "axe.runs", version: "1.0.0", configRev: 1, bindings: {}, config: {} };
-  const widget = { pane, manifest: AXE_RUNS_MANIFEST, theme: "dark" as const };
   const first = launch();
   first.sync(profile, pane.paneId, widget, true);
   first.entries.get(7)!.win.setFullScreen(true);
@@ -56,4 +57,37 @@ it("preserves native full screen across profile switch and relaunch, forgets a u
   second.entries.get(7)!.win.close();
   expect(second.ids(profile)).toEqual([]);
   second.switchProfile(null);
+});
+
+it("holds the last link until the reopened canvas listens, and drops it for another profile", () => {
+  let profile = "a";
+  const dispatch = vi.fn();
+  const showMain = vi.fn();
+  const windows = new WidgetWindows({
+    userData: mkdtempSync(join(tmpdir(), "widget-windows-")), profile: () => profile, app: { rendererFile: "index.html" },
+    hub: { attachWindow: () => () => {} } as never, views: {} as never, showMain, dispatch,
+  });
+  const click = (target: string) => windows.request(7, { type: "link", target });
+  const target = (call: number) => dispatch.mock.calls[call][2].target;
+  windows.ids("a");
+  windows.sync("a", pane.paneId, widget, true);
+  click("task:1");
+  expect(target(0)).toBe("task:1");
+
+  windows.mainClosed();
+  click("task:2");
+  click("task:3");
+  expect(showMain).toHaveBeenCalledTimes(3);
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  windows.ids("a");
+  windows.ids("a");
+  expect(dispatch).toHaveBeenCalledTimes(2);
+  expect(target(1)).toBe("task:3");
+
+  windows.mainClosed();
+  click("task:4");
+  profile = "b";
+  windows.switchProfile(profile);
+  windows.ids("b");
+  expect(dispatch).toHaveBeenCalledTimes(2);
 });

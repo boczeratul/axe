@@ -312,7 +312,8 @@ In the header of an overview such as Pulse or Runs, or a widget from the
 store, choose **Open in new window**. You can also Tab to the button and
 press Enter. Drag the window to the other display and use the green window
 button to enter full screen. You can keep working in the main window or
-close it on macOS. Links from the widget bring the main window forward.
+close it on macOS. Links from the widget open in the main window, which
+comes forward or opens again.
 
 The canvas keeps its copy. Both views share the pane’s settings and live
 data. **⌘W** in the widget window closes just that window. Closing the

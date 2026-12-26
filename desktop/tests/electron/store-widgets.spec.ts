@@ -381,3 +381,36 @@ test("widget windows share live data, close independently and restore on launch"
     await app.close();
   }
 });
+
+test("a link in a widget window opens in the main window that was closed", async () => {
+  test.skip(process.platform === "darwin", "macOS hides the main window instead of closing it");
+  const userData = mkdtempSync(join(tmpdir(), "axe-widget-link-"));
+  const { app, page } = await launch(userData);
+  try {
+    await expect.poll(() => rc("list").ok, { timeout: 30_000 }).toBe(true);
+    const owner = await page.evaluate(async () => {
+      const bots = await window.axe.listBots();
+      if (!bots.ok) throw new Error(bots.error);
+      return `bot:${bots.value[0].name}`;
+    });
+    axe.cli("task", "add", "--title", "Plan the next sprint", "--owner", owner);
+    expect(rc("do", "workspace.pane.open", "widget=axe.tasks").ok).toBe(true);
+    await expect(page.getByText("Plan the next sprint")).toBeVisible();
+    const opened = app.waitForEvent("window", { timeout: 10_000 });
+    const action = page.getByRole("button", { name: "Open in new window" });
+    await action.focus();
+    await action.press("Enter");
+    const tasks = await opened;
+    await expect(tasks.getByText("Plan the next sprint")).toBeVisible();
+    // The canvas is saved a moment after a change.
+    await page.waitForTimeout(1000);
+    await (await app.browserWindow(page)).evaluate((w) => w.close());
+    await expect.poll(() => page.isClosed()).toBe(true);
+    const reopened = app.waitForEvent("window", { timeout: 30_000 });
+    await tasks.getByText("Plan the next sprint").click();
+    const main = await reopened;
+    await expect(main.getByRole("dialog").getByText("Plan the next sprint")).toBeVisible({ timeout: 30_000 });
+  } finally {
+    await app.close();
+  }
+});

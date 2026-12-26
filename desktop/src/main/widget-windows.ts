@@ -25,6 +25,9 @@ type Entry = {
 export class WidgetWindows {
   readonly entries = new Map<number, Entry>();
   private readonly state: ProfileStateStore;
+  private canvasListens = false;
+  /** The last link clicked while no canvas listened: it opens once one does. */
+  private heldLink: { entry: Entry; request: WidgetRequest } | null = null;
 
   constructor(private deps: {
     userData: string;
@@ -32,6 +35,7 @@ export class WidgetWindows {
     app: { rendererFile: string; devServer?: string };
     hub: HubIpcBridge;
     views: Pick<WidgetViewManagerDeps, "fetchDoc" | "fetchBlobBytes" | "hub" | "preloadPath">;
+    showMain(): void;
     dispatch(profile: string, paneId: string, request: WidgetRequest): void;
   }) {
     this.state = new ProfileStateStore(join(deps.userData, "widget-windows.json"));
@@ -50,8 +54,18 @@ export class WidgetWindows {
     return readPlacements(this.state.get(profile));
   }
 
+  /** The canvas asks right after it starts listening for widget requests. */
   ids(profile: string) {
-    return profile === this.deps.profile() ? this.saved(profile).map((w) => w.paneId) : [];
+    if (profile !== this.deps.profile()) return [];
+    this.canvasListens = true;
+    const held = this.heldLink;
+    this.heldLink = null;
+    if (held?.entry.profile === profile) this.deps.dispatch(profile, held.entry.paneId, held.request);
+    return this.saved(profile).map((w) => w.paneId);
+  }
+
+  mainClosed() {
+    this.canvasListens = false;
   }
 
   private save(profile: string, paneId: string, placement?: Placement) {
@@ -65,7 +79,10 @@ export class WidgetWindows {
     if (!entry || entry.profile !== this.deps.profile()) return;
     if (request?.type === "link" && typeof request.target === "string" && request.target.length <= 8192) {
       const { pane, newTab, altKey, view } = request.options ?? {};
-      this.deps.dispatch(entry.profile, entry.paneId, { type: "link", target: request.target, options: { pane, newTab, altKey, view } });
+      const link: WidgetRequest = { type: "link", target: request.target, options: { pane, newTab, altKey, view } };
+      this.deps.showMain();
+      if (this.canvasListens) this.deps.dispatch(entry.profile, entry.paneId, link);
+      else this.heldLink = { entry, request: link };
     } else if (request?.type === "configure" && !entry.store && request.patch?.mode === "patch") {
       this.deps.dispatch(entry.profile, entry.paneId, { type: "configure", patch: { mode: "patch", config: request.patch.config } });
     } else if (request?.type === "removed" && entry.store) {
