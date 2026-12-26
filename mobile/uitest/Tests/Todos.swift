@@ -30,6 +30,7 @@ extension ChatTests {
         tap("todos")
         let row = "todo-b\(decision)"
         checkTargets([row,"todo-b\(item)"])
+        shot("Waiting before")
         tap("todo-b\(item)")
         XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout:5))
         XCTAssertTrue(control("compose-todo-b\(item)").exists)
@@ -91,12 +92,80 @@ extension ChatTests {
         try await Task.sleep(for:.seconds(1))
         shot("Folded answered")
         tap("Back to list")
+        XCTAssertFalse(control(row).exists)
+        XCTAssertTrue(control("todo-b\(item)").waitForExistence(timeout: 5))
+        shot("Waiting after")
         tap("Back to Chats")
+        XCTAssertTrue(button.wait(for: \.label, toEqual:"待辦事項, 1", timeout:10))
+        app.terminate()
+        app.launch()
         XCTAssertTrue(button.wait(for: \.label, toEqual:"待辦事項, 1", timeout:10))
         try await api("bots/cedar/board/items/\(decision)",["text":"Which route tomorrow?"],method:"PATCH")
         XCTAssertTrue(button.wait(for: \.label, toEqual:"待辦事項, 2", timeout:10))
         try await api("bots/cedar/board/items/\(decision)/done", ["why":"Planned"])
+        XCTAssertTrue(button.wait(for: \.label, toEqual:"待辦事項, 1", timeout:10))
+        tap("todos")
+        tap("todo-b\(item)")
+        let reply = "compose-todo-b\(item)"
+        tap(reply)
+        control(reply).typeText("Reserved")
+        try await Task.sleep(for:.milliseconds(550))
+        tap("send-todo-b\(item)")
+        XCTAssertTrue(app.staticTexts["Answered"].waitForExistence(timeout:8))
+        tap("Back to list")
+        XCTAssertTrue(app.staticTexts["Nothing waiting"].waitForExistence(timeout:8))
+        shot("Waiting empty")
+        tap("Back to Chats")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(control("Connection").waitForExistence(timeout:10))
+        tap("todos")
+        XCTAssertTrue(app.staticTexts["Nothing waiting"].waitForExistence(timeout:8))
+        tap("Back to Chats")
         try await api("bots/birch/board/items/\(item)/done", ["why":"Reserved"])
+        XCTAssertTrue(button.wait(for: \.label, toEqual:"待辦事項", timeout:10))
+    }
+    func testExternalAnswers() async throws {
+        if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = 0 }
+        let path = "chats/1/messages"
+        let first = try await api(path, ["actor":"bot:cedar", "client":"fixture", "text":"Pick a route",
+                                         "buttons":[["West","west"],["East","east"]]])
+        let second = try await api(path, ["actor":"bot:cedar", "client":"fixture", "text":"When?"])
+        let route = try XCTUnwrap(first["id"] as? Int)
+        let time = try XCTUnwrap(second["id"] as? Int)
+        for i in 1...55 {
+            try await api(path, ["actor":"owner", "client":"fixture", "text":"Map note \(i)"])
+        }
+        func add(_ message: Int, _ text: String) async throws -> Int {
+            let item = try await api("bots/cedar/board/items",
+                ["text":text + " · chat:1?message=\(message)", "section":"Decide"])
+            return try XCTUnwrap(item["id"] as? Int)
+        }
+        let a = try await add(route, "Which path?")
+        let b = try await add(time, "What time?")
+        connect()
+        let button = control("todos")
+        XCTAssertTrue(button.wait(for: \.label, toEqual:"待辦事項, 2", timeout:12))
+        try await api("\(path)/\(route)/press", ["actor":"owner", "client":"axe_desktop_app", "data":"west"])
+        XCTAssertTrue(button.wait(for: \.label, toEqual:"待辦事項, 1", timeout:12))
+        tap("todos")
+        XCTAssertFalse(control("todo-b\(a)").exists)
+        tap("todo-b\(b)")
+        let field = control("compose-todo-b\(b)")
+        XCTAssertTrue(field.waitForExistence(timeout:8))
+        field.tap()
+        field.typeText("Draft")
+        try await api(path, ["actor":"owner", "client":"axe_desktop_app", "text":"Noon", "reply_to":time])
+        XCTAssertTrue(app.staticTexts["Answered"].waitForExistence(timeout:10))
+        XCTAssertEqual(field.value as? String, "Draft")
+        for id in [a,b] {
+            try await api("bots/cedar/board/items/\(id)/done", ["why":"Planned"])
+        }
+        XCTAssertTrue(app.staticTexts["No longer waiting · removed"].waitForExistence(timeout:10))
+        XCTAssertEqual(field.value as? String, "Draft")
+        tap("Back to list")
+        XCTAssertTrue(app.staticTexts["Nothing waiting"].waitForExistence(timeout:10))
+        tap("Back to Chats")
         XCTAssertTrue(button.wait(for: \.label, toEqual:"待辦事項", timeout:10))
     }
     func testBoardFailure() async throws {
@@ -121,6 +190,11 @@ extension ChatTests {
         XCTAssertTrue(control("retry-todo-b1").waitForExistence(timeout:8))
         XCTAssertEqual(field.value as? String, "South please")
         tap("Back to list")
+        XCTAssertTrue(control("todo-b1").waitForExistence(timeout: 5))
+        try await api("fixture/answer-card")
+        tap("todo-error")
+        XCTAssertTrue(control("todo-b1").waitForNonExistence(timeout: 10))
         tap("Back to Chats")
+        XCTAssertTrue(control("todos").wait(for: \.label, toEqual:"待辦事項, Incomplete", timeout:10))
     }
 }

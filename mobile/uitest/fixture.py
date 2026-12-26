@@ -113,6 +113,12 @@ class Relay(http.server.BaseHTTPRequestHandler):
                     "cookie" if headers.get("Cookie") else "-",
                     file=out,
                 )
+        if not samples and path == "/api/fixture/answer-card":
+            with sqlite3.connect(work / "fixture.db") as db:
+                db.execute("UPDATE bot_messages SET flags=json_set(flags,'$.answered',json(?)) WHERE id=1",
+                           (json.dumps({"label": "West", "data": "w"}),))
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+            return
         if not samples and method == "POST" and path == "/api/chats/2/messages":
             self.rfile.read(int(headers.get("Content-Length", 0)))
             self.wfile.write(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n")
