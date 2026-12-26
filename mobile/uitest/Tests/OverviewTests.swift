@@ -25,41 +25,34 @@ extension ChatTests {
     func testStoreWidgets() async throws {
         guard ProcessInfo.processInfo.environment["FIXTURE_WIDGETS"] != nil else { throw XCTSkip("Use --widgets") }
         guard #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge else { throw XCTSkip("Use Duo") }
-        hinge.angle = 0
-        connect()
-        if control("Back to chats").exists { tap("Back to chats") }
-        tap("chat-1")
-        for id in ["axe-pulse", "svcmap"] {
-            tap("widget:" + id)
-            for folded in [true,false] {
-                hinge.angle = folded ? 0 : .pi
-                try await Task.sleep(for: .seconds(2))
-                let name = id + (folded ? "-folded" : "-unfolded")
-                XCUIDevice.shared.appearance = .light
-                try await Task.sleep(for: .seconds(1))
-                shot(name + "-light")
-                XCUIDevice.shared.appearance = .dark
-                try await Task.sleep(for: .seconds(1))
-                shot(name + "-dark")
-                let target = app.webViews.descendants(matching: .any)
-                    .matching(NSPredicate(format: "label CONTAINS %@", id == "svcmap" ? "Trail gateway" : "Map the coastal trail")).firstMatch
-                XCTAssertTrue(target.waitForExistence(timeout: 10))
-                if id == "axe-pulse" && !target.isHittable {
-                    for _ in 0..<5 where !target.isHittable { app.webViews.firstMatch.swipeUp() }
-                }
-                target.tap()
-                try await Task.sleep(for: .seconds(1))
-                shot(name + "-tap")
-                if id == "svcmap" {
-                    XCTAssertTrue(showing("Sample reading"))
-                    app.webViews.buttons["關閉"].firstMatch.tap()
-                } else if showing("Check the trail before Saturday", timeout: 2) {
-                    tap("Close preview")
-                    if folded { tap("widget:" + id) }
-                }
-            }
-            if control("Close preview").exists { tap("Close preview") }
+        for theme in ["dark", "light"] {
+            app.terminate()
             hinge.angle = 0
+            XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
+            connect()
+            if control("Back to chats").exists { tap("Back to chats") }
+            if !control("widget:svcmap").exists { tap("chat-1") }
+            for id in ["svcmap", "axe-pulse"] {
+                for folded in [true, false] {
+                    hinge.angle = folded ? 0 : .pi
+                    try await Task.sleep(for: .seconds(1))
+                    tap("widget:" + id)
+                    let name = id + (folded ? "-folded-" : "-unfolded-") + theme
+                    let target = app.webViews.descendants(matching: .any)
+                        .matching(NSPredicate(format: "label CONTAINS %@", id == "svcmap" ? "Trail gateway" : "Map the coastal trail")).firstMatch
+                    XCTAssertTrue(target.waitForExistence(timeout: 10))
+                    try await Task.sleep(for: .seconds(1))
+                    shot(name)
+                    if id == "axe-pulse" {
+                        for _ in 0..<5 where !target.isHittable { app.webViews.firstMatch.swipeUp() }
+                    }
+                    target.tap()
+                    XCTAssertTrue(showing(id == "svcmap" ? "Sample reading" : "Check the trail before Saturday"))
+                    shot(name + "-tap")
+                    tap("Close preview")
+                }
+                hinge.angle = 0
+            }
         }
     }
 

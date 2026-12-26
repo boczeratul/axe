@@ -187,7 +187,7 @@ function Runtime({
   if (!bundle) return <Notice />;
   return (
     <View style={s.flex}>
-      <Bar>
+      <Bar style={{ gap: 8 }}>
         <Label numberOfLines={1} style={[s.flex, s.title]}>
           {heading.title}
         </Label>
