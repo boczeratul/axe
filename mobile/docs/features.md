@@ -99,6 +99,8 @@ For the Release UI test, also install the repository's Rust toolchain, Python 3,
 ```sh
 ./mobile/test-simulator.sh
 ./mobile/test-simulator.sh iPhone-17 iOS-27-3
+./mobile/test-simulator.sh --keyboard
+./mobile/test-simulator.sh --card
 ./mobile/test-simulator.sh --canvas iPhone-17
 ./mobile/test-simulator.sh --overviews iPhone-17
 ./mobile/test-simulator.sh --overviews iPhone-Duo
@@ -136,3 +138,7 @@ Run `node mobile/tokens.mjs` from the repository root when Quiet or Desktop CSS 
 - Swift handles API key entry, pairing and Keychain migration. The portal uses a private WebKit scheme. Native code sends the bearer key to `POST /api/session` and keeps the returned HttpOnly cookie outside WebKit. It checks scheme, host and effective port on every authenticated request and refuses redirects. Only the matching private origin is translated back to the server origin. Requests with an opaque or foreign origin keep that value and receive no session. WebKit receives the server’s content security policy, disposition, length and byte-range headers. It never receives the server’s Set-Cookie header. Sign-out, replacement and disconnect attempt `POST /api/session-end` before dropping the session. If the server is unreachable, local data is cleared but server revocation cannot be confirmed.
 - Ordinary browser panes have nonpersistent WebKit storage and no app bridge. HTTP is allowed for web content. This setting does not relax App Transport Security for native API requests. Prefer HTTPS.
 - There is no embedded node or Android build. The server has no APNs support, so the app cannot notify you while closed.
+
+### Hardware keyboard and Telegram cards
+
+Command+Return sends from the focused chat, thread or to-do reply. Return inserts a newline. Finish composing marked text before sending. The iPad `--keyboard` test uses SimulatorKit to send hardware key events from the Mac and checks the resulting messages in the isolated database. It also captures a dark landscape Telegram card. Use `--card` for the folded light appearance. Telegram code blocks have the same Copy action as chat code blocks. Tap a hidden spoiler to reveal it.

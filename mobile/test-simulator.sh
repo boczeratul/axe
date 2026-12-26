@@ -11,7 +11,14 @@ relay=
 tests=(-only-testing:Check/ChatTests/testBadge -only-testing:Check/ChatTests/testExternalAnswers -only-testing:Check/ChatTests/testListSizing -only-testing:Check/ChatTests/testMarkdownFrames -only-testing:Check/ChatTests/testTodos -only-testing:Check/ChatTests/testReferences -only-testing:Check/ChatTests/testThreadInsets -only-testing:Check/ChatTests/testWidthWhileHeld -only-testing:Check/ChatTests/testWidthReadingPosition -only-testing:Check/ChatTests/testSidebar -only-testing:Check/ChatTests/testDrawerRoutes -only-testing:Check/ChatTests/testHistory -only-testing:Check/ChatTests/testCollapse -only-testing:Check/ChatTests/testConversation -only-testing:Check/ChatTests/testBubbleLayout)
 auth_flag=--no-auth
 mode=${1:-}
-if [[ "$mode" == --widgets ]]; then
+if [[ "$mode" == --keyboard ]]; then
+  shift
+  set -- "${1:-iPad-Pro-13-inch-M5-12GB}" "${2:-iOS-27-3}"
+  tests=(-only-testing:Check/ChatTests/testCommandReturn -only-testing:Check/ChatTests/testTelegramCard)
+elif [[ "$mode" == --card ]]; then
+  shift
+  tests=(-only-testing:Check/ChatTests/testTelegramCard)
+elif [[ "$mode" == --widgets ]]; then
   shift
   : "${AXE_WIDGET_FIXTURES:?Set to directory containing the two public manifests and bundles}"
   : "${AXE_WIDGET_MAP_DOC:?Set to the document path read by the supplied service map widget}"
@@ -99,12 +106,27 @@ else
   fixture chat send cedar "Welcome"
   fixture bot add birch
   fixture chat send birch "Second chat"
+  if [[ "$mode" == --card || "$mode" == --keyboard ]]; then
+    sqlite3 "$work/fixture.db" <<'SQL'
+INSERT INTO bot_messages(id,bot_id,direction,chat_id,message_id,kind,text,at)
+SELECT 92,id,'out',10,51,'text','<b>Coastal walk</b>
+Save a copy of the route before leaving.
+<pre><code class="language-sh">mkdir -p maps
+cd maps &amp;&amp; ls -la</code></pre>
+<a href="https://example.org/trails">Open the trail guide</a>',datetime('now') FROM bots WHERE name='birch';
+SQL
+  fi
 fi
 
 device=$(xcrun simctl create "axe-ios-test-$$" \
   "com.apple.CoreSimulator.SimDeviceType.${1:-iPhone-Duo}" \
   "com.apple.CoreSimulator.SimRuntime.${2:-iOS-27-3}")
 xcrun simctl boot "$device"
+if [[ "$mode" == --keyboard ]]; then
+  xcrun simctl bootstatus "$device" -b
+  xcrun simctl ui "$device" appearance dark
+  xcrun clang -fobjc-arc -framework Foundation uitest/keyboard.m -o "$work/keyboard"
+fi
 if [[ ! -d ios/Axe.xcworkspace ]]; then
   CI=1 npx expo prebuild --platform ios --no-install
   (cd ios && pod install)
@@ -119,8 +141,17 @@ fi
 cd uitest
 xcodegen generate
 TEST_RUNNER_FIXTURE_PORT="$port" xcodebuild test -scheme Check -destination "id=$device" \
-  -derivedDataPath "$derived/check" -parallel-testing-enabled NO "${tests[@]}"
-if [[ "$mode" == --overviews ]]; then
+  -derivedDataPath "$derived/check" -parallel-testing-enabled NO "${tests[@]}" | while IFS= read -r line; do
+    printf '%s\n' "$line"
+    if [[ "$mode" == --keyboard && "$line" == AXE_FIXTURE_KEY\ * ]]; then
+      "$work/keyboard" "$device" "${line##* }"
+    fi
+  done
+if [[ "$mode" == --keyboard ]]; then
+  # The seeded chats are 1 and 2. The new thread is 3. Count all new owner sends.
+  sent=$(sqlite3 "$work/fixture.db" "SELECT chat_id,text FROM chat_messages WHERE sender='owner' AND id > 2 ORDER BY id")
+  [[ "$sent" == $'3|Ridge\n1|Trail\nMap\n2|> Reserve a table?\n\nReserved' ]]
+elif [[ "$mode" == --overviews ]]; then
   while read -r hash; do grep -q "^GET /api/blobs/$hash key -$" "$work/requests"; done <"$work/widget-hashes"
   if grep -q '/widget-' "$work/requests"; then exit 1; fi
 elif [[ "$mode" == --canvas ]]; then
