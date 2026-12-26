@@ -20,6 +20,7 @@ export type Selection = {
   lens?: "you" | "runs";
   run?: number;
   version?: string;
+  widgetState?: Record<string,unknown>;
   removed?: boolean;
   filter?: string;
   url?: string;

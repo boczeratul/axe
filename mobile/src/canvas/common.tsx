@@ -4,6 +4,7 @@ import { Label, Hint, useColors, styles as s } from "../ui";
 import type { Follow, Resource } from "./links";
 import type { Selection } from "./state";
 export type Viewer<K extends Resource["kind"]> = {
+  focused?:boolean; paneId?:string;
   resource: Resource & { kind: K };
   view: Selection;
   change: (patch: Selection) => void;

@@ -128,3 +128,30 @@ const output = new URL("src/tokens.ts", import.meta.url);
 if (process.argv.includes("--check")) {
   if (readFileSync(output, "utf8") !== source) throw Error("Run node mobile/tokens.mjs");
 } else writeFileSync(output, source);
+
+// Extract only static literals. Importing Desktop's main process would pull
+// Electron into Metro. TypeScript decodes escapes as it does for Desktop.
+const ts = (await import("typescript")).default;
+function literal(file, name) {
+  const text = readFileSync(new URL("../desktop/src/main/" + file + ".ts", import.meta.url), "utf8");
+  const module = ts.createSourceFile(file + ".ts", text, ts.ScriptTarget.Latest);
+  for (const stmt of module.statements) {
+    if (!ts.isVariableStatement(stmt)) continue;
+    for (const d of stmt.declarationList.declarations)
+      if (d.name.getText(module) === name && ts.isNoSubstitutionTemplateLiteral(d.initializer))
+        return d.initializer.text;
+  }
+  throw Error("Missing static widget asset " + name);
+}
+const css = files.slice(0, 2).map((f) => readFileSync(new URL(f, import.meta.url), "utf8"));
+css.push(literal("widget-sandbox-tokens", "SANDBOX_BASE"));
+const assets =
+  JSON.stringify(
+    { css: css.join("\n"), bootstrap: literal("widget-views", "SANDBOX_BOOTSTRAP_JS") },
+    null,
+    2,
+  ) + "\n";
+const assetFile = new URL("src/canvas/widget-assets.json", import.meta.url);
+if (process.argv.includes("--check")) {
+  if (readFileSync(assetFile, "utf8") !== assets) throw Error("Run node mobile/tokens.mjs");
+} else writeFileSync(assetFile, assets);

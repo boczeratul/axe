@@ -37,17 +37,29 @@ function entry(resource: Resource) {
 }
 export const paneTitle = ({ resource }: Pane) => entry(resource).title(resource);
 export function ViewerPane({
+  focused = true,
   pane,
   change,
   follow,
 }: {
+  focused?: boolean;
   pane: Pane;
   change: (patch: Selection) => void;
   follow: Follow;
 }) {
   const { resource, view } = pane;
   const Component = entry(resource).component;
-  return <Component key={pane.id} resource={resource} view={view} change={change} follow={follow} />;
+  return (
+    <Component
+      focused={focused}
+      paneId={pane.id}
+      key={pane.id}
+      resource={resource}
+      view={view}
+      change={change}
+      follow={follow}
+    />
+  );
 }
 const pages = {
   tasks: Tasks,
