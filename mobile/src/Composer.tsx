@@ -48,7 +48,10 @@ export function Composer({
   const id = draftId(target);
   const c = useColors();
   const voice = useVoice(id);
-  const large = useWindowDimensions().fontScale >= 1.6;
+  const { fontScale } = useWindowDimensions();
+  const large = fontScale >= 1.6;
+  const paddingVertical = 11;
+  const singleLine = Math.max(k.touch, Math.ceil(k.textBody * fontScale * 1.2) + 2 * paddingVertical);
   const [uploading, setUploading] = useState(false);
   function change(patch: Partial<Draft>) {
     drafts.set(id, { ...drafts.get(id), ...patch, error: undefined, key: undefined });
@@ -192,9 +195,12 @@ export function Composer({
               {
                 color: c.ink,
                 fontSize: k.textBody,
-                minHeight: 44,
+                // A controlled clear can leave Fabric measuring the previous text.
+                // Keep the editor mounted for focus and let nonempty drafts grow natively.
+                height: draft.text.length === 0 ? singleLine : undefined,
+                minHeight: k.touch,
                 maxHeight: k.composerMaxHeight,
-                paddingVertical: 11,
+                paddingVertical,
               },
             ]}
           />
