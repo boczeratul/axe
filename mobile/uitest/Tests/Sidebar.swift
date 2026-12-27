@@ -42,12 +42,15 @@ extension ChatTests {
         check("Threads")
         let initial = button.frame
         let glyph = try ink(button, lowerHalf: true)
-        XCTAssertEqual(try ink(button).midY, try ink(control("Canvas")).midY, accuracy: 0.5)
+        XCTAssertEqual(try ink(button).midX, try ink(control("Canvas")).midX, accuracy: 1)
+        let plain = try ink(button)
         let reply = ["actor": "bot:cedar", "client": "fixture", "text": "Clear skies"]
         try await api("chats/\(id)/messages", reply)
         check("Threads, 1 unread")
         XCTAssertEqual(initial, button.frame)
         XCTAssertEqual(try ink(button, lowerHalf: true), glyph)
+        // The dot extends above the glyph while leaving its lower strokes fixed.
+        XCTAssertLessThan(try ink(button).minY, plain.minY)
         capture("Threads folded 1")
         try await api("chats/1/messages", ["actor": "bot:cedar", "client": "fixture", "text": "Trail map ready"])
         XCTAssertTrue(app.staticTexts["Trail map ready"].waitForExistence(timeout: 6))
@@ -65,11 +68,11 @@ extension ChatTests {
         }
         check("Threads, 100 unread")
         XCTAssertEqual(try ink(button, lowerHalf: true), glyph)
-        capture("Threads folded 99+")
+        capture("Threads folded 100")
         hinge.angle = .pi
         XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 6))
         checkTargets(["Canvas", "Threads"])
-        capture("Threads unfolded 99+")
+        capture("Threads unfolded 100")
         try await api("chats/\(id)/read", ["seq": last])
         check("Threads")
         button.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.2)).tap()
@@ -196,7 +199,7 @@ extension ChatTests {
         tap("Back to threads")
         hinge.angle = 0
         XCTAssertTrue(grip.waitForNonExistence(timeout: 6))
-        XCTAssertTrue(control("Close threads").isHittable)
+        XCTAssertTrue(control("Threads").isHittable)
         hinge.angle = .pi
         XCTAssertTrue(grip.waitForExistence(timeout: 6))
         let center = CGVector(dx: 0.5, dy: 0.5)

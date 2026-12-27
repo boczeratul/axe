@@ -11,7 +11,10 @@ relay=
 tests=(-only-testing:Check/ChatTests/testBadge -only-testing:Check/ChatTests/testExternalAnswers -only-testing:Check/ChatTests/testListSizing -only-testing:Check/ChatTests/testMarkdownFrames -only-testing:Check/ChatTests/testTodos -only-testing:Check/ChatTests/testReferences -only-testing:Check/ChatTests/testThreadInsets -only-testing:Check/ChatTests/testWidthWhileHeld -only-testing:Check/ChatTests/testWidthReadingPosition -only-testing:Check/ChatTests/testSidebar -only-testing:Check/ChatTests/testDrawerRoutes -only-testing:Check/ChatTests/testHistory -only-testing:Check/ChatTests/testCollapse -only-testing:Check/ChatTests/testConversation -only-testing:Check/ChatTests/testBubbleLayout)
 auth_flag=--no-auth
 mode=${1:-}
-if [[ "$mode" == --refresh ]]; then
+if [[ "$mode" == --column ]]; then
+  shift
+  tests=(-only-testing:Check/ChatTests/testStatusColumn)
+elif [[ "$mode" == --refresh ]]; then
   shift
   tests=(-only-testing:Check/ChatTests/testTodoRefresh)
 elif [[ "$mode" == --rail ]]; then

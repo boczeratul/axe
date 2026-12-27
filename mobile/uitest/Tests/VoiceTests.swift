@@ -46,6 +46,15 @@ extension ChatTests {
         XCTAssertTrue(control("Recording").waitForExistence(timeout: 8))
         XCTAssertTrue(control("Microphone level").exists)
         capture("Recording with simulated level")
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+            hinge.angle = 0
+            try await Task.sleep(for: .seconds(1))
+            XCTAssertTrue(control("Recording").exists)
+            XCTAssertTrue(control("Threads").isHittable)
+            hinge.angle = .pi
+            try await Task.sleep(for: .seconds(1))
+            XCTAssertTrue(control("Recording").exists)
+        }
         tap("Cancel voice input")
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         XCTAssertEqual(field.value as? String, existing)
@@ -68,7 +77,7 @@ extension ChatTests {
         XCTAssertTrue(thread.waitForExistence(timeout: 8))
         XCTAssertEqual(thread.value as? String, "Trail forecast")
         tap("Close thread")
-        tap("Close threads")
+        tap("Threads")
         XCTAssertEqual(field.value as? String, existing + " Trail forecast")
         // Send the transcribed draft, then compare with an empty editor in
         // the same pane after another transcription and send.

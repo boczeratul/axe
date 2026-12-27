@@ -391,7 +391,7 @@ final class ChatTests: XCTestCase {
         let thread = try XCTUnwrap(result["id"] as? Int)
         try await api("chats/\(thread)/messages", ["actor":"bot:cedar","text":"Trail map","client":"fixture"])
         tap("Threads")
-        checkTargets(["Close threads", "New thread", "Include archived", "thread-\(thread)"])
+        checkTargets([control("Close threads").exists ? "Close threads" : "Threads", "New thread", "Include archived", "thread-\(thread)"])
         XCTAssertEqual(app.buttons.matching(identifier: "New thread").count, 1)
         tap("thread-\(thread)")
         send("Reply \(name)", chat: thread)

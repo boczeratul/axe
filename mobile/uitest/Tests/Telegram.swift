@@ -138,6 +138,8 @@ extension ChatTests {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
             checkEmpty()
         }
+        checkTargets(["Threads", "Canvas"])
+        XCTAssertEqual(control("Threads").frame.midY, control("Canvas").frame.midY, accuracy: 1)
         try await exercise("chat-1")
         tap("Threads")
         tap("thread-\(tid)")

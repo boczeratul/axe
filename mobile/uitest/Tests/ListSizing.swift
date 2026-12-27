@@ -56,7 +56,7 @@ extension ChatTests {
         XCTAssertTrue(grip.waitForNonExistence(timeout: 6))
         check(reply, end, thread)
         tap("Back to threads")
-        tap("Close threads")
+        tap("Threads")
         check(main, next, 1)
         hinge.angle = .pi
         try await Task.sleep(for: .seconds(1))
@@ -137,7 +137,7 @@ extension ChatTests {
         XCTAssertTrue(control("Threads sidebar width").waitForNonExistence(timeout: 6))
         try await checkBlocks(in: thread)
         tap("Back to threads")
-        tap("Close threads")
+        tap("Threads")
         try await checkBlocks(in: 1)
         hinge.angle = .pi
     }

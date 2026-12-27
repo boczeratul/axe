@@ -27,11 +27,11 @@ extension ChatTests {
         let all = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Filter'")).firstMatch
         XCTAssertTrue(all.waitForExistence(timeout: 5))
         all.tap()
-        tap("Close threads")
+        tap("Threads")
         checkClosed()
         tap("Chats")
         tap("thread-\(tid)")
-        tap("Close thread")
+        tap("Threads")
         checkClosed()
         tap("Chats")
         tap("Open Canvas")
@@ -49,7 +49,7 @@ extension ChatTests {
         XCTAssertTrue(control("compose-new-1").waitForExistence(timeout: 5))
         XCTAssertTrue(control("compose-chat-1").isHittable)
         tap("Close thread")
-        tap("Close threads")
+        tap("Threads")
         checkClosed()
 
         if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
@@ -59,7 +59,7 @@ extension ChatTests {
             XCTAssertFalse(control("New thread").exists)
             capture("Folded chat")
             tap("Threads")
-            checkTargets(["Close threads", "New thread", "Include archived"])
+            checkTargets(["Threads", "New thread", "Include archived"])
             XCTAssertEqual(app.buttons.matching(identifier: "New thread").count, 1)
             capture("Folded threads")
             tap("New thread")
@@ -72,7 +72,7 @@ extension ChatTests {
             tap("New thread")
             XCTAssertEqual(draft.value as? String, "Check the crossing")
             tap("Close thread")
-            tap("Close threads")
+            tap("Threads")
         }
     }
 }
