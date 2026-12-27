@@ -70,5 +70,21 @@ extension ChatTests {
         tap("Close thread")
         tap("Close threads")
         XCTAssertEqual(field.value as? String, existing + " Trail forecast")
+        // Send the transcribed draft, then compare with an empty editor in
+        // the same pane after another transcription and send.
+        let send = "send-chat-\(main)"
+        tap(send)
+        XCTAssertTrue(app.staticTexts[existing + " Trail forecast"].waitForExistence(timeout: 8))
+        field.tap()
+        let empty = field.frame
+        tap("voice-chat-\(main)")
+        tap("Stop and transcribe")
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText("\nTomorrow")
+        XCTAssertGreaterThan(field.frame.height, empty.height)
+        tap(send)
+        XCTAssertTrue(app.staticTexts["Trail forecast\nTomorrow"].waitForExistence(timeout: 8))
+        XCTAssertEqual(field.frame, empty)
     }
 }

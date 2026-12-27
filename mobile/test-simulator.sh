@@ -18,6 +18,10 @@ elif [[ "$mode" == --rail ]]; then
   shift
   set -- "${1:-iPad-Pro-13-inch-M5-12GB}" "${2:-iOS-27-3}"
   tests=(-only-testing:Check/ChatTests/testRail)
+elif [[ "$mode" == --composer ]]; then
+  shift
+  set -- "${1:-iPad-Pro-13-inch-M5-12GB}" "${2:-iOS-27-3}"
+  tests=(-only-testing:Check/ChatTests/testComposerReset)
 elif [[ "$mode" == --keyboard ]]; then
   shift
   set -- "${1:-iPad-Pro-13-inch-M5-12GB}" "${2:-iOS-27-3}"
@@ -113,6 +117,13 @@ else
   fixture chat send cedar "Welcome"
   fixture bot add birch
   fixture chat send birch "Second chat"
+  if [[ "$mode" == --composer ]]; then
+    sqlite3 "$work/fixture.db" <<'SQL'
+CREATE TRIGGER reject_draft BEFORE INSERT ON chat_messages
+WHEN NEW.text = 'A' || char(10) || 'B'
+BEGIN SELECT RAISE(ABORT, 'Fixture send failure'); END;
+SQL
+  fi
   if [[ "$mode" == --card || "$mode" == --keyboard ]]; then
     sqlite3 "$work/fixture.db" <<'SQL'
 INSERT INTO bot_messages(id,bot_id,direction,chat_id,message_id,kind,text,at)
@@ -129,9 +140,12 @@ device=$(xcrun simctl create "axe-ios-test-$$" \
   "com.apple.CoreSimulator.SimDeviceType.${1:-iPhone-Duo}" \
   "com.apple.CoreSimulator.SimRuntime.${2:-iOS-27-3}")
 xcrun simctl boot "$device"
-if [[ "$mode" == --keyboard ]]; then
+if [[ "$mode" == --keyboard || "$mode" == --composer ]]; then
   xcrun simctl bootstatus "$device" -b
   xcrun simctl ui "$device" appearance dark
+  if [[ "$mode" == --composer ]]; then
+    xcrun simctl addmedia "$device" ../desktop/build/icons/512x512.png
+  fi
   xcrun clang -fobjc-arc -framework Foundation uitest/keyboard.m -o "$work/keyboard"
 fi
 if [[ ! -d ios/Axe.xcworkspace ]]; then
@@ -150,7 +164,7 @@ xcodegen generate
 TEST_RUNNER_FIXTURE_PORT="$port" xcodebuild test -scheme Check -destination "id=$device" \
   -derivedDataPath "$derived/check" -parallel-testing-enabled NO "${tests[@]}" | while IFS= read -r line; do
     printf '%s\n' "$line"
-    if [[ "$mode" == --keyboard && "$line" == AXE_FIXTURE_KEY\ * ]]; then
+    if [[ ( "$mode" == --keyboard || "$mode" == --composer ) && "$line" == AXE_FIXTURE_KEY\ * ]]; then
       "$work/keyboard" "$device" "${line##* }"
     fi
   done

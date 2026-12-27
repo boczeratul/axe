@@ -70,4 +70,88 @@ extension ChatTests {
         try await pressReturn(command: true)
         XCTAssertTrue(app.staticTexts["Answered"].waitForExistence(timeout:8))
     }
+
+    func testComposerReset() async throws {
+        let tablet = UIDevice.current.userInterfaceIdiom == .pad
+        XCUIDevice.shared.orientation = tablet ? .landscapeLeft : .portrait
+        let root = try await api("chats/1/messages", ["actor":"bot:cedar","client":"fixture","text":"Route"])
+        let mid = try XCTUnwrap(root["id"] as? Int)
+        let thread = try await api("chats/1/messages/\(mid)/thread", ["title":"Hike"])
+        let tid = try XCTUnwrap(thread["id"] as? Int)
+        try await api("chats/\(tid)/messages", ["actor":"bot:cedar","client":"fixture","text":"Trail map"])
+        let line = try await api("bots/birch/board/items", ["text":"Reserve a table?", "section":"Decide"])
+        let id = try XCTUnwrap(line["id"] as? Int)
+        connect()
+        tap("chat-1")
+        tap("compose-chat-1")
+        // Let UIKit switch from the pairing keyboard to hardware input
+        // before measuring the focused editor.
+        control("compose-chat-1").typeText("Start")
+        try await pressReturn(command: true)
+        XCTAssertTrue(app.staticTexts["Start"].waitForExistence(timeout: 8))
+        control("compose-chat-1").typeText("Ready")
+        try await pressReturn(command: true)
+        XCTAssertTrue(app.staticTexts["Ready"].waitForExistence(timeout: 8))
+        func exercise(_ target: String, photo: Bool = false) async throws {
+            let box = control("composer-" + target)
+            let field = control("compose-" + target)
+            if photo { field.tap() }
+            let empty = box.frame
+            let initial = field.frame
+            func checkEmpty() {
+                XCTAssertFalse(control("send-" + target).exists)
+                XCTAssertEqual(box.frame, empty, target)
+                XCTAssertEqual(field.frame, initial, target)
+            }
+            if photo {
+                box.buttons["Attach"].tap()
+                tap("Photo Library")
+                let image = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
+                XCTAssertTrue(image.waitForExistence(timeout: 8))
+                image.tap()
+                XCTAssertTrue(control("Remove attachment").waitForExistence(timeout: 10))
+                field.tap()
+                let caption = tablet ? "See the trail map for the meeting point by the river near the bridge." : "We meet at noon by the west gate."
+                field.typeText(caption)
+                XCTAssertGreaterThan(box.frame.height, empty.height)
+                XCTAssertLessThan(box.frame.height, empty.height + 30)
+                try await pressReturn(command: true)
+                XCTAssertTrue(app.staticTexts[caption].waitForExistence(timeout: 8))
+                shot("Thread after photo")
+                checkEmpty()
+            }
+            field.typeText("Map")
+            try await pressReturn(command: true)
+            checkEmpty()
+            let tall = Array(repeating: "Hill", count: 9).joined(separator: "\n")
+            field.typeText(tall)
+            XCTAssertGreaterThan(box.frame.height, empty.height + 90)
+            tap("send-" + target)
+            checkEmpty()
+            field.typeText("A\nB")
+            XCTAssertGreaterThan(box.frame.height, empty.height)
+            let multiline = field.frame
+            try await pressReturn(command: true)
+            XCTAssertTrue(control("retry-" + target).waitForExistence(timeout: 8))
+            XCTAssertEqual(field.value as? String, "A\nB")
+            XCTAssertEqual(field.frame.height, multiline.height)
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
+            checkEmpty()
+        }
+        try await exercise("chat-1")
+        tap("Threads")
+        tap("thread-\(tid)")
+        try await exercise("chat-\(tid)", photo: true)
+        if !tablet { tap("Close thread") }
+        if !control("todos").isHittable { tap("Chats") }
+        tap("todos")
+        tap("todo-b\(id)")
+        let todo = control("composer-todo-b\(id)")
+        let before = todo.frame
+        tap("compose-todo-b\(id)")
+        control("compose-todo-b\(id)").typeText("Table\nreserved")
+        try await pressReturn(command: true)
+        XCTAssertTrue(app.staticTexts["Answered"].waitForExistence(timeout: 8))
+        XCTAssertEqual(todo.frame, before)
+    }
 }
