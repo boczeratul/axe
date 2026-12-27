@@ -98,6 +98,7 @@ Channel.create-profile = 76
 Channel.delete-profile = 78
 Channel.detect-local-server = 86
 Channel.dismiss-pairing = 83
+Channel.doc-comment = 153
 Channel.download-update = 97
 Channel.edit-message = 51
 Channel.enable-notifications = 120

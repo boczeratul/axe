@@ -28,6 +28,7 @@ function setup(serverUrl = "http://127.0.0.1:8790") {
   const bridge = {
     serverUrl,
     state: { principal: "owner", maxBlobBytes: 100 },
+    docComment: vi.fn(async () => ({ ok: true, value: { id: 1, path: "guide.md" } })),
     listChats: vi.fn(async () => ok),
     pageChats: vi.fn(async () => ok),
     sendMessage: vi.fn(async () => ok),
@@ -450,4 +451,19 @@ describe("IPC boundary: profiles", () => {
     expect(await call(APP)).toEqual({ fullscreen: true, trafficLightsInset: false });
     expect(await call({ url: "https://evil.example/" })).toMatchObject({ ok: false, status: 403 });
   });
+});
+
+it("limits comment writes to the app window and validates each operation", async () => {
+  const { call, handlers, bridge } = setup();
+  const write = { op: "reply", id: 1, body: "Thanks" };
+  expect(await call(CH.docComment, { url: "axe-widget://sandbox/" }, write)).toMatchObject({ status: 403 });
+  expect(await handlers.get(CH.docComment)!({ sender: { id: 2 }, senderFrame: APP } as never, write)).toMatchObject({ status: 403 });
+  for (const bad of [
+    null, { ...write, id: -1 }, { ...write, body: " " }, { ...write, op: "edit" },
+    { op: "delete", id: 1, reply: 0 }, { op: "ask", bot: "../x", note: "go" },
+    { op: "add", path: "guide.md", version: "v1", body: "why", anchor: { quote: 1 } },
+  ]) expect(await call(CH.docComment, APP, bad)).toMatchObject({ status: 400 });
+  expect(bridge.docComment).not.toHaveBeenCalled();
+  expect(await call(CH.docComment, APP, write)).toMatchObject({ ok: true });
+  expect(bridge.docComment).toHaveBeenCalledWith(write);
 });

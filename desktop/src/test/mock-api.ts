@@ -1467,6 +1467,9 @@ export class MockApi implements AxeApi {
   openPortal(ref?: string) {
     return this.reply("openPortal", [ref], () => ({ ok: true as const, value: null }));
   }
+  async docComment() {
+    return { ok: false as const, status: 503, error: "Comment writes unavailable in this fixture" };
+  }
   openExternal(url: string) {
     return this.reply("openExternal", [url], () => ({ ok: true as const, value: null }));
   }

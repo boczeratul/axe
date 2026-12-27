@@ -362,6 +362,7 @@
       "cancel-node-stt",
       "remove-node-stt",
       "open-portal",
+      "doc-comment",
       "open-external",
       "copy-text",
       "get-profiles",

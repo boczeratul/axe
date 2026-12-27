@@ -427,7 +427,14 @@ The window has three layers (`desktop/src/renderer/app.tsx`):
     shown it catches up with at most one load per view. Generated widgets
     follow the same rule. Unread counts and notifications stay live. A window
     merely covered by another app still counts as shown.
-  - **Read-only viewers, browser/POC panes & preserved chat:** `axe.doc` (with
+  - **Document comments.** Select Markdown text and choose **Comment**.
+    Click marked text to open its thread. Use **Comments** beside **Info**
+    (above the doc in narrow panes or reading mode) to comment on any whole
+    doc, reply, resolve, reopen or confirm a deletion. The pane and the
+    [portal](../concepts/docs-store.md) share threads. A selection keeps its
+    original version while you write. **Ask a bot** opens an editable note
+    about open threads. Check the target and press **Send** to wake the bot.
+  - **Viewers, browser/POC panes & preserved chat:** `axe.doc` (with
     the left `Contents` rail on wide panes and a collapsible `Contents`
     disclosure on narrow panes for Markdown docs, plus `Info | Comments`,
     version history, and a per-pane **Enter / Exit reading mode** toggle in the
@@ -451,8 +458,8 @@ The window has three layers (`desktop/src/renderer/app.tsx`):
     `axe.task` (`Spec | Artifacts | Events | Runs`, where **Runs** lists actual
     runs with status, duration, and runtime/model and opens an in-pane Control
     Plane-style trace viewer with collapsible tool calls, filters, bounded older
-    history pagination, raw-event inspection, and a run details rail) are
-    read-only; `axe.chat`
+    history pagination, raw-event inspection, and a run details rail) keep
+    the source content read-only; `axe.chat`
     wraps the existing chat surface with sending preserved. `axe.browser` hosts
     the authenticated Control Plane, ordinary websites, and `tunnel:` POCs in
     Main-managed isolated `WebContentsView`s (`persist:axe-browser-<profile>`,
