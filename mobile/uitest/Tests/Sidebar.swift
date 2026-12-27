@@ -97,10 +97,11 @@ extension ChatTests {
         tap("chat-1")
         tap("Threads")
         func check(_ name: String) throws {
-            let row = control("thread-\(id)")
+            let threadList = control("thread-list")
+            let row = threadList.buttons["thread-\(id)"]
             XCTAssertTrue(row.waitForExistence(timeout: 6))
             checkTargets(["New thread", "Include archived"])
-            let list = control("thread-list").frame
+            let list = threadList.frame
             let avatar = control("thread-avatar").frame
             let filter = control("filter-box").frame
             let title = control("thread-title").frame
