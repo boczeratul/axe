@@ -48,7 +48,7 @@ test("doc focused reading mode toggles smoothly, isolates panes, preserves scrol
   const toggle1 = pane1.getByRole("button", { name: "Enter reading mode" });
   const tocRail1 = pane1.locator("[data-toc-rail]");
   const meta1 = pane1.locator('aside[aria-label="Doc metadata"]');
-  const body1 = pane1.locator("article");
+  const body1 = pane1.locator("article[data-pane-flex]");
   const scrollBox1 = pane1.locator("[data-pane-body]");
 
   // Default regular view: toggle unpressed, TOC pinned, metadata visible & interactive.
@@ -64,14 +64,14 @@ test("doc focused reading mode toggles smoothly, isolates panes, preserves scrol
   await expect(meta1.getByText("Canary latency threshold looks good.")).toBeVisible();
 
   await pane1.evaluate((el) => {
-    const art = el.querySelector("article") as (HTMLElement & { __readingSentinel?: string }) | null;
+    const art = el.querySelector("article[data-pane-flex]") as (HTMLElement & { __readingSentinel?: string }) | null;
     if (art) art.__readingSentinel = "intact";
   });
 
   // Scroll down inside the long doc and create a text selection inside the body.
   const scrollSetup = await scrollBox1.evaluate((el) => {
     el.scrollTop = 180;
-    const h = el.querySelector("article h2");
+    const h = el.querySelector("article[data-pane-flex] h2");
     if (h?.firstChild) {
       const range = document.createRange();
       range.selectNodeContents(h.firstChild);
@@ -95,7 +95,7 @@ test("doc focused reading mode toggles smoothly, isolates panes, preserves scrol
   const motionWidths = await page.evaluate(async (id) => {
     const pane = document.querySelector(`[data-testid="canvas-pane-${id}"]`)!;
     const btn = pane.querySelector<HTMLButtonElement>("[data-reading-mode-toggle]")!;
-    const art = pane.querySelector("article")!;
+    const art = pane.querySelector("article[data-pane-flex]")!;
     const widths: number[] = [art.getBoundingClientRect().width];
     btn.click();
     const t0 = performance.now();
@@ -125,7 +125,7 @@ test("doc focused reading mode toggles smoothly, isolates panes, preserves scrol
   // Scroll position did not reset to 0, DOM did not remount, and DataHub did not refetch.
   const afterEnter = await pane1.evaluate((el) => {
     const sb = el.querySelector("[data-pane-body]") as HTMLElement;
-    const art = el.querySelector("article") as HTMLElement & { __readingSentinel?: string };
+    const art = el.querySelector("article[data-pane-flex]") as HTMLElement & { __readingSentinel?: string };
     return {
       scrollTop: sb.scrollTop,
       sentinel: art.__readingSentinel,

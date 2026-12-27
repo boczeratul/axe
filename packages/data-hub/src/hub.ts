@@ -4241,6 +4241,11 @@ export class AxeDataHub {
     }
   }
 
+  /** Recompute placements for every subscribed version, including sibling panes. */
+  refreshDocComments(path: string): void {
+    this.refreshCanvasViews((s) => s.kind === "doc.comments" && s.path === path, true);
+  }
+
   private refreshCanvasViews(pred: (spec: CanvasResourceSpec) => boolean, force: boolean): void {
     for (const slice of this.canvasViews.values()) {
       if (!pred(slice.spec)) continue;
