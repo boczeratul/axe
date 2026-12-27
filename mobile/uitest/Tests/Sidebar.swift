@@ -85,6 +85,53 @@ extension ChatTests {
         check("Threads")
     }
 
+    func testThreadMargins() async throws {
+        XCUIDevice.shared.orientation = .portrait
+        let body = ["actor": "bot:cedar", "client": "fixture", "text": "Meet at the trailhead at nine."]
+        let root = try await api("chats/1/messages", body)
+        let mid = try XCTUnwrap(root["id"] as? Int)
+        let thread = try await api("chats/1/messages/\(mid)/thread", ["title": "Saturday hike"])
+        let id = try XCTUnwrap(thread["id"] as? Int)
+        try await api("chats/\(id)/messages", ["actor": "bot:cedar", "client": "fixture", "text": "I'll bring the map."])
+        connect()
+        tap("chat-1")
+        tap("Threads")
+        func check(_ name: String) throws {
+            let row = control("thread-\(id)")
+            XCTAssertTrue(row.waitForExistence(timeout: 6))
+            checkTargets(["New thread", "Include archived"])
+            let list = control("thread-list").frame
+            let avatar = control("thread-avatar").frame
+            let filter = control("filter-box").frame
+            let title = control("thread-title").frame
+            let close = control("Close threads")
+            shot(name)
+            if close.exists {
+                checkTargets(["Close threads"])
+                XCTAssertEqual(try ink(close).minX, list.minX + 16, accuracy: 1)
+                XCTAssertEqual(title.minX, close.frame.maxX, accuracy: 1)
+            } else {
+                XCTAssertEqual(title.minX, avatar.minX, accuracy: 1)
+                XCTAssertEqual(title.minX, filter.minX, accuracy: 1)
+            }
+            XCTAssertEqual(avatar.minX, list.minX + 16, accuracy: 1)
+            for frame in [filter, row.frame] {
+                XCTAssertEqual(frame.minX, avatar.minX, accuracy: 1)
+                XCTAssertEqual(frame.maxX, list.maxX - 16, accuracy: 1)
+            }
+        }
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+            for folded in [false, true] {
+                hinge.angle = folded ? 0 : .pi
+                try await Task.sleep(for: .seconds(1))
+                try check(folded ? "Folded Threads" : "Unfolded Threads")
+            }
+            hinge.angle = .pi
+        } else {
+            try check("Threads pane")
+        }
+    }
+
     func testThreadInsets() async throws {
         guard #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge else {
             throw XCTSkip("Requires a folding simulator")

@@ -11,7 +11,10 @@ relay=
 tests=(-only-testing:Check/ChatTests/testBadge -only-testing:Check/ChatTests/testExternalAnswers -only-testing:Check/ChatTests/testListSizing -only-testing:Check/ChatTests/testMarkdownFrames -only-testing:Check/ChatTests/testTodos -only-testing:Check/ChatTests/testReferences -only-testing:Check/ChatTests/testThreadInsets -only-testing:Check/ChatTests/testWidthWhileHeld -only-testing:Check/ChatTests/testWidthReadingPosition -only-testing:Check/ChatTests/testSidebar -only-testing:Check/ChatTests/testDrawerRoutes -only-testing:Check/ChatTests/testHistory -only-testing:Check/ChatTests/testCollapse -only-testing:Check/ChatTests/testConversation -only-testing:Check/ChatTests/testBubbleLayout)
 auth_flag=--no-auth
 mode=${1:-}
-if [[ "$mode" == --column ]]; then
+if [[ "$mode" == --margins ]]; then
+  shift
+  tests=(-only-testing:Check/ChatTests/testThreadMargins)
+elif [[ "$mode" == --column ]]; then
   shift
   tests=(-only-testing:Check/ChatTests/testStatusColumn)
 elif [[ "$mode" == --refresh ]]; then
@@ -143,6 +146,10 @@ device=$(xcrun simctl create "axe-ios-test-$$" \
   "com.apple.CoreSimulator.SimDeviceType.${1:-iPhone-Duo}" \
   "com.apple.CoreSimulator.SimRuntime.${2:-iOS-27-3}")
 xcrun simctl boot "$device"
+if [[ "$mode" == --margins && -n "${AXE_IOS_CONTENT_SIZE:-}" ]]; then
+  xcrun simctl bootstatus "$device" -b
+  xcrun simctl ui "$device" content_size "$AXE_IOS_CONTENT_SIZE"
+fi
 if [[ "$mode" == --keyboard || "$mode" == --composer ]]; then
   xcrun simctl bootstatus "$device" -b
   xcrun simctl ui "$device" appearance dark

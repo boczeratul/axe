@@ -511,7 +511,7 @@ export function Threads({
     <View style={[s.flex, { backgroundColor: c.nav }]}>
       <Bar>
         {close && <Icon name={compact ? "chevron.left" : "xmark"} label="Close threads" onPress={close} />}
-        <Label numberOfLines={1} style={[s.title, s.flex]}>
+        <Label testID="thread-title" numberOfLines={1} style={[s.title, s.flex]}>
           Threads
         </Label>
         {!parent.archived_at && !isReadOnly(parent) && <Icon name="plus" label="New thread" onPress={create} />}
@@ -523,7 +523,9 @@ export function Threads({
         />
       </Bar>
       <View style={[s.row, { paddingHorizontal: 12, paddingTop: 12, gap: 10 }]}>
-        <Tile name={title(parent)} />
+        <View testID="thread-avatar">
+          <Tile name={title(parent)} />
+        </View>
         <View style={s.flex}>
           <Label style={s.title} numberOfLines={2}>
             {title(parent)}
