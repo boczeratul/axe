@@ -10,11 +10,11 @@ The app saves the connection and drafts in the iOS Keychain. To clear them, tap 
 
 - **Chats** puts unread conversations first, including unread threads. Bots you can start a chat with follow the existing conversations. **Read-only** lists bot pairs by latest activity and disappears when empty.
 - Tap the magnifying glass to search chats, bots and threads. Expand a chat to see its four most recent or unread threads, or open the full thread list. Use the archive button for archived conversations.
-- Long-press a message to copy it, quote it, or reply in a thread. Your first reply creates the thread. To start a separate thread, open **Threads** in the chat header and tap **+**.
+- Long-press a message to copy it, quote it, or reply in a thread. Your first reply creates the thread. To start a separate thread, open **Threads** and tap **+**.
 - Tap a reply count or open the thread browser to switch threads. The thread menu offers rename, archive and unarchive. Tap the root message to find it in chat, or hold it and choose **Show in chat**. The app also understands links such as `axe://thread/42` and same-server `/chats/1?thread=42`.
 - Use **+** to attach a photo or file. Tap an attachment to preview or share it. A failed send keeps the draft and reuses its idempotency key on retry.
 
-Tap **Threads** to toggle the right sidebar. Choose a thread, then tap its back arrow to return to the same list and filter. The × closes the sidebar. Opening the list replaces Canvas on screen and keeps its tabs.
+Tap **Threads** to toggle the right sidebar. Choose a thread, then tap its back arrow to return to the same list and filter. On iPhone Duo, when iOS puts the status items on the right, **Threads** and **Canvas** sit below them. A dot on **Threads** means there are unread replies. Tap either selected button to close its pane. In other layouts, use the × to close the sidebar. Opening the list replaces Canvas on screen and keeps its tabs.
 
 Below 640 safe points, the list and thread use the whole page. Swipe from the left edge to return to the chat. At 640 points the chat and sidebar share the screen. At 1,000 points Chats also stays visible on the left. Drag the divider and both panes reflow as you move, whether the sidebar shows the list or a thread. The handle appears only while dragging. Release to save the new split, or double-tap to restore equal widths. VoiceOver users can adjust **Threads sidebar width** by swiping up or down. Each pane keeps at least 320 safe points on a flat display. The app remembers the proportion on this device. A reserved fold takes precedence.
 
@@ -99,6 +99,7 @@ For the Release UI test, also install the repository's Rust toolchain, Python 3,
 ```sh
 ./mobile/test-simulator.sh
 ./mobile/test-simulator.sh iPhone-17 iOS-27-3
+./mobile/test-simulator.sh --column
 ./mobile/test-simulator.sh --refresh
 ./mobile/test-simulator.sh --refresh iPad-Pro-13-inch-M5-12GB
 ./mobile/test-simulator.sh --keyboard

@@ -33,7 +33,7 @@ import { route } from "./canvas/links";
 import { place, type Pane } from "./canvas/state";
 import { draftId, layout, panes, railSplit, threadSplit, type Focus, type Target } from "./model";
 import { request } from "./transport";
-import { Bar, Icon, Hint, Label, actionSheet, styles as s, useColors, problem } from "./ui";
+import { Bar, Icon, Hint, Label, actionSheet, styles as s, columnSize, useColors, problem } from "./ui";
 import { threadsButton } from "./railModel";
 import { Rail, Threads, title } from "./Rail";
 import { VoiceContext } from "./VoiceControls";
@@ -46,7 +46,6 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const [showing, show] = useState(!!saved.tabs.length);
   const [picking, pick] = useState(false);
   const [preview, previewItem] = useState<Pane>();
-  const displayed = showing && !!saved.tabs.length;
   const summary = useView({ kind: "chats.summary" });
   const data = useTodos(summary);
   const [detail, setDetail] = useState<Todo>();
@@ -71,6 +70,9 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
   const mode = layout(available);
   const voice = useContext(VoiceContext);
   const owner = useSyncExternalStore(voice.subscribe, voice.activeKey);
+  // A fold must not hide an active editor behind a full-screen canvas.
+  const displayed = showing && !!saved.tabs.length && !(mode === "compact" && (owner || focus));
+  if (showing && saved.tabs.length && !displayed) show(false);
   const sideId = !browser && side && draftId(side);
   // Keep the recording controls reachable across a fold, even after keyboard blur.
   const besideThread = displayed && !browser && !!side && mode !== "compact";
@@ -278,6 +280,15 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
     else if (mode !== "three") select(undefined);
   };
   const fromThread = inbox && origin !== undefined && origin === thread?.id;
+  const columnTop = (region?.statusEnd ?? 0) + 8;
+  const column =
+    !!region &&
+    region.windowWidth === width &&
+    region.statusEnd > 0 &&
+    insets.right >= columnSize &&
+    columnTop + 2 * columnSize + 8 <= region.availableHeight;
+  const moveThreads = column && !!chat && !chat.archived_at;
+  const threadsOpen = sidebar && !displayed;
   const rail = (close?: () => void) => (
     <Surface fullHeight color={c.nav}>
       <Rail
@@ -301,7 +312,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
         retained={retained}
         open={open}
         browse={list}
-        picker={picker}
+        picker={column && !close ? undefined : picker}
         controlPlane={() =>
           put(
             { id: randomUUID(), resource: { kind: "portal", url: new URL("/", auth.server).href }, view: {} },
@@ -496,7 +507,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                     </Hint>
                   ) : null}
                 </Label>
-                {!displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
+                {!column && !displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
                 {main.archived_at ? (
                   <Icon
                     name="tray.and.arrow.up"
@@ -504,12 +515,14 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                     onPress={() => update(main, { archived: false })}
                   />
                 ) : (
-                  <Icon
-                    name="threads"
-                    id="Threads"
-                    {...threadsButton(main)}
-                    onPress={() => (sidebar && !displayed ? close() : list(main))}
-                  />
+                  !column && (
+                    <Icon
+                      name="threads"
+                      id="Threads"
+                      {...threadsButton(main)}
+                      onPress={() => (sidebar && !displayed ? close() : list(main))}
+                    />
+                  )
                 )}
               </Bar>
               <Conversation
@@ -560,7 +573,7 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                   selected={thread}
                   retained={retained}
                   open={open}
-                  close={close}
+                  close={moveThreads ? undefined : close}
                   compact={compact}
                   create={() => showThread({ kind: "new", parent: chat })}
                 />
@@ -580,15 +593,19 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
                       {paneChat ? title(paneChat) : pane.kind === "reply" ? "Reply in thread" : "New thread"}
                     </Label>
                   </View>
-                  {!displayed && <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />}
+                  {!column && !displayed && (
+                    <Icon name="rectangle.split.2x1" label="Canvas" onPress={openCanvas} />
+                  )}
                   {paneChat && !isReadOnly(paneChat) && (
                     <Icon name="ellipsis.circle" label="Thread actions" onPress={() => menu(paneChat)} />
                   )}
-                  <Icon
-                    name="xmark"
-                    label="Close thread"
-                    onPress={pane.kind === "new" ? () => list(chat) : close}
-                  />
+                  {(!moveThreads || pane.kind === "new") && (
+                    <Icon
+                      name="xmark"
+                      label="Close thread"
+                      onPress={pane.kind === "new" ? () => list(chat) : close}
+                    />
+                  )}
                 </Bar>
                 <Conversation
                   target={paneChat ? { kind: "chat", chat: paneChat } : pane}
@@ -624,6 +641,29 @@ export default function Workspace({ link, disconnect }: { link: string; disconne
           </View>
         )}
       </View>
+      {column && !covered && (chat || displayed || !inbox) && (
+        <View style={{ position: "absolute", right: (insets.right - columnSize) / 2, top: columnTop, gap: 8 }}>
+          <View style={{ height: columnSize }}>
+            {moveThreads && (
+              <Icon
+                name="threads"
+                id="Threads"
+                {...threadsButton(chat)}
+                columnSelected={threadsOpen}
+                color={threadsOpen ? c.bg : c.ink}
+                onPress={() => (threadsOpen ? close() : list(chat))}
+              />
+            )}
+          </View>
+          <Icon
+            name="rectangle.split.2x1"
+            label={chat || displayed ? "Canvas" : "Open Canvas"}
+            columnSelected={displayed}
+            color={displayed ? c.bg : c.ink}
+            onPress={displayed ? () => show(false) : chat ? openCanvas : picker}
+          />
+        </View>
+      )}
       {picking && (
         <Picker
           close={() => pick(false)}

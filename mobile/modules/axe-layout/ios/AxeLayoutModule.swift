@@ -135,16 +135,32 @@ final class RegionView: ExpoView, UIGestureRecognizerDelegate {
   }
 
   let onRegion = EventDispatcher()
-  private var previous: CGRect?
+  private var previous: [String: CGFloat]?
+
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    setNeedsLayout()
+  }
 
   override func layoutSubviews() {
     super.layoutSubviews()
     #if compiler(>=6.4)
     if #available(iOS 27.1, *), let window {
       let region = window.reservedRegions(kind: .division).first?.frame ?? .zero
-      guard previous != region else { return }
-      previous = region
-      onRegion(["x": region.minX, "y": region.minY, "width": region.width, "height": region.height])
+      // UIKit tracks reserved-region reads during layout. The status bar
+      // frame alone can be a thin horizontal strip even with vertical bars.
+      let right = window.safeAreaInsets.right
+      let strip = CGRect(x: window.bounds.maxX - right, y: 0, width: right, height: window.bounds.height)
+      let end = window.reservedRegions(kind: .occlusion)
+        .map(\.frame).filter { $0.intersects(strip) }.map(\.maxY).max()
+      let edge = traitCollection.verticalBarEdge
+      let onRight = traitCollection.layoutDirection == .rightToLeft ? edge == .leading : edge == .trailing
+      let top = onRight ? end.map { convert(CGPoint(x: strip.midX, y: $0), from: window).y } : nil
+      let values = ["x": region.minX, "y": region.minY, "width": region.width, "height": region.height,
+                    "statusEnd": top ?? 0, "availableHeight": bounds.height, "windowWidth": window.bounds.width]
+      guard previous != values else { return }
+      previous = values
+      onRegion(values)
     }
     #endif
   }

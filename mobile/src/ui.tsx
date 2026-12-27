@@ -15,6 +15,7 @@ import { SymbolView, type SFSymbol } from "expo-symbols";
 import { dark, light, metrics as m } from "./tokens";
 export const useColors = () => (useColorScheme() === "dark" ? dark : light);
 export const touch = m.touch;
+export const columnSize = 48;
 export const inputSize = m.textBody;
 export const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
@@ -103,6 +104,7 @@ export function Icon({
   onPress,
   color,
   badge,
+  columnSelected,
   disabled = false,
   id,
 }: {
@@ -111,6 +113,7 @@ export function Icon({
   onPress: () => void;
   color?: string;
   badge?: string;
+  columnSelected?: boolean;
   disabled?: boolean;
   id?: string;
 }) {
@@ -118,13 +121,18 @@ export function Icon({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={columnSelected === undefined ? undefined : { selected: columnSelected }}
       testID={id ?? label}
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
-        width: touch,
-        height: touch,
+        width: columnSelected === undefined ? touch : columnSize,
+        height: columnSelected === undefined ? touch : columnSize,
+        ...(columnSelected !== undefined && {
+          borderRadius: columnSize / 2,
+          backgroundColor: columnSelected ? c.ink : c.selected,
+        }),
         alignItems: "center",
         justifyContent: "center",
         opacity: disabled ? 0.35 : pressed ? 0.5 : 1,
@@ -139,33 +147,48 @@ export function Icon({
           size={name === "arrow.up.circle.fill" ? m.sendIcon : m.canvasActionIcon}
         />
       )}
-      {badge && (
-        // Grow toward the bar's trailing inset, keeping the list rows clear.
+      {badge && columnSelected !== undefined ? (
         <View
           pointerEvents="none"
-          style={{ position: "absolute", bottom: 27, left: 22, right: -6, alignItems: "flex-start" }}
-        >
-          <Label
-            accessible={false}
-            adjustsFontSizeToFit
-            maxFontSizeMultiplier={1.3}
-            numberOfLines={1}
-            style={{
-              minWidth: 16,
-              paddingHorizontal: 2,
-              textAlign: "center",
-              fontSize: 12,
-              lineHeight: 16,
-              fontWeight: "600",
-              color: c.info,
-              backgroundColor: c.tint,
-              borderRadius: 12,
-              overflow: "hidden",
-            }}
+          style={{
+            position: "absolute",
+            top: 3,
+            right: 3,
+            width: 10,
+            height: 10,
+            borderRadius: 5,
+            backgroundColor: c.info,
+          }}
+        />
+      ) : (
+        badge && (
+          // Grow toward the bar's trailing inset, keeping the list rows clear.
+          <View
+            pointerEvents="none"
+            style={{ position: "absolute", bottom: 27, left: 22, right: -6, alignItems: "flex-start" }}
           >
-            {badge}
-          </Label>
-        </View>
+            <Label
+              accessible={false}
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={1.3}
+              numberOfLines={1}
+              style={{
+                minWidth: 16,
+                paddingHorizontal: 2,
+                textAlign: "center",
+                fontSize: 12,
+                lineHeight: 16,
+                fontWeight: "600",
+                color: c.info,
+                backgroundColor: c.tint,
+                borderRadius: 12,
+                overflow: "hidden",
+              }}
+            >
+              {badge}
+            </Label>
+          </View>
+        )
       )}
     </Pressable>
   );

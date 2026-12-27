@@ -4,7 +4,15 @@ import { requireNativeView } from "expo";
 import { useColors } from "./ui";
 
 type Resize = { x: number; moving?: boolean; cancelled?: boolean };
-export type Region = { x: number; y: number; width: number; height: number };
+export type Region = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  statusEnd: number;
+  availableHeight: number;
+  windowWidth: number;
+};
 const Regions =
   Platform.OS === "ios"
     ? requireNativeView<

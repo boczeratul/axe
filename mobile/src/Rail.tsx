@@ -263,7 +263,7 @@ export function Rail({
   chats: Chat[];
   selected?: Chat;
   retained?: Chat;
-  picker: () => void;
+  picker?: () => void;
   controlPlane: () => void;
   showCanvas?: () => void;
   disconnect: () => void;
@@ -327,7 +327,7 @@ export function Rail({
           }}
         />
         <View style={s.flex} />
-        <Icon name="square.grid.2x2" label="Open Canvas" onPress={picker} />
+        {picker && <Icon name="square.grid.2x2" label="Open Canvas" onPress={picker} />}
         <Icon
           name="ellipsis.circle"
           label="Connection"
@@ -495,7 +495,7 @@ export function Threads({
   selected?: Chat;
   retained?: Chat;
   open: (chat: Chat) => void;
-  close: () => void;
+  close?: () => void;
   compact: boolean;
   create: () => void;
 }) {
@@ -510,7 +510,7 @@ export function Threads({
   return (
     <View style={[s.flex, { backgroundColor: c.nav }]}>
       <Bar>
-        <Icon name={compact ? "chevron.left" : "xmark"} label="Close threads" onPress={close} />
+        {close && <Icon name={compact ? "chevron.left" : "xmark"} label="Close threads" onPress={close} />}
         <Label numberOfLines={1} style={[s.title, s.flex]}>
           Threads
         </Label>
