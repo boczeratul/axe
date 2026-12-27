@@ -424,6 +424,7 @@
       "delete-profile",
       "detect-local-server",
       "dismiss-pairing",
+      "doc-comment",
       "download-update",
       "edit-message",
       "enable-notifications",

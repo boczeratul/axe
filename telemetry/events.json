@@ -1460,6 +1460,7 @@
       "delete-profile": 78,
       "detect-local-server": 86,
       "dismiss-pairing": 83,
+      "doc-comment": 153,
       "download-update": 97,
       "edit-message": 51,
       "enable-notifications": 120,

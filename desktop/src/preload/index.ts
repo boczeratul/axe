@@ -95,6 +95,7 @@ const api: AxeApi = {
   cancelNodeStt: (n, m) => ipcRenderer.invoke(CH.cancelNodeStt, n, m),
   removeNodeStt: (n, m) => ipcRenderer.invoke(CH.removeNodeStt, n, m),
   openPortal: (ref) => ipcRenderer.invoke(CH.openPortal, ref),
+  docComment: (write) => ipcRenderer.invoke(CH.docComment, write),
   openExternal: (url) => ipcRenderer.invoke(CH.openExternal, url),
   copyText: (text) => ipcRenderer.invoke(CH.copyText, text),
   blobUrl,

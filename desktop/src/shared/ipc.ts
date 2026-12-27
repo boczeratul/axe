@@ -188,6 +188,7 @@ export type AxeApi = {
   removeNodeStt(node: string, model: string): Promise<Result<null>>;
   /** Opens a typed ref (`task:42`) in the Portal, or the Portal home. */
   openPortal(ref?: string): Promise<Result<null>>;
+  docComment(write: DocCommentWrite): Promise<Result<DocCommentResult>>;
   openExternal(url: string): Promise<Result<null>>;
   /** Puts `text` on the system clipboard through Main: the renderer's own
    * `navigator.clipboard` is refused by Main's permission handler. */
@@ -449,6 +450,7 @@ export const CH = {
   cancelNodeStt: "axe:cancel-node-stt",
   removeNodeStt: "axe:remove-node-stt",
   openPortal: "axe:open-portal",
+  docComment: "axe:doc-comment",
   openExternal: "axe:open-external",
   copyText: "axe:copy-text",
   getProfiles: "axe:get-profiles",
@@ -688,8 +690,50 @@ const optChatKind = (v: unknown): ChatSearchKind | undefined => {
   return v;
 };
 
+export type DocCommentWrite =
+  | { op: "add"; path: string; version: string; body: string; anchor?: import("@axe-os/api-types").CommentAnchor }
+  | { op: "reply"; id: number; body: string }
+  | { op: "resolve" | "reopen"; id: number }
+  | { op: "delete"; id: number; reply?: number }
+  | { op: "ask"; bot: string; note: string };
+
+export type DocCommentResult = import("@axe-os/api-types").DocComment | { removed: number; path: string } | { wake: number };
+
 /** Validators per invoke channel: each returns the checked arguments. */
 export const validate = {
+  docComment(value: unknown): DocCommentWrite {
+    const r = record(value, "comment");
+    const required = (key: string, limit = TEXT_CAP) => {
+      const s = text(r[key], key, limit);
+      if (!s.trim()) throw new InvalidPayload(key + ": required");
+      return s;
+    };
+    const op = r.op;
+    switch (op) {
+      case "add": {
+        const add = { op: "add" as const, path: required("path", 512), version: required("version", 128), body: required("body") };
+        if (r.anchor === undefined) return add;
+        const a = record(r.anchor, "anchor");
+        const quote = text(a.quote, "quote", 2000);
+        if (!quote.trim()) throw new InvalidPayload("quote: required");
+        const h = a.section === undefined ? null : record(a.section, "section");
+        return { ...add, anchor: {
+          quote, prefix: text(a.prefix, "prefix", 48), suffix: text(a.suffix, "suffix", 48),
+          section: h ? { id: text(h.id, "heading id", 4096), text: text(h.text, "heading", 4096) } : undefined,
+        } };
+      }
+      case "reply": return { op, id: id(r.id, "id"), body: required("body") };
+      case "resolve":
+      case "reopen": return { op, id: id(r.id, "id") };
+      case "delete": return { op, id: id(r.id, "id"), reply: optId(r.reply, "reply") };
+      case "ask": {
+        const bot = required("bot", 40);
+        if (botNameProblem(bot)) throw new InvalidPayload("bot: a bot name");
+        return { op, bot, note: required("note") };
+      }
+      default: throw new InvalidPayload("unknown comment operation");
+    }
+  },
   pageChats(q: unknown) {
     const r = q === undefined ? {} : record(q, "query");
     const limit = optId(r.limit, "limit");

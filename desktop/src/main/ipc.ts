@@ -486,6 +486,12 @@ export function registerIpc(ipc: IpcMainLike, d: IpcDeps) {
   handle(CH.listChats, guard(() => b.listChats()));
   handle(CH.pageChats, guard((q: unknown) => b.pageChats(...validate.pageChats(q))));
   handle(CH.pairChat, guard((bot: unknown) => b.pairChat(...validate.pairChat(bot))));
+  handle(CH.docComment, guard(async (value: unknown) => {
+    const write = validate.docComment(value);
+    const result = await b.docComment(write);
+    if (result.ok && "path" in result.value) d.hub?.refreshDocComments(result.value.path);
+    return result;
+  }));
   handle(CH.listBots, guard(() => b.listBots()));
   handle(CH.createBot, guard((bot: unknown) => b.createBot(...validate.createBot(bot))));
   handle(CH.listNodes, guard(() => b.listNodes()));

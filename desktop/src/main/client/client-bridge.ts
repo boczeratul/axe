@@ -47,7 +47,7 @@ import {
 } from "../../shared/api-types";
 import { parseFrame, type BridgeEvent } from "../../shared/frames";
 import { canonicalOrigin, parseControlPlaneSetCookie, type ControlPlaneSessionCookie } from "../../shared/browser";
-import type { ConnState, MessageEditBody, PlacementOf, Result } from "../../shared/ipc";
+import type { DocCommentWrite, DocCommentResult, ConnState, MessageEditBody, PlacementOf, Result } from "../../shared/ipc";
 import { CAP, CLIENT, DESKTOP_PROTOCOL, PROTOCOL_HEADER, maxBlobBytes } from "../../shared/protocol";
 import { rangeOf, refusal, type AppGate } from "../../shared/desktop-compat";
 import type { RcRequest, RcResult, RcWatchEvent, RcWatchRequest } from "../../shared/rc";
@@ -987,8 +987,27 @@ export class ClientBridge {
     return { ok: true, value: docs };
   }
 
+  docComment(write: DocCommentWrite): Promise<Result<DocCommentResult>> {
+    const url = "/api/docs/comments";
+    switch (write.op) {
+      case "ask":
+        return this.request("POST", `/api/bots/${encodeURIComponent(write.bot)}/wakes`, {
+          now: true, note: write.note, client: CLIENT, client_version: this.deps.clientVersion || undefined,
+        });
+      case "add":
+        return this.request("POST", url, {
+          path: write.path, version: write.version, body: write.body,
+          kind: write.anchor ? "line" : "general", anchor: write.anchor ?? {},
+        });
+      case "delete":
+        return this.request("DELETE", `${url}/${write.id}`, { reply: write.reply });
+      default:
+        return this.request("POST", `${url}/${write.id}/${write.op}`, write.op === "reply" ? { body: write.body } : {});
+    }
+  }
+
   async getDocComments(path: string, version?: string, signal?: AbortSignal): Promise<Result<import("@axe-os/api-types").DocCommentList>> {
-    const p = new URLSearchParams({ path });
+    const p = new URLSearchParams({ path, state: "all" });
     if (version) p.set("version", version);
     const r = await this.request<unknown>("GET", `/api/docs/comments?${p}`, undefined, signal);
     if (!r.ok) return r;
