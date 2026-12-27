@@ -4,12 +4,15 @@ extension ChatTests {
     // VoiceOver sees a single button. Measure the rendered badge and chevron
     // from the rightmost two runs of non-background columns, in device pixels.
     private func trailingFrames(_ row: XCUIElement, _ name: String) throws -> [CGRect] {
-        let capture = row.screenshot()
-        let attachment = XCTAttachment(screenshot: capture)
+        // Landscape captures can store portrait pixels with an orientation tag.
+        let capture = row.screenshot().image
+        let renderer = UIGraphicsImageRenderer(size: capture.size, format: capture.imageRendererFormat)
+        let upright = renderer.image { _ in capture.draw(at: .zero) }
+        let attachment = XCTAttachment(image: upright, quality: .original)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        let image = try XCTUnwrap(capture.image.cgImage)
+        let image = try XCTUnwrap(upright.cgImage)
         let w = image.width, h = image.height
         let context = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
             bytesPerRow: 4*w, space: CGColorSpaceCreateDeviceRGB(),
