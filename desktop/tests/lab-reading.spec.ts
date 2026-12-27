@@ -34,6 +34,18 @@ async function openCanvasLab(page: Page) {
   await expect(page.getByText("Open the synthetic resources")).toBeVisible();
 }
 
+test("wide tables and code stay inside the document column beside the comments rail", async ({ page }) => {
+  await openCanvasLab(page);
+  await page.getByRole("link", { name: "Release Checklist" }).click({ modifiers: ["Meta"] });
+  const article = page.locator("article[data-pane-flex]");
+  await expect(article.locator("table")).toBeVisible();
+  await page.getByRole("tab", { name: /Comments/ }).click();
+  await expect(page.getByText("Canary latency threshold looks good.")).toBeVisible();
+
+  // Wide content should scroll locally, without pushing prose under the sticky rail.
+  expect(await article.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
 test("doc focused reading mode toggles smoothly, isolates panes, preserves scroll/state/selection, handles narrow & reduced motion", async ({ page }) => {
   await openCanvasLab(page);
   await page.evaluate(() => (window as unknown as { lab: LabHandle }).lab.hud.getState().setForm("side"));

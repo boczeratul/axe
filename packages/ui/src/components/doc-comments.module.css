@@ -20,6 +20,8 @@
   font-variant-numeric: tabular-nums;
 }
 .body {
+  /* Keep wide Markdown tables and code from sizing the track under the side rail. */
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: var(--space-3);
   min-width: 0;
