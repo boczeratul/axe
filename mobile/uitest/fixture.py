@@ -103,6 +103,11 @@ log = [
 ]
 
 
+refresh = "--refresh" in sys.argv
+boards_ready = threading.Event()
+boards_ready.set()
+
+
 class Relay(http.server.BaseHTTPRequestHandler):
     # No buffered read-ahead when passing the HTTP upgrade to the real server.
     rbufsize = 0
@@ -136,7 +141,16 @@ class Relay(http.server.BaseHTTPRequestHandler):
             self.rfile.read(int(headers.get("Content-Length", 0)))
             self.wfile.write(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n")
             return
-        if not samples and path == "/api/bots/cedar/board":
+        if refresh and path in ("/api/fixture/hold", "/api/fixture/release"):
+            if path.endswith("/hold"):
+                boards_ready.clear()
+            else:
+                boards_ready.set()
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+            return
+        if refresh and path.endswith("/board"):
+            boards_ready.wait(10)
+        elif not samples and path == "/api/bots/cedar/board":
             self.wfile.write(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n")
             return
         if samples and path.startswith("/api/fixture/"):
@@ -243,6 +257,10 @@ class Relay(http.server.BaseHTTPRequestHandler):
 
 relay = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Relay)
 fixture("bot", "add", "cedar")
+if refresh:
+    fixture("chat", "send", "cedar", "Meet by the lake at noon")
+    (work / "relay").write_text(str(relay.server_port))
+    relay.serve_forever()
 fixture(
     "task",
     "add",

@@ -11,7 +11,10 @@ relay=
 tests=(-only-testing:Check/ChatTests/testBadge -only-testing:Check/ChatTests/testExternalAnswers -only-testing:Check/ChatTests/testListSizing -only-testing:Check/ChatTests/testMarkdownFrames -only-testing:Check/ChatTests/testTodos -only-testing:Check/ChatTests/testReferences -only-testing:Check/ChatTests/testThreadInsets -only-testing:Check/ChatTests/testWidthWhileHeld -only-testing:Check/ChatTests/testWidthReadingPosition -only-testing:Check/ChatTests/testSidebar -only-testing:Check/ChatTests/testDrawerRoutes -only-testing:Check/ChatTests/testHistory -only-testing:Check/ChatTests/testCollapse -only-testing:Check/ChatTests/testConversation -only-testing:Check/ChatTests/testBubbleLayout)
 auth_flag=--no-auth
 mode=${1:-}
-if [[ "$mode" == --rail ]]; then
+if [[ "$mode" == --refresh ]]; then
+  shift
+  tests=(-only-testing:Check/ChatTests/testTodoRefresh)
+elif [[ "$mode" == --rail ]]; then
   shift
   set -- "${1:-iPad-Pro-13-inch-M5-12GB}" "${2:-iOS-27-3}"
   tests=(-only-testing:Check/ChatTests/testRail)
@@ -94,7 +97,7 @@ for _ in {1..100}; do
   sleep 0.1
 done
 curl -fsS "$url/healthz" >/dev/null
-if [[ -z "$auth_flag" ]]; then
+if [[ -z "$auth_flag" || "$mode" == --refresh ]]; then
   python3 -B uitest/fixture.py "$work" "$port" "$mode" &
   relay=$!
   for _ in {1..400}; do

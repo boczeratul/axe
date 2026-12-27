@@ -99,6 +99,8 @@ For the Release UI test, also install the repository's Rust toolchain, Python 3,
 ```sh
 ./mobile/test-simulator.sh
 ./mobile/test-simulator.sh iPhone-17 iOS-27-3
+./mobile/test-simulator.sh --refresh
+./mobile/test-simulator.sh --refresh iPad-Pro-13-inch-M5-12GB
 ./mobile/test-simulator.sh --keyboard
 ./mobile/test-simulator.sh --card
 ./mobile/test-simulator.sh --canvas iPhone-17
