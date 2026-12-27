@@ -23,7 +23,7 @@ extension ChatTests {
                 XCTAssertTrue(item.isHittable)
                 XCTAssertEqual(app.buttons.matching(identifier: item.identifier).count, 1)
                 XCTAssertGreaterThanOrEqual(item.frame.minX, content.frame.maxX)
-                XCTAssertLessThanOrEqual(item.frame.maxX, app.frame.maxX)
+                XCTAssertLessThanOrEqual(item.frame.maxX, app.windows.firstMatch.frame.maxX)
                 for bar in app.statusBars.allElementsBoundByIndex {
                     XCTAssertFalse(item.frame.intersects(bar.frame))
                 }
@@ -67,9 +67,17 @@ extension ChatTests {
         XCTAssertLessThanOrEqual(canvas.frame.maxY, app.keyboards.firstMatch.frame.minY)
         editor.typeText(".")
         hinge.angle = .pi
+        // Wait for the inner display before rotating. Hinge and keyboard
+        // transitions can report the new orientation ahead of the window.
+        let window = app.windows.firstMatch
+        expectation(for: NSPredicate { _, _ in window.frame.width > window.frame.height }, evaluatedWith: app)
+        waitForExpectations(timeout: 8)
         XCUIDevice.shared.orientation = .landscapeLeft
-        try await Task.sleep(for: .seconds(1))
-        XCTAssertEqual(threads.frame.midY, canvas.frame.midY, accuracy: 1)
+        expectation(for: NSPredicate { _, _ in
+            window.frame.width < window.frame.height && threads.isHittable && canvas.isHittable &&
+                abs(threads.frame.midY - canvas.frame.midY) < 1 && threads.frame.maxY < editor.frame.minY
+        }, evaluatedWith: app)
+        waitForExpectations(timeout: 8)
         XCTAssertEqual(editor.value as? String, "Pack a rain jacket.")
         XCUIDevice.shared.orientation = .portrait
     }
