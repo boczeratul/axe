@@ -100,6 +100,10 @@ For the Release UI test, also install the repository's Rust toolchain, Python 3,
 ./mobile/test-simulator.sh
 ./mobile/test-simulator.sh iPhone-17 iOS-27-3
 ./mobile/test-simulator.sh --column
+for device in iPhone-Duo iPad-Pro-13-inch-M5-12GB iPhone-17; do
+  ./mobile/test-simulator.sh --margins "$device"
+  AXE_IOS_CONTENT_SIZE=accessibility-large ./mobile/test-simulator.sh --margins "$device"
+done
 ./mobile/test-simulator.sh --refresh
 ./mobile/test-simulator.sh --refresh iPad-Pro-13-inch-M5-12GB
 ./mobile/test-simulator.sh --keyboard

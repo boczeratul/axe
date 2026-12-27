@@ -49,7 +49,7 @@ export function Hint({ style, ...props }: TextProps) {
   const c = useColors();
   return <Text {...props} style={[styles.small, { color: c.sub }, style]} />;
 }
-export function Bar({ children, style }: ViewProps) {
+export function Bar({ children, style, leftInset = m.space1 }: ViewProps & { leftInset?: number }) {
   const { left, right } = useSafeAreaInsets();
   const c = useColors();
   return (
@@ -61,7 +61,7 @@ export function Bar({ children, style }: ViewProps) {
           // Extend the background and rule while keeping controls inside the pane's safe area.
           marginLeft: -left,
           marginRight: -right,
-          paddingLeft: left + m.space1,
+          paddingLeft: left + leftInset,
           paddingRight: right + m.space1,
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderColor: c.line,

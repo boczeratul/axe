@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type Ref } from "react";
 import { AccessibilityInfo, AppState, View, useColorScheme, type ViewProps } from "react-native";
 import type { WidgetManifest } from "../../../desktop/src/shared/canvas/contract";
 import { MAX_WIDGET_BUNDLE_BYTES, WIDGET_SANDBOX_CSP } from "../../../desktop/src/shared/widget-sandbox";
+import { metrics as m } from "../tokens";
 import { useSession } from "../session";
 import { Bar, Label, Hint, styles as s } from "../ui";
 import { Action, Notice, type Viewer } from "./common";
@@ -187,7 +188,7 @@ function Runtime({
   if (!bundle) return <Notice />;
   return (
     <View style={s.flex}>
-      <Bar style={{ gap: 8 }}>
+      <Bar leftInset={m.space2} style={{ gap: 8 }}>
         <Label numberOfLines={1} style={[s.flex, s.title]}>
           {heading.title}
         </Label>

@@ -21,7 +21,17 @@ function useMinute() {
   }, []);
   return now;
 }
-export function Filter({ q, setQ, placeholder }: { q: string; setQ: (q: string) => void; placeholder: string }) {
+export function Filter({
+  q,
+  setQ,
+  placeholder,
+  inset = m.space12px,
+}: {
+  q: string;
+  setQ: (q: string) => void;
+  placeholder: string;
+  inset?: number;
+}) {
   const c = useColors();
   return (
     <View
@@ -35,7 +45,8 @@ export function Filter({ q, setQ, placeholder }: { q: string; setQ: (q: string) 
           borderRadius: m.radiusSm,
           paddingHorizontal: 12,
           gap: 8,
-          margin: m.space12px,
+          marginVertical: m.space12px,
+          marginHorizontal: inset,
         },
       ]}
     >
@@ -509,7 +520,8 @@ export function Threads({
   const count = Math.max(parent.thread_summary?.total ?? 0, page.chats.length);
   return (
     <View style={[s.flex, { backgroundColor: c.nav }]}>
-      <Bar>
+      {/* The centered symbols already have leading space inside their 44 pt targets. */}
+      <Bar leftInset={close ? (compact ? 0 : 2) : m.space2}>
         {close && <Icon name={compact ? "chevron.left" : "xmark"} label="Close threads" onPress={close} />}
         <Label testID="thread-title" numberOfLines={1} style={[s.title, s.flex]}>
           Threads
@@ -522,7 +534,7 @@ export function Threads({
           onPress={() => setArchived(!archived)}
         />
       </Bar>
-      <View style={[s.row, { paddingHorizontal: 12, paddingTop: 12, gap: 10 }]}>
+      <View style={[s.row, { paddingHorizontal: m.space2, paddingTop: 12, gap: 10 }]}>
         <View testID="thread-avatar">
           <Tile name={title(parent)} />
         </View>
@@ -535,11 +547,11 @@ export function Threads({
           </Hint>
         </View>
       </View>
-      <Filter q={q} setQ={setQ} placeholder={"Filter " + title(parent) + " threads…"} />
+      <Filter inset={m.space2} q={q} setQ={setQ} placeholder={"Filter " + title(parent) + " threads…"} />
       {archived && <Hint style={{ marginHorizontal: 18 }}>Including archived threads</Hint>}
       <FlatList
         testID="thread-list"
-        contentContainerStyle={{ paddingHorizontal: m.space12px, paddingVertical: 6 }}
+        contentContainerStyle={{ paddingHorizontal: m.space2, paddingVertical: 6 }}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         data={page.chats.filter((t) => t.last_message).sort(activity(retained?.id))}
