@@ -75,16 +75,16 @@ extension ChatTests {
         let send = "send-chat-\(main)"
         tap(send)
         XCTAssertTrue(app.staticTexts[existing + " Trail forecast"].waitForExistence(timeout: 8))
-        field.tap()
         let empty = field.frame
+        field.tap()
+        field.typeText("Tomorrow\n")
         tap("voice-chat-\(main)")
         tap("Stop and transcribe")
         XCTAssertTrue(field.waitForExistence(timeout: 8))
-        field.tap()
-        field.typeText("\nTomorrow")
+        XCTAssertEqual(field.value as? String, "Tomorrow\nTrail forecast")
         XCTAssertGreaterThan(field.frame.height, empty.height)
         tap(send)
-        XCTAssertTrue(app.staticTexts["Trail forecast\nTomorrow"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Tomorrow\nTrail forecast"].waitForExistence(timeout: 8))
         XCTAssertEqual(field.frame, empty)
     }
 }
