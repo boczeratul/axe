@@ -47,8 +47,18 @@ export function TodoButton({ data, show }: Inbox) {
         },
       ]}
     >
-      <SymbolView name="checklist" size={20} tintColor={c.accent} />
-      <Label style={[s.flex, s.title]}>待辦事項</Label>
+      <View style={{ width: 20, height: 20, justifyContent: "center", alignItems: "center" }}>
+        {data.missing.length ? (
+          <SymbolView name="exclamationmark.triangle" size={16} tintColor={c.warning} />
+        ) : data.loading ? (
+          <ActivityIndicator color={c.accent} />
+        ) : (
+          <SymbolView name="checklist" size={20} tintColor={c.accent} />
+        )}
+      </View>
+      <Label numberOfLines={1} style={[s.flex, s.title]}>
+        待辦事項
+      </Label>
       {!!count && (
         <Label
           style={{
@@ -64,11 +74,6 @@ export function TodoButton({ data, show }: Inbox) {
           {badge(count)}
         </Label>
       )}
-      {data.missing.length ? (
-        <SymbolView name="exclamationmark.triangle" size={16} tintColor={c.warning} />
-      ) : data.loading ? (
-        <ActivityIndicator />
-      ) : null}
       <SymbolView name="chevron.right" size={13} tintColor={c.sub} />
     </Pressable>
   );

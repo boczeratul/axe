@@ -134,6 +134,15 @@ function Badge({ count }: { count: number }) {
     </Label>
   ) : null;
 }
+// Keep the same wrap points for the timestamp and unread badge while working.
+function Working({ active }: { active: boolean }) {
+  const c = useColors();
+  return (
+    <View style={{ width: 20, height: 20 }}>
+      {active && <ActivityIndicator accessibilityLabel="Working" color={c.warning} />}
+    </View>
+  );
+}
 function ThreadRow({
   chat,
   open,
@@ -190,7 +199,7 @@ function ThreadRow({
       >
         {title(chat)}
       </Label>
-      {chat.status === "working" && <ActivityIndicator accessibilityLabel="Working" color={c.warning} />}
+      <Working active={chat.status === "working"} />
       {chat.archived_at ? <Hint>Archived</Hint> : <Badge count={unread} />}
       <Hint>{ago(chat.updated_at, now)}</Hint>
     </Pressable>
@@ -434,7 +443,7 @@ export function Rail({
                     </Label>
                     {!ro && <Hint style={{ fontSize: m.textControl }}>{subtitle(item, total)}</Hint>}
                   </View>
-                  {!ro && working && <ActivityIndicator color={c.warning} accessibilityLabel="Working" />}
+                  {!ro && <Working active={working} />}
                   <View style={large ? [s.row, { gap: m.space1, flexWrap: "wrap" }] : { alignItems: "flex-end" }}>
                     <Badge count={unread} />
                     <Hint>{ago(item.updated_at, now)}</Hint>
