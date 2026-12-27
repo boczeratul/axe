@@ -106,9 +106,9 @@ export function ServicesPreset({ pane, host }: { pane: PaneInstance; host: Canva
       </dl>
 
       <div className={styles.controls}>
-        <Pills label="Show" options={FILTERS} value={filter} onChange={(id) => configure({ filter: id })} />
+        <Pills data-command="pane.settings" label="Show" options={FILTERS} value={filter} onChange={(id) => configure({ filter: id })} />
         <div className={styles.fields}>
-          <Select ariaLabel="Node" value={node} options={nodeOptions} onChange={(v) => configure({ node: v })} />
+          <Select data-command="pane.settings" ariaLabel="Node" value={node} options={nodeOptions} onChange={(v) => configure({ node: v })} />
         </div>
       </div>
 
@@ -119,7 +119,7 @@ export function ServicesPreset({ pane, host }: { pane: PaneInstance; host: Canva
       ) : snap.status === "error" ? (
         <div className={styles.stateBox}>
           <Alert>Unable to load services: {snap.error ?? "unknown error"}</Alert>
-          <Button size="sm" onClick={() => host.hub.touch("services", { force: true })}>
+          <Button data-command="pane.press" size="sm" onClick={() => host.hub.touch("services", { force: true })}>
             Retry
           </Button>
         </div>
@@ -127,7 +127,7 @@ export function ServicesPreset({ pane, host }: { pane: PaneInstance; host: Canva
         <div className={styles.empty} role="status">
           <span>{filter === "failing" ? "No service is failing." : all.length === 0 ? "No services yet." : "No services match."}</span>
           {narrowed && all.length > 0 && (
-            <Button size="sm" variant="ghost" onClick={() => configure({ filter: "all", node: "" })}>
+            <Button data-command="pane.settings" size="sm" variant="ghost" onClick={() => configure({ filter: "all", node: "" })}>
               Show all services
             </Button>
           )}
@@ -140,7 +140,7 @@ export function ServicesPreset({ pane, host }: { pane: PaneInstance; host: Canva
             const detail = serviceDetail(s);
             return (
               <li key={s.name} className={styles.item}>
-                <button
+                <button data-command="pane.press"
                   type="button"
                   className={styles.row}
                   data-outcome={tone === "idle" ? "done" : undefined}

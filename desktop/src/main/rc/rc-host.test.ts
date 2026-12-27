@@ -31,7 +31,7 @@ function window() {
   const ui = async (call: RcUiCall): Promise<RcUiReply> => {
     calls.push(call);
     if (call.op === "window") return { ok: true, value: SUMMARY };
-    if (call.op === "read") return { ok: true, value: Object.fromEntries(call.paths.map((p) => [p, state[p]])) };
+    if (call.op === "read") return { ok: true, value: Object.fromEntries(call.paths.filter((p) => p in state).map((p) => [p, state[p]])) };
     if (call.op === "apply") {
       Object.assign(state, call.patch);
       return { ok: true, value: Object.fromEntries(Object.keys(call.patch).map((p) => [p, state[p]])) };
@@ -81,6 +81,8 @@ describe("RcHost", () => {
     expect(body.manifest.map((e) => e.name)).toEqual([
       "chat.draft",
       "chat.open",
+      "chat.threadFocus",
+      "chat.threadWidth",
       "companion.form",
       "companion.messages",
       "companion.side",
@@ -110,11 +112,29 @@ describe("RcHost", () => {
       "settings.rules.telegramBot",
       "settings.rules.telegramDelay",
       "settings.theme",
+      "settings.updates",
+      "settings.updates.check",
+      "settings.voice.download",
+      "settings.voice.language",
+      "settings.voice.microphone",
+      "settings.voice.model",
+      "settings.voice.models",
+      "sidebar.open",
+      "sidebar.width",
+      "ui.back",
+      "ui.click",
+      "ui.controls",
       "ui.highlight",
+      "ui.preview",
       "ui.toast",
+      "window.fullScreen",
+      "window.size",
       "workspace.batch",
       "workspace.focus",
       "workspace.layout",
+      "workspace.layouts",
+      "workspace.layouts.open",
+      "workspace.layouts.save",
       "workspace.pane.close",
       "workspace.pane.configure",
       "workspace.pane.inspect",
@@ -123,13 +143,17 @@ describe("RcHost", () => {
       "workspace.pane.open",
       "workspace.pane.resize",
       "workspace.pane.split",
+      "workspace.pane.window",
+      "workspace.redo",
       "workspace.screenshot",
       "workspace.tab.close",
       "workspace.tab.create",
+      "workspace.tab.move",
       "workspace.tab.rename",
       "workspace.tab.select",
       "workspace.tabRail.collapsed",
       "workspace.tabRail.placement",
+      "workspace.undo",
       "workspace.zoom",
     ]);
     expect(body.state).toEqual({
@@ -315,6 +339,26 @@ describe("RcHost", () => {
 
     host.unwatchAll();
     expect(host.watchCount).toBe(0);
+  });
+
+  it("reads a group for a bot without its private entry", async () => {
+    const w = window();
+    const host = new RcHost({ ui: w.ui, info });
+    const bot = { principal: "bot:cos", kind: "bot" as const, run: 9 };
+    // A group with a private entry in it asks like any other read.
+    expect(await host.handle({ rid: 1, actor: bot, verb: "show", body: { paths: ["companion"] } })).toMatchObject({ ok: false, error: { code: "rc_consent_pending" } });
+    expect(host.respondConsent(host.driveView().prompt!.id, "allow_run")).toBe(true);
+    const shown = await host.handle({ rid: 2, actor: bot, verb: "show", body: { paths: ["companion"] } });
+    const state = (shown as { body: { state: Record<string, unknown> } }).body.state;
+    expect(state).toHaveProperty(["companion.form"]);
+    expect(state).not.toHaveProperty(["companion.messages"]);
+    const evs: { type: string; state?: object }[] = [];
+    await host.watch({ sid: 1, actor: bot, paths: ["companion"] }, (ev) => evs.push(ev as (typeof evs)[number]));
+    expect(evs[0]).toMatchObject({ type: "snapshot" });
+    expect(evs[0].state).not.toHaveProperty(["companion.messages"]);
+    // Named, alone or beside others, it is refused.
+    for (const paths of [["companion.messages"], ["companion", "companion.messages"]])
+      expect(await host.handle({ rid: 3, actor: bot, verb: "show", body: { paths } })).toMatchObject({ ok: false, error: { code: "rc_denied", message: "companion.messages is owner-only" } });
   });
 
   it("gates bot watch on consent, denies task watch before reading state, and rejects unknown paths", async () => {

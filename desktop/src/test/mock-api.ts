@@ -715,6 +715,14 @@ export class MockApi implements AxeApi {
       }
     }
   }
+  layouts = new Map<string, unknown>();
+  async getLayouts(): Promise<unknown | null> {
+    return structuredClone(this.layouts.get(this.profiles.activation.activeId ?? "none") ?? null);
+  }
+  async setLayouts(state: unknown): Promise<Result<null>> {
+    this.layouts.set(this.profiles.activation.activeId ?? "none", structuredClone(state));
+    return { ok: true, value: null };
+  }
   async getUiState(): Promise<unknown | null> {
     return structuredClone(this.uiStates.get(this.profiles.activation.activeId ?? "none") ?? null);
   }
@@ -1802,6 +1810,13 @@ export class MockApi implements AxeApi {
   }
   rcTakeOver() {
     return this.reply("rcTakeOver", [], () => ({ ok: true as const, value: null }));
+  }
+  /** As Main keeps it: the permission shows in the drive view. */
+  rcTour(bot: string | null) {
+    return this.reply("rcTour", [bot], () => {
+      if (this.rcDrive.tour !== bot) this.setRcDrive({ ...this.rcDrive, tour: bot });
+      return { ok: true as const, value: null };
+    });
   }
   rcResume() {
     return this.reply("rcResume", [], () => ({ ok: true as const, value: null }));

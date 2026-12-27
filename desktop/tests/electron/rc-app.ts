@@ -6,13 +6,12 @@
  * and dark. Needs a display: on headless Linux run it under `xvfb-run -a`.
  */
 import { _electron as electron, expect, type ElectronApplication, type Page } from "@playwright/test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BotRig, type BotRun } from "./bot-rig";
 import { dismissOffer } from "./dismiss-offer";
-
-const gallery = process.env.AXE_RC_GALLERY_DIR;
+import { gallery, galleryArgs } from "./gallery";
 
 export type Found = { native: boolean; onTop: boolean; x: number; y: number; width: number; height: number };
 
@@ -47,7 +46,7 @@ export class RcApp {
     await this.rig.start();
     await this.owner("chat", "send", "cos", said);
     this.app = await electron.launch({
-      args: [resolve(import.meta.dirname, "../.."), ...(process.platform === "linux" ? ["--no-sandbox", "--disable-lcd-text"] : []), ...(gallery ? ["--force-device-scale-factor=2"] : [])],
+      args: [resolve(import.meta.dirname, "../.."), ...(process.platform === "linux" ? ["--no-sandbox", "--disable-lcd-text"] : []), ...galleryArgs],
       env: {
         PATH: process.env.PATH ?? "/usr/bin:/bin",
         HOME: join(this.rig.dir, "desktop-home"),
@@ -112,25 +111,5 @@ export class RcApp {
   }
 
   /** The whole window with its native views, in both themes. */
-  async shot(name: string) {
-    if (!gallery) return;
-    for (const theme of ["light", "dark"] as const) {
-      await this.page.evaluate((t) => (window as unknown as { axe: { setAppSettings(s: unknown): Promise<unknown> } }).axe.setAppSettings({ theme: t }), theme);
-      await this.page.waitForTimeout(1200);
-      const png = await this.app.evaluate(async ({ BrowserWindow }) => {
-        const win = BrowserWindow.getAllWindows()[0];
-        const one = async (wc: Electron.WebContents) => (await wc.capturePage()).toDataURL();
-        const layers = [{ src: await one(win.webContents), x: 0, y: 0, width: win.getContentBounds().width, height: win.getContentBounds().height }];
-        for (const v of win.contentView.children as Electron.WebContentsView[]) if (v.webContents && v.webContents !== win.webContents && v.getVisible()) layers.push({ src: await one(v.webContents), ...v.getBounds() });
-        const canvas = (await win.webContents.executeJavaScript(`(async () => {
-          const layers = ${JSON.stringify(layers)};
-          const c = document.createElement("canvas"); const g = c.getContext("2d");
-          for (const l of layers) { const i = new Image(); i.src = l.src; await i.decode(); if (l === layers[0]) { c.width = i.width; c.height = i.height; } const k = c.width / layers[0].width; g.drawImage(i, l.x * k, l.y * k, l.width * k, l.height * k); }
-          return c.toDataURL("image/png");
-        })()`)) as string;
-        return canvas;
-      });
-      writeFileSync(join(gallery, `${name}-${theme}.png`), Buffer.from(png.split(",")[1], "base64"));
-    }
-  }
+  shot = (name: string) => gallery(this.app, this.page, name);
 }
