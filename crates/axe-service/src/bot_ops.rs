@@ -1335,7 +1335,7 @@ pub static TG_EDIT: Op = Op {
 pub static TG_RETRO: Op = Op {
     id: "bot.tg_retro",
     kind: OpKind::Write,
-    summary: "Send a bot's ask retro card on Telegram",
+    summary: "Send a bot's ask retro card to its configured destinations",
     http: Route {
         method: "POST",
         path: "/api/bots/{name}/tg/retro",

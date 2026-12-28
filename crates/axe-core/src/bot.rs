@@ -1153,6 +1153,8 @@ pub struct RotationEdit {
 #[derive(Debug, Default, Clone, Deserialize, Serialize, PartialEq)]
 pub struct RetroEdit {
     #[serde(default)]
+    pub delivery: Option<crate::notification::notices::Delivery>,
+    #[serde(default)]
     pub on: Option<bool>,
     #[serde(default)]
     pub every: Option<String>,
@@ -1280,6 +1282,7 @@ pub fn edit(
     if let Some(r) = retro_edit {
         let old = b.retro.clone();
         let new = crate::ask::RetroConfig {
+            delivery: r.delivery.unwrap_or(old.delivery),
             on: r.on.unwrap_or(old.on),
             every: r.every.clone().unwrap_or_else(|| old.every.clone()),
             at: r.at.clone().unwrap_or_else(|| old.at.clone()),
@@ -4389,7 +4392,7 @@ pub struct Facts {
     pub server: ServerInfo,
     /// The bot has an active Telegram channel ([`Claimed::telegram`]).
     pub telegram: bool,
-    /// The bot's retro is on and it has Telegram (the retro card goes there).
+    /// The retro is enabled and has at least one available destination.
     pub retro: bool,
     /// The run's context (`$AXE_BOT_CONTEXT`); `None`: unknown (a server
     /// before contexts), taken as Telegram when the bot has it.
@@ -4411,7 +4414,9 @@ impl Facts {
         Facts {
             server: server.clone(),
             telegram,
-            retro: telegram && b.retro.on,
+            retro: b.retro.on
+                && (telegram
+                    || b.retro.delivery != crate::notification::notices::Delivery::Telegram),
             context: None,
             chat_title: None,
             chat_bots: Vec::new(),

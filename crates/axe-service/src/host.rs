@@ -112,6 +112,14 @@ pub trait Host: Send + Sync + 'static {
     /// Sends an admission control job (`admission_hold` or `admission_release`)
     /// to the target node.
     fn admission_job(&self, job: Value) -> Result<Value, ServiceError>;
+    /// An authenticated owner press on a server-posted chat retro.
+    fn press_retro(
+        &self,
+        bot: &str,
+        msg: i64,
+        data: &str,
+        actor: &axe_core::db::Actor,
+    ) -> Result<(), ServiceError>;
     /// Accepts ask recommendations (`core::Axe::accept_recs`).
     fn accept_recs(
         &self,

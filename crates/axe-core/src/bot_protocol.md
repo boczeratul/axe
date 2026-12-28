@@ -8,7 +8,7 @@ nest) are kept only when every named fact holds for the bot (`!FACT`: when
 it does not; `bot::protocol`): `control_plane` (the server has a portal domain),
 `telegram` (the bot has an active Telegram channel), `tg_here` (it has, and
 the run answers on Telegram rather than in an `axe_chat` chat), `retro`
-(retro on and Telegram), `tunnels` and `rc` (an eligible Axe Desktop client
+(retro on with a delivery channel), `tunnels` and `rc` (an eligible Axe Desktop client
 is connected). The `axe_chat` block is
 synthesized per run after this file (`bot::messaging_section`). -->
 
@@ -252,7 +252,7 @@ synthesized per run after this file (`bot::messaging_section`). -->
   preferences" with the message id.
 - If they show no change, send the owner a one-line "no changes" note. Your
   conduct's "Owner preferences" may override this (for example: send nothing).
-- Your retro settings (`axe bot show`: on/off, interval, start, size) are the
+- Your retro settings (`axe bot show`: on/off, interval, start, size, delivery) are the
   owner's attention budget. Change them only on an owner Apply press or an
   explicit owner message, and record it: `axe bot set <you> --retro... --owner-ref "msg #N"`.
 <!-- end -->

@@ -234,6 +234,14 @@ Each refusal at this extra security check is a 403 `{"error", "missing_perm": "i
 
 A node key changes no bot's name or retro settings either (403).
 
+`PATCH /api/bots/{name}` accepts `retro.delivery` (`desktop`, `telegram` or
+`both`) alongside the other retro settings. Omitting it keeps the current
+choice. The default is `telegram`. The existing manual send endpoint
+`POST /api/bots/{name}/tg/retro` follows that choice too. A Desktop card
+is a text message with optional `flags.retro`. On these messages
+`chat.press` returns the updated card and creates no button reply.
+Only the owner may press these controls, rate asks or accept ratings.
+
 The node mints a token for each run it starts (`AXE_TOKEN` in the agent's
 environment, in place of the node's own) and the token dies when the run
 finishes. When the server cannot mint it, the run does not start: the node

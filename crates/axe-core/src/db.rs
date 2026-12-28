@@ -14,7 +14,7 @@ pub const STATES: [&str; 5] = ["pending", "in_progress", "blocked", "escalated",
 pub const ESCALATION_CLASSES: [&str; 4] = ["decision", "capability", "coordination", "runtime"];
 pub const WORKLOADS: [&str; 4] = ["prod-bug", "infra", "feature", "ops"];
 
-pub const SCHEMA_VERSION: i64 = 65;
+pub const SCHEMA_VERSION: i64 = 66;
 /// The oldest schema this build opens ([`open`]).
 const SCHEMA_FLOOR: i64 = 50;
 
@@ -200,6 +200,16 @@ fn migrate_chain(tx: &Transaction) -> Result<()> {
             tx.execute_batch(&format!("ALTER TABLE {table} DROP COLUMN {col}"))?;
         }
     }
+    // v66: find prior slots and the Telegram copy of a Desktop retro
+    // without scanning either message history.
+    tx.execute_batch(
+        "CREATE INDEX IF NOT EXISTS chat_retros ON chat_messages(sender,id)
+           WHERE json_type(flags,'$.retro')='object';
+         CREATE INDEX IF NOT EXISTS telegram_retros ON bot_messages(bot_id,id)
+           WHERE direction='out' AND json_type(flags,'$.retro')='object';
+         CREATE INDEX IF NOT EXISTS retro_mirror ON bot_messages(json_extract(flags,'$.retro.desktop'))
+           WHERE json_type(flags,'$.retro.desktop')='integer';",
+    )?;
     Ok(())
 }
 

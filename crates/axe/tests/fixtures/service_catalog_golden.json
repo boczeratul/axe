@@ -9196,7 +9196,7 @@
     {
       "id": "bot.tg_retro",
       "kind": "write",
-      "summary": "Send a bot's ask retro card on Telegram",
+      "summary": "Send a bot's ask retro card to its configured destinations",
       "http": {
         "method": "POST",
         "path": "/api/bots/{name}/tg/retro"
