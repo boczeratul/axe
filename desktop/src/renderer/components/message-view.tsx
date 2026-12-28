@@ -60,6 +60,7 @@ import { Markdown as MarkdownText } from "./markdown";
 import { ReplyQuote, who } from "./reply-quote";
 import { DRAFT_TYPE } from "../../shared/privacy";
 import { ReportCard } from "./report-card";
+import { RetroCard } from "./retro-card";
 import { SealedFormCard } from "./sealed-form-card";
 import styles from "./message-view.module.css";
 
@@ -800,6 +801,7 @@ export const MessageView = memo(function MessageView({
         onKeyDown={onEditKey}
       />
     );
+  else if (f.retro) body = <RetroCard card={f.retro} chatId={chatId} msgId={m.id} readOnly={readOnly} />;
   else if (f.form) body = <SealedFormCard card={f.form} readOnly={readOnly} />;
   else {
     const transcript = voice && f.transcript;

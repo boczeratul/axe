@@ -6198,6 +6198,9 @@ enum BotCmd {
         /// Most asks on the retro card (1-1000)
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=crate::ask::RETRO_ITEMS as i64))]
         retro_size: Option<u32>,
+        /// Where the bot sends retro cards (default telegram)
+        #[arg(long, value_parser = PossibleValuesParser::new(["desktop", "telegram", "both"]))]
+        retro_delivery: Option<String>,
         /// Owner decision this rests on (e.g. "msg #873"); recorded as given, not checked
         #[arg(long)]
         owner_ref: Option<String>,
@@ -9251,6 +9254,7 @@ fn run_bot(c: &Client, command: &BotCmd) -> Result<()> {
             retro_every,
             retro_at,
             retro_size,
+            retro_delivery,
             owner_ref,
             shrink_at,
             notes_rev,
@@ -9270,10 +9274,11 @@ fn run_bot(c: &Client, command: &BotCmd) -> Result<()> {
             let retro_edit = (retro.is_some()
                 || retro_every.is_some()
                 || retro_at.is_some()
-                || retro_size.is_some())
+                || retro_size.is_some()
+                || retro_delivery.is_some())
             .then(|| {
                 json!({"on": retro.as_deref().map(|r| r == "on"), "every": retro_every,
-                    "at": retro_at, "size": retro_size})
+                    "at": retro_at, "size": retro_size, "delivery": retro_delivery})
             });
             let rotation_edit = shrink_at.as_ref().map(|t| json!({"shrink_at": t}));
             let notes = read(notes_file)?;

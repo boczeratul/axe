@@ -8,7 +8,9 @@ releases.** A v0.18 server works with v0.14 and newer, so you do not have to
 upgrade them together. Nodes older than v0.17 stay paused, as with v0.17.
 
 Before you upgrade, delete `push_dispatch` from the config of the server and
-of every node.
+of every node. Back up the database before upgrading the server. Schema 66
+adds indexes for retro cards. Returning to the previous server requires
+restoring the backup.
 
 ## Removed names
 

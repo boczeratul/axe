@@ -1491,6 +1491,20 @@ impl axe_service::Host for State {
         node_admission_job(self, job).map_err(service_error)
     }
 
+    fn press_retro(
+        &self,
+        bot: &str,
+        msg: i64,
+        data: &str,
+        actor: &Actor,
+    ) -> Result<(), axe_service::ServiceError> {
+        self.telegram
+            .as_ref()
+            .ok_or_else(|| axe_service::ServiceError::new(409, "retro service unavailable"))?
+            .desktop_press(self, bot, msg, data, actor)
+            .map_err(|e| axe_service::ServiceError::bad_request(format!("{e:#}")))
+    }
+
     fn accept_recs(
         &self,
         actor: &Actor,
