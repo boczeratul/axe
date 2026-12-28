@@ -9,7 +9,7 @@ import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { AxeApi } from "../../../shared/ipc";
 import { isMacPlatform } from "../../../shared/shortcuts";
-import { isAppKeyInTerminal, type TerminalCall, type TerminalEnd, type TerminalEvent, type TerminalSize } from "../../../shared/terminal";
+import { isAppKeyInTerminal, type TerminalCall, type TerminalEnd, type TerminalEvent, type TerminalSize, type TerminalSource } from "../../../shared/terminal";
 
 const SCROLLBACK = 10_000;
 /** What a pane too small to measure starts with. */
@@ -36,7 +36,8 @@ function theme(el: Element): ITheme {
 }
 
 /** What the pane shows: no session yet, one that runs, or one that is over. */
-export type TerminalState = "none" | "running" | { ended: TerminalEnd };
+export type TerminalSession = { id: string; source: TerminalSource; owner: boolean; end: TerminalEnd | null };
+export type TerminalState = "none" | TerminalSession;
 
 export class TerminalView {
   private readonly term: Terminal;
@@ -45,6 +46,9 @@ export class TerminalView {
   private readonly mac = isMacPlatform();
   private readonly off: () => void;
   private size: TerminalSize | null = null;
+  private session: TerminalSession | null = null;
+  /** The session whose output is drawn now, and which gets what is typed. */
+  private drawing: string | null = null;
   /** Output from before this view came: its questions were answered then. */
   private replaying = 0;
 
@@ -87,27 +91,34 @@ export class TerminalView {
       else if (e.type === "size") term.resize(e.size.cols, e.size.rows);
       else if (e.type === "end") {
         this.over();
-        on.state({ ended: e.end });
+        if (this.session) on.state((this.session = { ...this.session, end: e.end }));
       } else {
-        term.reset();
+        // After what the last session still has to draw.
+        const next = e.screen?.sessionId ?? null;
+        term.write("", () => {
+          term.reset();
+          this.drawing = next;
+        });
         term.options.disableStdin = false;
+        this.session = null;
         if (!e.screen) return on.state("none");
-        const { cols, rows, data, end } = e.screen;
+        const { cols, rows, data, end, sessionId: id, source, owner } = e.screen;
         term.resize(cols, rows);
         if (data.byteLength) {
           this.replaying++;
           this.show(data, () => this.replaying--);
         }
         if (end) this.over();
-        on.state(end ? { ended: end } : "running");
+        on.state((this.session = { id, source, owner, end }));
       }
     });
     this.size = this.measure();
     this.call({ op: "attach", size: this.size });
   }
 
-  start(): void {
-    this.call({ op: "start", source: { source: "local" }, size: this.size ?? DEFAULT_SIZE });
+  /** A new shell in place of the one shown. */
+  start(source: TerminalSource, owner: boolean): void {
+    this.call({ op: "start", source, owner, after: this.session?.id ?? null, size: this.size ?? DEFAULT_SIZE });
     this.term.focus();
   }
 
@@ -152,7 +163,7 @@ export class TerminalView {
   }
 
   private write(data: Uint8Array): void {
-    if (!this.replaying) this.call({ op: "write", data });
+    if (this.drawing && !this.replaying) this.call({ op: "write", to: this.drawing, data });
   }
 
   private call(call: TerminalCall): void {
