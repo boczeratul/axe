@@ -5057,6 +5057,50 @@ fn desktop_retro_without_a_channel_pages_and_wakes_once_at_the_next_slot() {
 }
 
 #[test]
+fn a_failed_telegram_mirror_resumes_the_same_desktop_card() {
+    let mut rig = Rig::new();
+    for i in 1..=2 {
+        rig.srv().ok(&[
+            "task",
+            "add",
+            "--title",
+            &format!("Decision {i}"),
+            "--owner",
+            "bot:cos",
+        ]);
+        escalate(&rig, &i.to_string());
+    }
+    rig.srv().ok(&[
+        "bot",
+        "set",
+        "cos",
+        "--retro-delivery",
+        "both",
+        "--why",
+        "test",
+    ]);
+    rig.send_faults("sendMessage", &[SendFault::Status(400)]);
+    assert!(!rig
+        .srv()
+        .run(&["ask", "retro", "--bot", "cos"])
+        .status
+        .success());
+    assert!(rig.messages().is_empty());
+    let card = &chat_retros(&rig)[0];
+    chat_press(&rig, card, "rate:t1.1:c");
+    rig.restart();
+    rig.retro_due_now("cos", &[]);
+    wait_for("the missing mirror", 15, || !rig.messages().is_empty());
+    assert_eq!(flags_of(&rig, 1)["retro"]["desktop"], card["id"]);
+    assert!(rig.stub.calls("sendMessage").last().unwrap().params["text"]
+        .as_str()
+        .unwrap()
+        .contains("= decide"));
+    assert_eq!(chat_retros(&rig).len(), 1);
+    assert!(rig.retro_wakes().is_empty());
+}
+
+#[test]
 fn both_retro_shares_ratings_and_dismissal_in_both_directions() {
     let mut rig = Rig::new();
     for i in 1..=3 {

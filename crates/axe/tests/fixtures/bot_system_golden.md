@@ -237,7 +237,7 @@ resumes on every wake there.
   preferences" with the message id.
 - If they show no change, send the owner a one-line "no changes" note. Your
   conduct's "Owner preferences" may override this (for example: send nothing).
-- Your retro settings (`axe bot show`: on/off, interval, start, size) are the
+- Your retro settings (`axe bot show`: on/off, interval, start, size, delivery) are the
   owner's attention budget. Change them only on an owner Apply press or an
   explicit owner message, and record it: `axe bot set <you> --retro... --owner-ref "msg #N"`.
 

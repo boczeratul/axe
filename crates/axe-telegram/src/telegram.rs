@@ -1949,23 +1949,36 @@ impl Gateway {
         if let Err(e) = self.retro_wake_open(store, name, slot) {
             axe_core::warn!("telegram: bot {name}: retro wake: {e:#}");
         }
-        let last = store.previous_retro(name, None)?.map(|m| m.sent);
-        if ask::retro_due(now, at, every, last, *tried).is_none() {
+        let opts = SendOpts {
+            chat: (cfg.delivery != Delivery::Desktop && self.reaches_owner(name))
+                .then(|| self.owner()),
+            ..Default::default()
+        };
+        if let Some(last) = store.previous_retro(name, None)?.filter(|m| m.sent >= slot) {
+            // A restart or send failure can fall between the two writes.
+            // Finish the missing copy from the original page and ratings.
+            let card = &last.flags["retro"];
+            if cfg.delivery == Delivery::Both
+                && last.chat.is_some()
+                && card["mirror"] == true
+                && card["dismissed"] != true
+                && store.desktop_retro(last.id)?.1.telegram.is_none()
+            {
+                let items: Vec<ask::RetroItem> = serde_json::from_value(card["items"].clone())?;
+                let r = ask::render_retro(
+                    &items,
+                    card["more"].as_u64().unwrap_or(0) as usize,
+                    &serde_json::from_value(card["ratings"].clone())?,
+                    card["page"].as_u64().unwrap_or(0) as usize,
+                    Some(name),
+                    ask::card_every(card),
+                );
+                self.send_retro_page(store, name, &opts, &r, json!({"desktop":last.id}))?;
+            }
             *tried = Some(slot);
             return Ok(());
         }
-        let chat =
-            (cfg.delivery != Delivery::Desktop && self.reaches_owner(name)).then(|| self.owner());
-        let v = self.deliver_retro(
-            store,
-            name,
-            &SendOpts {
-                chat,
-                ..Default::default()
-            },
-            None,
-            cfg,
-        )?;
+        let v = self.deliver_retro(store, name, &opts, None, cfg)?;
         *tried = Some(slot);
         if v["sent"] == true {
             axe_core::info!(
@@ -3747,7 +3760,10 @@ impl Gateway {
             return Ok(json!({"sent": false, "text": r.text}));
         }
         let mut card = json!({"items":r.items,"more":r.more,"every":cfg.period()});
+        let telegram = cfg.delivery == Delivery::Telegram
+            || (cfg.delivery == Delivery::Both && self.bot(name).is_ok());
         let desktop = if cfg.delivery != Delivery::Telegram {
+            card["mirror"] = json!(telegram);
             card["page"] = json!(0);
             card["page_size"] = json!(ask::RETRO_PAGE);
             card["ratings"] = json!({});
@@ -3760,28 +3776,36 @@ impl Gateway {
         } else {
             None
         };
-        let telegram =
-            if cfg.delivery != Delivery::Desktop && (desktop.is_none() || self.bot(name).is_ok()) {
-                if let Some(id) = desktop {
-                    card = json!({"desktop":id});
-                }
-                let opts = SendOpts {
-                    buttons: r.buttons,
-                    rows: r.rows,
-                    html: false,
-                    task: None,
-                    retro: Some(card),
-                    ..o.clone()
-                };
-                let out = self.send(store, name, &r.text, &opts)?;
-                out.first().and_then(|m| m["id"].as_i64())
-            } else {
-                None
-            };
-        let id = desktop
-            .or(telegram)
-            .context("retro card was not recorded")?;
+        let id = if telegram {
+            let flags = desktop.map_or(card, |id| json!({"desktop": id}));
+            let sent = self.send_retro_page(store, name, o, &r, flags)?;
+            desktop.unwrap_or(sent)
+        } else {
+            desktop.context("retro card was not recorded")?
+        };
         Ok(json!({"sent": true, "id": id, "items": r.items.len(), "more": r.more}))
+    }
+
+    fn send_retro_page(
+        &self,
+        store: &dyn Axe,
+        name: &str,
+        opts: &SendOpts,
+        page: &ask::Retro,
+        flags: Value,
+    ) -> Result<i64> {
+        let opts = SendOpts {
+            buttons: page.buttons.clone(),
+            rows: page.rows.clone(),
+            html: false,
+            task: None,
+            retro: Some(flags),
+            ..opts.clone()
+        };
+        self.send(store, name, &page.text, &opts)?
+            .last()
+            .and_then(|m| m["id"].as_i64())
+            .context("retro card was not recorded")
     }
 
     /// Replaces the pressed message's keyboard with the chosen label:
