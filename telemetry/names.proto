@@ -594,6 +594,7 @@ enum SourceFile {
   SOURCE_FILE_AXE_CORE_TUNNEL_SESSION_RS = 180 [(name) = "axe-core/tunnel_session.rs"];
   SOURCE_FILE_AXE_SERVER_SERVER_TUNNEL_SESSIONS_RS = 181 [(name) = "axe-server/server/tunnel_sessions.rs"];
   SOURCE_FILE_AXE_TUNNEL_TCP_RS = 182 [(name) = "axe/tunnel_tcp.rs"];
+  SOURCE_FILE_AXE_NODE_PTY_RS = 183 [(name) = "axe-node/pty.rs"];
 }
 
 // A call from Axe (macOS)'s window to the app's core.
@@ -756,6 +757,8 @@ enum Channel {
   CHANNEL_KEEP_REPORT = 155 [(name) = "keep-report"];
   CHANNEL_ISSUE_REPORT = 156 [(name) = "issue-report"];
   CHANNEL_LINK_MENU = 157 [(name) = "link-menu"];
+  CHANNEL_TERMINAL = 158;
+  CHANNEL_TERMINAL_EVENT = 159 [(name) = "terminal-event"];
 }
 
 // What you did to the data the window shows.
@@ -1199,6 +1202,9 @@ enum Control {
   CONTROL_BROWSER_COPY_LINK = 404 [(name) = "browser-copy-link"];
   CONTROL_BROWSER_REFUSED = 405 [(name) = "browser-refused"];
   CONTROL_LINK_COPY = 406 [(name) = "link-copy"];
+  CONTROL_TERMINAL_LOCAL = 407 [(name) = "terminal-local"];
+  CONTROL_TERMINAL_PRESET = 408 [(name) = "terminal-preset"];
+  CONTROL_TERMINAL_RECONNECT = 409 [(name) = "terminal-reconnect"];
 }
 
 // A key chord the app acts on. No other key is looked at.
@@ -1243,6 +1249,7 @@ enum Pane {
   PANE_PULSE = 14;
   PANE_CUSTOM = 15;
   PANE_RUN = 16;
+  PANE_TERMINAL = 17;
 }
 
 // An HTTP method.
@@ -1334,6 +1341,7 @@ enum Program {
   PROGRAM_SPEECH = 9;
   PROGRAM_AXE = 10;
   PROGRAM_TOOL = 11;
+  PROGRAM_SHELL = 12;
 }
 
 // How bad a logged message was.

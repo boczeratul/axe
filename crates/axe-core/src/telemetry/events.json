@@ -635,7 +635,8 @@
       "harness",
       "speech",
       "axe",
-      "tool"
+      "tool",
+      "shell"
     ],
     "route": [
       "/tunnel",
