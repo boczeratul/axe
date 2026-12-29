@@ -41,7 +41,7 @@ writeFileSync(join(dir, "index.js"), js.code + "\nconst pulseStyles = " + JSON.s
 const schema = { type: "object", properties: {}, additionalProperties: false };
 writeFileSync(join(dir, "manifest.json"), JSON.stringify({
   schemaVersion: "canvas.widget.v1", source: "store", id: "axe-pulse", title: "Pulse (preview)",
-  version: "0.1.0", defaults: {}, bindingsSchema: schema, configSchema: schema,
+  version: "0.1.1", defaults: {}, bindingsSchema: schema, configSchema: schema,
   sizing: { minWidth: 320, minHeight: 220 },
   requestedCapabilities: ["tasks.list", "task.detail", "nodes.list", "bots.list", "runtimes.list",
     "node.metrics", "services.list", "routines.list", "stats.cost", "stats.history", "stats.attention"]

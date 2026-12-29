@@ -4,3 +4,23 @@
   color: var(--text-secondary);
   margin-top: var(--space-2);
 }
+
+/* Desktop locks the shell to the pane. Let the sandbox document scroll. */
+html {
+  overflow: hidden auto;
+}
+
+body,
+#root {
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+}
+
+/* Pulse sets pixel tracks inline that can exceed the smallest pane. */
+@media (max-width: 480px) {
+  [data-testid="pulse-graph"] {
+    --pulse-agent-label-narrow: 68px;
+    grid-template-columns: min(54%, var(--pulse-flow-left, 54%)) minmax(0, 1fr) min(40%, var(--pulse-flow-right, 40%)) !important;
+  }
+}

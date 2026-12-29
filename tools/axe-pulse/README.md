@@ -40,6 +40,8 @@ Compare the entry with the packed blob. Remove with `axe widget rm axe-pulse`.
 
 ## Sandbox differences
 
+Keep the scroll override in `fallback.css` after Desktop tokens, which lock `html`, `body` and `#root` to the pane and clip Pulse.
+
 The adapter keeps Pulse’s own overview hooks. Bot and lens changes go to
 pane UI state. Task clicks use `openResource`, which carries no modifier
 keys or sibling-pane handle. Desktop chooses where the task opens.
