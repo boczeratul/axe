@@ -23,4 +23,10 @@ body,
     --pulse-agent-label-narrow: 68px;
     grid-template-columns: min(54%, var(--pulse-flow-left, 54%)) minmax(0, 1fr) min(40%, var(--pulse-flow-right, 40%)) !important;
   }
+
+  /* The empty-state note normally sits between the two graph columns. */
+  [data-testid="pulse-graph"] > [class*="flowNote"] {
+    position: static;
+    grid-column: 1 / -1;
+  }
 }
