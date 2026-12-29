@@ -3,6 +3,7 @@ export * from "./chat-list";
 export * from "./draft";
 export * from "./draft-book";
 export * from "./frames";
+export * from "./messages";
 export * from "./nodes";
 export * from "./protocol";
 export * from "./rc";
