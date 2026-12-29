@@ -1,11 +1,11 @@
 /** One chat message: the words of Desktop's message-view.tsx, as native views. */
 import { actionIcons, controlHeight, kindIcons, radius, refIcons, type Icon } from "@axe-os/tokens";
 import { attachmentsOf, flagsOf, isVoice, refsOf, type Attachment, type ChatMessage, type ResolvedRef } from "@axe-os/api-types";
-import { decisionOn, hasReplies, pluralReplies, quoteOf, snippetOf, who, type Decision } from "@axe-os/client-core";
-import { memo, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
-import { byteSize, refView } from "../../../packages/ui/src/components/ref-view";
+import { byteSize, decisionOn, hasReplies, inlineRefs, pluralReplies, quoteOf, refView, snippetOf, who, type Decision, type RefView } from "@axe-os/client-core";
+import { memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
 import { usePress } from "../hooks";
+import { blobTarget, Follow, Hold, leads } from "../links";
 import { session } from "../session";
 import { useTheme } from "../theme";
 import type { Unsent } from "../writing";
@@ -20,11 +20,27 @@ export function clock(at: string, now = new Date()): string {
   return d.toDateString() === now.toDateString() ? time : `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })}, ${time}`;
 }
 
-function Row({ icon, name, note }: { icon: Icon; name: string; note?: string }) {
+/** A thing under a message: a tap opens it. */
+function Row({ icon, id, name, note, to }: { icon: Icon; id?: string; name: string; note?: string; to: string | null }) {
+  const follow = useContext(Follow);
+  const hold = useContext(Hold);
   return (
-    <View style={s.row}>
+    <Pressable
+      accessibilityRole={to ? "button" : "text"}
+      accessibilityLabel={[id, name, note].filter(Boolean).join(", ")}
+      disabled={!to}
+      onPress={() => to && follow(to)}
+      delayLongPress={350}
+      onLongPress={hold}
+      style={({ pressed }) => [s.row, pressed && s.pressed]}
+    >
       <Glyph icon={icon} />
-      <T size="body" numberOfLines={2} style={s.shrink}>
+      {!!id && (
+        <T size="sub" color="textTertiary">
+          {id}
+        </T>
+      )}
+      <T size="body" numberOfLines={2} color={to ? "textPrimary" : "textTertiary"} style={s.shrink}>
         {name}
       </T>
       {!!note && (
@@ -32,13 +48,16 @@ function Row({ icon, name, note }: { icon: Icon; name: string; note?: string }) 
           {note}
         </T>
       )}
-    </View>
+    </Pressable>
   );
 }
 
 const fileNote = (a: Attachment) => byteSize(a.size ?? null);
 
-function Body({ m }: { m: ChatMessage }) {
+const inText = (v: RefView) => (v.status === "found" ? [v.kind === "task" || v.kind === "run" ? v.idText : "", v.title].filter(Boolean).join(" ") : v.ref);
+
+function Body({ m, views }: { m: ChatMessage; views: Map<string, RefView> }) {
+  const known = useMemo(() => ({ refs: new Set(views.keys()), title: (ref: string) => inText(views.get(ref)!) }), [views]);
   const f = flagsOf(m);
   if (f.deleted)
     return (
@@ -64,14 +83,14 @@ function Body({ m }: { m: ChatMessage }) {
   const heard = f.transcript;
   return (
     <>
-      {!!m.text.trim() && <Markdown text={m.text} />}
+      {!!m.text.trim() && <Markdown text={m.text} known={known} selectable={false} />}
       {voice && (
         <T color={heard?.text?.trim() ? "textPrimary" : "textTertiary"}>
           {!heard ? "Transcribing…" : heard.text?.trim() || `Transcription failed: ${heard.error ?? "no speech recognized"}`}
         </T>
       )}
       {atts.map((a) => (
-        <Row key={a.sha256} icon={kindIcons.blob} name={isVoice(a) ? "Voice message" : a.name} note={fileNote(a)} />
+        <Row key={a.sha256} icon={kindIcons.blob} name={isVoice(a) ? "Voice message" : a.name} note={fileNote(a)} to={blobTarget(a.sha256, a.name)} />
       ))}
     </>
   );
@@ -176,91 +195,103 @@ export const Message = memo(function Message({ m, me, quoted, refs, onThread, bu
   const theme = useTheme();
   const own = m.sender === me;
   const f = flagsOf(m);
+  const views = useMemo(() => new Map(refsOf(m).map((r) => [r, refView(r, refs?.[r] ?? undefined)])), [m, refs]);
+  const inline = useMemo(() => inlineRefs(m.text, new Set(views.keys())), [m.text, views]);
   const counts = new Map<string, number>();
   for (const e of Object.values(f.reactions ?? {})) counts.set(e, (counts.get(e) ?? 0) + 1);
   const thread = hasReplies(m) ? m.thread! : null;
   const to = m.reply_to;
   const quote = quoteOf(quoted, me);
   const held = { accessibilityActions: ACTIONS, onAccessibilityAction: () => onHold(m, 200) };
+  const hold = useCallback((e: GestureResponderEvent) => onHold(m, e.nativeEvent.pageY), [m, onHold]);
   return (
-    <Pressable
-      testID={`message-${m.id}`}
-      accessible={false}
-      delayLongPress={350}
-      onLongPress={f.deleted ? undefined : (e) => onHold(m, e.nativeEvent.pageY)}
-      style={[s.message, own && s.own, flash && { backgroundColor: theme.surface2 }]}
-    >
-      {to != null && !f.deleted && <Quote name={quote.name} text={quote.text} own={own} onPress={onQuoted && (() => onQuoted(to))} />}
-      {!own && (
-        <View style={s.meta} accessible {...held}>
-          <T size="sub" weight="600" style={s.name}>
-            {who(m.sender, me)}
-          </T>
-          <T size="small" color="textTertiary">
-            {clock(m.at)}
-            {f.edited_at && !f.deleted ? "  edited" : ""}
-          </T>
-        </View>
-      )}
-      <View accessible={own} accessibilityLabel={own ? `You, ${clock(m.at)}: ${snippetOf(m)}` : undefined} {...(own ? held : {})} style={own ? [s.bubble, { backgroundColor: theme.bubbleOwn }] : s.body}>
-        <Body m={m} />
-      </View>
-      {own && f.edited_at && !f.deleted && (
-        <T size="small" color="textTertiary">
-          edited
-        </T>
-      )}
-      {!f.deleted &&
-        refsOf(m).map((r) => {
-          const got = refs?.[r];
-          const v = refView(r, got ?? undefined);
-          return <Row key={r} icon={(refIcons as Record<string, Icon>)[v.kind] ?? refIcons.blob} name={v.title} note={[v.idText, v.note].filter(Boolean).join(" · ")} />;
-        })}
-      {!f.deleted && <Buttons m={m} locked={locked} last={last} />}
-      {counts.size > 0 && !f.deleted && (
-        <View style={s.reactions}>
-          {[...counts].map(([emoji, n]) => {
-            const mine = f.reactions?.[me] === emoji;
-            return (
-              <Pressable
-                key={emoji}
-                accessibilityRole="button"
-                accessibilityLabel={`${emoji} ${n}`}
-                accessibilityState={{ selected: mine, disabled: locked }}
-                disabled={locked}
-                hitSlop={8}
-                onPress={() => onReact(m, mine ? "" : emoji)}
-                style={({ pressed }) => [s.reaction, { backgroundColor: mine ? theme.surface3 : theme.surface2 }, pressed && s.pressed]}
-              >
-                <T size="sub" color="textSecondary">
-                  {emoji} {n}
-                </T>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
-      {!!problem && (
-        <T size="sub" color="statusDanger" accessibilityRole="alert">
-          {problem}
-        </T>
-      )}
-      {thread && onThread && (
-        <Pressable accessibilityRole="button" onPress={() => onThread(thread.chat_id)} style={({ pressed }) => [s.thread, pressed && s.pressed]}>
-          <Glyph icon={kindIcons.thread} />
-          <T size="body" weight="500" color="textSecondary">
-            {pluralReplies(thread.reply_count)}
-          </T>
-          {thread.last_at && (
-            <T size="sub" color="textTertiary">
-              {clock(thread.last_at)}
+    <Hold.Provider value={hold}>
+      <Pressable
+        testID={`message-${m.id}`}
+        accessible={false}
+        delayLongPress={350}
+        onLongPress={f.deleted ? undefined : hold}
+        style={[s.message, own && s.own, flash && { backgroundColor: theme.surface2 }]}
+      >
+        {to != null && !f.deleted && <Quote name={quote.name} text={quote.text} own={own} onPress={onQuoted && (() => onQuoted(to))} />}
+        {!own && (
+          <View style={s.meta} accessible {...held}>
+            <T size="sub" weight="600" style={s.name}>
+              {who(m.sender, me)}
             </T>
-          )}
-          {thread.unread > 0 && <Dot color="accentBlue" size={7} />}
-          {busy && <Mark working />}
-        </Pressable>
-      )}
-    </Pressable>
+            <T size="small" color="textTertiary">
+              {clock(m.at)}
+              {f.edited_at && !f.deleted ? "  edited" : ""}
+            </T>
+          </View>
+        )}
+        <View accessible={own} accessibilityLabel={own ? `You, ${clock(m.at)}: ${snippetOf(m)}` : undefined} {...(own ? held : {})} style={own ? [s.bubble, { backgroundColor: theme.bubbleOwn }] : s.body}>
+          <Body m={m} views={views} />
+        </View>
+        {own && f.edited_at && !f.deleted && (
+          <T size="small" color="textTertiary">
+            edited
+          </T>
+        )}
+        {!f.deleted &&
+          [...views.values()]
+            .filter((v) => !inline.has(v.ref))
+            .map((v) => (
+              <Row
+                key={v.ref}
+                icon={(refIcons as Record<string, Icon>)[v.kind] ?? refIcons.blob}
+                id={v.kind === "task" && v.status === "found" ? v.idText : undefined}
+                name={v.title}
+                note={[v.kind === "task" ? "" : v.idText, v.note].filter(Boolean).join(" · ")}
+                to={v.status !== "missing" && leads(v.ref) ? v.ref : null}
+              />
+            ))}
+        {!f.deleted && <Buttons m={m} locked={locked} last={last} />}
+        {counts.size > 0 && !f.deleted && (
+          <View style={s.reactions}>
+            {[...counts].map(([emoji, n]) => {
+              const mine = f.reactions?.[me] === emoji;
+              return (
+                <Pressable
+                  key={emoji}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${emoji} ${n}`}
+                  accessibilityState={{ selected: mine, disabled: locked }}
+                  disabled={locked}
+                  hitSlop={8}
+                  onPress={() => onReact(m, mine ? "" : emoji)}
+                  style={({ pressed }) => [s.reaction, { backgroundColor: mine ? theme.surface3 : theme.surface2 }, pressed && s.pressed]}
+                >
+                  <T size="sub" color="textSecondary">
+                    {emoji} {n}
+                  </T>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+        {!!problem && (
+          <T size="sub" color="statusDanger" accessibilityRole="alert">
+            {problem}
+          </T>
+        )}
+        {thread && onThread && (
+          <Pressable accessibilityRole="button" onPress={() => onThread(thread.chat_id)} style={({ pressed }) => [s.thread, pressed && s.pressed]}>
+            <Glyph icon={kindIcons.thread} />
+            <T size="body" weight="500" color="textSecondary">
+              {pluralReplies(thread.reply_count)}
+            </T>
+            {thread.last_at && (
+              <T size="sub" color="textTertiary">
+                {clock(thread.last_at)}
+              </T>
+            )}
+            {thread.unread > 0 && <Dot color="accentBlue" size={7} />}
+            {busy && <Mark working />}
+          </Pressable>
+        )}
+      </Pressable>
+    </Hold.Provider>
   );
 });
 
@@ -330,7 +361,7 @@ const s = StyleSheet.create({
   problem: { flexBasis: "100%" },
   reactions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   reaction: { borderRadius: 16, minHeight: 30, minWidth: controlHeight.touch, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 36, maxWidth: "100%" },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: controlHeight.touch, maxWidth: "100%" },
   thread: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: controlHeight.touch },
   shrink: { flexShrink: 1 },
   italic: { fontStyle: "italic" },

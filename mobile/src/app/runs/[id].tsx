@@ -3,10 +3,11 @@ import { botsOf, isThread } from "@axe-os/api-types";
 import { ago, chatTitle, contextLabel, displayThreadTitle, duration, OUTCOME_LABEL, runOutcome } from "@axe-os/client-core";
 import type { RunsListItem } from "@axe-os/data-hub";
 import { useLocalSearchParams } from "expo-router";
-import { FlatList, StyleSheet, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { back } from "../../back";
 import { useNow, useSession, useView } from "../../hooks";
+import { follow } from "../../links";
 import { session } from "../../session";
 import { GUTTER } from "../../theme";
 import { Dot, Mark, useScale } from "../../ui/glyphs";
@@ -24,7 +25,7 @@ function Row({ run, title, now }: { run: RunsListItem; title: string; now: numbe
   const doing = run.live ? run.current_activity : null;
   const time = ago(run.started_at, now);
   return (
-    <View testID={`run-${run.id}`} accessible accessibilityLabel={[title, words, doing, time].filter(Boolean).join(", ")} style={s.row}>
+    <Pressable testID={`run-${run.id}`} accessibilityRole="button" accessibilityLabel={[title, words, doing, time].filter(Boolean).join(", ")} onPress={() => void follow(`run:${run.source}/${run.id}`)} style={({ pressed }) => [s.row, pressed && s.pressed]}>
       <View style={[s.lead, { width: 20 * scale }]}>{outcome === "running" ? <Mark working size={16} /> : <Dot color={failed ? "statusDanger" : "textTertiary"} size={7} />}</View>
       <View style={s.fill}>
         <T numberOfLines={scale > 1.3 ? 2 : 1}>{title}</T>
@@ -40,7 +41,7 @@ function Row({ run, title, now }: { run: RunsListItem; title: string; now: numbe
       <T size="sub" color="textTertiary">
         {time}
       </T>
-    </View>
+    </Pressable>
   );
 }
 
@@ -78,6 +79,7 @@ export default function RunsScreen() {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
+  pressed: { opacity: 0.6 },
   row: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: GUTTER, paddingVertical: 10 },
   lead: { height: 24, alignItems: "center", justifyContent: "center" },
 });

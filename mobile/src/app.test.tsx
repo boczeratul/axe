@@ -4,26 +4,12 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 import Storage from "expo-sqlite/kv-store";
-import { Alert, AppState } from "react-native";
+import { Alert, AppState, StyleSheet } from "react-native";
 import { session } from "./session";
 import { store } from "./store";
 import { chat, FakeServer, message, NOW } from "./test/fake-server";
 import { Writing } from "./writing";
 
-jest.mock("expo-secure-store", () => {
-  const kept = new Map<string, string>();
-  return {
-    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 6,
-    kept,
-    getItemAsync: jest.fn(async (k: string) => kept.get(k) ?? null),
-    setItemAsync: jest.fn(async (k: string, v: string) => void kept.set(k, v)),
-    deleteItemAsync: jest.fn(async (k: string) => void kept.delete(k)),
-  };
-});
-jest.mock("expo-sqlite/kv-store", () => {
-  const saved = new Map<string, string>();
-  return { __esModule: true, default: { saved, getItemSync: (k: string) => saved.get(k) ?? null, setItemSync: (k: string, v: string) => void saved.set(k, v) } };
-});
 const { saved } = Storage as unknown as { saved: Map<string, string> };
 const { kept } = SecureStore as unknown as { kept: Map<string, string> };
 
@@ -287,6 +273,16 @@ test("the message box: not in a chat one only reads, and the list tells what was
   await fireEvent.press(screen.getByTestId("chat-c4"));
   expect(await screen.findByText("Read-only")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+});
+
+test("a heading keeps its size and weight, and a marked quote is a callout", async () => {
+  await openLedger();
+  await act(async () => server.post(message(300, 1, "bot:ledger", "## Before\n\n> [!WARNING]\n> Stop at one second.")));
+  const own = StyleSheet.flatten((await screen.findByText("Before")).props.style) ?? {};
+  expect([own.fontSize, own.fontWeight]).toEqual([undefined, undefined]);
+  expect(screen.getByRole("header", { name: "Before" })).toHaveStyle({ fontSize: 18, fontWeight: "600" });
+  expect(screen.getByText("Warning")).toBeTruthy();
+  expect(screen.getByText("Stop at one second.")).toBeTruthy();
 });
 
 test("close code 4000 reconnects at once and reloads the chat", async () => {
