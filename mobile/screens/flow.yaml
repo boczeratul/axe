@@ -18,10 +18,11 @@ appId: io.axeos.mobile.edge
 - takeScreenshot: 2-not-encrypted-${MODE}
 - tapOn: "Connect"
 # iOS offers to keep the key as a password. Nothing behind that can be read.
+# On a cold simulator the offer has come more than a minute late.
 - runFlow:
     when: { platform: iOS }
     commands:
-      - extendedWaitUntil: { visible: "Not Now", timeout: 30000, optional: true }
+      - extendedWaitUntil: { visible: "Not Now", timeout: 150000, optional: true }
       - tapOn: { text: "Not Now", optional: true }
 - extendedWaitUntil: { visible: { id: "chat-c1" }, timeout: 30000 }
 - tapOn: "Show threads of harbor"
@@ -37,7 +38,40 @@ appId: io.axeos.mobile.edge
 - assertVisible: "3 replies"
 - takeScreenshot: 5-thread-${MODE}
 - tapOn: "Back"
+- tapOn: "Search"
+- tapOn: { id: "search-input" }
+- inputText: "board"
+- tapOn: { id: "result-open-tasks-view" }
+- extendedWaitUntil: { visible: { id: "row-418" }, timeout: 10000 }
+- takeScreenshot: 6-tasks-${MODE}
+- tapOn: "Owner: All owners"
+- extendedWaitUntil: { visible: "harbor", timeout: 10000 }
+- takeScreenshot: 7-task-owner-${MODE}
+- tapOn: "harbor"
+- extendedWaitUntil: { visible: "Owner: harbor", timeout: 10000 }
+- tapOn: { id: "row-418" }
+- extendedWaitUntil: { visible: "#418.*", timeout: 10000 }
+# The page behind the sheet has a Back of its own.
+- tapOn: { id: "sheet-back" }
+- extendedWaitUntil: { visible: "Owner: harbor", timeout: 10000 }
+- tapOn: "Close"
+- tapOn: "Clear text"
+- tapOn: { id: "search-input" }
+- inputText: "fleet"
+- tapOn: { id: "result-open-fleet-view" }
+- extendedWaitUntil: { visible: "office-mini", timeout: 10000 }
+- takeScreenshot: 8-fleet-${MODE}
+- tapOn: "Close"
+- tapOn: "Clear text"
+- tapOn: { id: "search-input" }
+- inputText: "runs"
+- tapOn: { id: "result-open-runs-view" }
+- extendedWaitUntil: { visible: { id: "row-bot-9" }, timeout: 10000 }
+- takeScreenshot: 9-runs-${MODE}
+- tapOn: "Close"
+# The search page: an arrow on Android, a cross on iOS.
+- tapOn: "Back|Close search"
 - tapOn: "Server localhost.*"
 # Only a live socket says so.
 - extendedWaitUntil: { visible: "Connected", timeout: 10000 }
-- takeScreenshot: 6-server-${MODE}
+- takeScreenshot: 10-server-${MODE}
