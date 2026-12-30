@@ -12,7 +12,7 @@ import {
   serviceOwner,
   workState,
   openDeps,
-} from "../../../../desktop/src/renderer/canvas/presets/pulse-model";
+} from "@axe-os/client-core";
 import { usePulseData, type PulseData } from "./pulse-data";
 import {
   dayKey,

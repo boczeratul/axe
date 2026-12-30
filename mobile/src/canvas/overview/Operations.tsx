@@ -14,7 +14,7 @@ import {
   pctText,
 } from "@axe-os/client-core";
 import { modelLimits } from "./runtime-limits";
-import { plural } from "../../../../desktop/src/renderer/canvas/presets/pulse-model";
+import { plural } from "@axe-os/client-core";
 import {
   serviceNodeLabel,
   serviceCounts,

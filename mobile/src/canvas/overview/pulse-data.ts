@@ -24,7 +24,7 @@ import type { CanvasBoxHost } from "../../../../desktop/src/shared/canvas/contra
 import { useNodeRuntimes } from "./node-runtimes";
 import type { NodeRuntimes } from "@axe-os/client-core";
 import { DoneTracker } from "../../../../desktop/src/renderer/canvas/presets/pulse-done";
-import { DONE_MS, type Finished, type Samples } from "../../../../desktop/src/renderer/canvas/presets/pulse-model";
+import { DONE_MS, type Finished, type Samples } from "@axe-os/client-core";
 import { dayKey, DAYS, digestAttention, digestCost, digestHistory, lastDays, taskOwners, type Attention, type Cost, type History } from "../../../../desktop/src/renderer/canvas/presets/pulse-stats";
 
 export type PulseHost = Pick<CanvasBoxHost, "hub" | "visible" | "onVisibilityChange">;

@@ -10,7 +10,7 @@ import { runOutcome } from "./runs-model";
 import { goalCounts, routineCounts } from "./goals-model";
 import { serviceCounts } from "@axe-os/client-core";
 import { nodeRuns } from "@axe-os/client-core";
-import { buildFlow, nameStrands, runCount } from "../../../../desktop/src/renderer/canvas/presets/pulse-model";
+import { buildFlow, nameStrands, runCount } from "@axe-os/client-core";
 import { validateTier2ViewSpec, isTouchScopeAuthorized } from "../../../../desktop/src/shared/widget-sandbox";
 import { boundPaneUiState } from "../../../../desktop/src/shared/canvas/contract";
 import { matchesService, matchesRun, taskSpec } from "./filters";
