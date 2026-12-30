@@ -11,6 +11,10 @@ relay=
 tests=(-only-testing:Check/ChatTests/testBadge -only-testing:Check/ChatTests/testExternalAnswers -only-testing:Check/ChatTests/testListSizing -only-testing:Check/ChatTests/testMarkdownFrames -only-testing:Check/ChatTests/testTodos -only-testing:Check/ChatTests/testReferences -only-testing:Check/ChatTests/testThreadInsets -only-testing:Check/ChatTests/testWidthWhileHeld -only-testing:Check/ChatTests/testWidthReadingPosition -only-testing:Check/ChatTests/testSidebar -only-testing:Check/ChatTests/testDrawerRoutes -only-testing:Check/ChatTests/testHistory -only-testing:Check/ChatTests/testCollapse -only-testing:Check/ChatTests/testConversation -only-testing:Check/ChatTests/testBubbleLayout)
 auth_flag=--no-auth
 mode=${1:-}
+if [[ "$mode" == --files ]]; then
+  shift
+  tests=(-only-testing:Check/ChatTests/testTextAttachments)
+fi
 if [[ "$mode" == --margins ]]; then
   shift
   tests=(-only-testing:Check/ChatTests/testThreadMargins)
@@ -123,6 +127,15 @@ else
   fixture chat send cedar "Welcome"
   fixture bot add birch
   fixture chat send birch "Second chat"
+  if [[ "$mode" == --files ]]; then
+    printf '# 海岸步道\n\n請帶 **雨衣**。\n\n' > "$work/路線.md"
+    for i in {1..35}; do echo "- 第 $i 站，沿著海岸向北走。" >> "$work/路線.md"; done
+    echo '集合時間 09:30 **碼頭**' > "$work/集合.txt"
+    for file in "$work/路線.md" "$work/集合.txt"; do
+      fixture chat send 1 --file "$file"
+      fixture chat send 1 --thread 1 --file "$file"
+    done
+  fi
   if [[ "$mode" == --composer ]]; then
     sqlite3 "$work/fixture.db" <<'SQL'
 CREATE TRIGGER reject_draft BEFORE INSERT ON chat_messages

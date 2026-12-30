@@ -128,6 +128,38 @@ final class ChatTests: XCTestCase {
         action.tap()
     }
 
+    func testTextAttachments() async throws {
+        connect()
+        tap("chat-1")
+        func check(_ place: String) throws {
+            checkTargets(["Open 路線.md", "Open 集合.txt"])
+            shot(place + " files")
+            for (name, content) in [("路線.md", "海岸步道"), ("集合.txt", "集合時間 09:30 **碼頭**")] {
+                tap("Open " + name)
+                XCTAssertTrue(control("Share file").waitForExistence(timeout: 8))
+                let text = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", content)).firstMatch
+                XCTAssertTrue(text.waitForExistence(timeout: 8), name)
+                shot(place + " " + name)
+                tap("Close preview")
+            }
+        }
+        func readFiles(_ place: String) async throws {
+            if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+                for folded in [true, false] {
+                    hinge.angle = folded ? 0 : .pi
+                    try await Task.sleep(for: .seconds(1))
+                    try check((folded ? "Folded " : "Unfolded ") + place)
+                }
+            } else {
+                try check(place)
+            }
+        }
+        try await readFiles("Chat")
+        tap("Threads")
+        tap("thread-3")
+        try await readFiles("Thread")
+    }
+
     func testBrowser() async throws {
         guard ProcessInfo.processInfo.environment["FIXTURE_KEY"] != nil else { throw XCTSkip("Use the Canvas fixture") }
         if #available(iOS 27.1, *) { XCUIDevice.shared.hinge?.angle = .pi }
