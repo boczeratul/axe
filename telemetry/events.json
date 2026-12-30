@@ -2944,6 +2944,7 @@
       "axe-telegram/tg_board.rs": 118,
       "axe/call.rs": 156,
       "axe/cli.rs": 157,
+      "axe/glance.rs": 189,
       "axe/lib.rs": 158,
       "axe/main.rs": 159,
       "axe/mcp.rs": 160,
