@@ -166,11 +166,11 @@ export function transport(auth: Credentials): AxeTransport {
       const r = await request(auth, "refs?ids=" + encodeURIComponent("blob:" + sha256), undefined, signal);
       if (!r.ok) return r;
       const ref = resolvedFrom(r.value)[0];
-      if (!ref || ref.status === "missing") return fail(404, "File not found.");
+      if (!ref?.found) return fail(404, "File not found.");
       return ok({
         sha256,
-        name: typeof ref.title === "string" ? ref.title : undefined,
-        content_type: typeof ref.mime === "string" ? ref.mime : undefined,
+        name: typeof ref.name === "string" ? ref.name : undefined,
+        content_type: typeof ref.content_type === "string" ? ref.content_type : undefined,
         size: typeof ref.size === "number" ? ref.size : undefined,
       });
     },

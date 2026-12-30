@@ -138,7 +138,9 @@ final class ChatTests: XCTestCase {
             for (name, content) in [("路線.md", "海岸步道"), ("集合.txt", "集合時間 09:30 **碼頭**")] {
                 tap("Open " + prefix + name)
                 XCTAssertTrue(control("Share file").waitForExistence(timeout: 8))
-                let text = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", content)).firstMatch
+                // The heading should be a separate label with no Markdown syntax.
+                let predicate = name.hasSuffix(".md") ? "label == %@" : "label CONTAINS %@"
+                let text = app.staticTexts.matching(NSPredicate(format: predicate, content)).firstMatch
                 XCTAssertTrue(text.waitForExistence(timeout: 8), name)
                 shot(place + " " + name)
                 tap("Close preview")

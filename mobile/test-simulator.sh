@@ -14,8 +14,7 @@ mode=${1:-}
 if [[ "$mode" == --files ]]; then
   shift
   tests=(-only-testing:Check/ChatTests/testTextAttachments)
-fi
-if [[ "$mode" == --margins ]]; then
+elif [[ "$mode" == --margins ]]; then
   shift
   tests=(-only-testing:Check/ChatTests/testThreadMargins)
 elif [[ "$mode" == --column ]]; then
@@ -135,6 +134,7 @@ else
       fixture chat send 1 --file "$file"
       thread="$work/週末${file##*/}"
       printf '%s\n' "$(cat "$file")" '週末出發' > "$thread"
+      # Store these bytes first as generic data, as a picker without MIME information can do.
       curl -fsS -H 'Content-Type: application/octet-stream' --data-binary "@$thread" "$url/api/blobs" >/dev/null
       fixture chat send 1 --thread 1 --file "$thread"
     done

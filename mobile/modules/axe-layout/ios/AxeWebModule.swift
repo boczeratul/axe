@@ -42,9 +42,15 @@ public class AxeWebModule: Module {
       }
       let connection = try await Connection.active(id)
       let request = try await connection.api("blobs/" + hash)
-      let (location, response) = try await connection.network.download(for: request)
-      guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-        throw URLError(.badServerResponse)
+      let location: URL
+      let response: URLResponse
+      do {
+        (location, response) = try await connection.network.download(for: request)
+      } catch let error as URLError {
+        return ["error": error.localizedDescription]
+      }
+      if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+        return ["error": "Download failed (HTTP \(http.statusCode))."]
       }
       let limit = 32 * 1024 * 1024
       guard let size = try location.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= limit
@@ -54,8 +60,10 @@ public class AxeWebModule: Module {
       let folder = URL.cachesDirectory.appendingPathComponent(id).appendingPathComponent(hash)
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       let safe = name.replacingOccurrences(
-        of: "[^a-zA-Z0-9._-]", with: "_", options: .regularExpression)
-      let target = folder.appendingPathComponent("file-" + String(safe.suffix(100)))
+        of: #"[^\p{L}\p{N}._ -]"#, with: "_", options: .regularExpression)
+      // Preserve the extension and leave room for the prefix even with four-byte scalars.
+      let suffix = String(safe.unicodeScalars.suffix(60))
+      let target = folder.appendingPathComponent("file-" + suffix)
       _ = try await Connection.active(id)
       if !FileManager.default.fileExists(atPath: target.path) {
         try FileManager.default.copyItem(at: location, to: target)

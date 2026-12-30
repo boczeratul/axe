@@ -1,5 +1,5 @@
 import { metrics as k } from "./tokens";
-import { Attachment } from "./canvas/FilePane";
+import { Attachment } from "./canvas/Attachment";
 import { telegramHtml } from "./telegramHtml";
 import { memo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";

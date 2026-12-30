@@ -5,7 +5,7 @@ import { Alert, Pressable, View } from "react-native";
 import { attachmentsOf, flagsOf, refsOf, type ChatMessage } from "@axe-os/api-types";
 import { randomUUID } from "expo-crypto";
 import { setStringAsync } from "expo-clipboard";
-import { Attachment } from "./canvas/FilePane";
+import { Attachment } from "./canvas/Attachment";
 
 import { SymbolView } from "expo-symbols";
 import { request } from "./transport";

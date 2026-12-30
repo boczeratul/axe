@@ -1,99 +1,61 @@
 import { metrics as k } from "../tokens";
 import { useEffect, useState } from "react";
-import { Image, Pressable, ScrollView, View } from "react-native";
+import { Image, ScrollView, View } from "react-native";
+import { Markdown } from "../Markdown";
+import { textFormat } from "./fileType";
 import { File } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
-import { native, type LocalFile } from "../native";
+import { useFile } from "./Attachment";
 import { useSession, useView } from "../session";
-import { Hint, Label, Icon, styles as s, useColors, problem } from "../ui";
+import { Hint, Label, Icon, styles as s, problem } from "../ui";
 import { Action, Notice, type Viewer } from "./common";
-import { route, type Follow } from "./links";
+import type { Follow } from "./links";
 
-function useFile(hash: string, name: string) {
-  const { auth } = useSession();
-  const [file, set] = useState<LocalFile>();
-  const [error, fail] = useState("");
-  useEffect(() => {
-    let active = true;
-    native
-      .file(auth.id, hash, name)
-      .then((f) => {
-        if (active) {
-          if (f.error) fail(f.error);
-          else set(f);
-        }
-      })
-      .catch(() => {
-        if (active) fail("File unavailable.");
-      });
-    return () => {
-      active = false;
-    };
-  }, [hash, name, auth.id]);
-  return { file, error };
-}
-export function Attachment({
-  href,
-  name,
-  follow,
-  image = true,
-}: {
-  href: string;
-  name: string;
-  follow: Follow;
-  image?: boolean;
-}) {
-  const c = useColors();
-  const { auth } = useSession();
-  const link = route(href, auth.server);
+function Failure({ reason, retry }: { reason: string; retry: () => void }) {
   return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={"Open " + name}
-      style={{ minHeight: k.touch, minWidth: k.touch, justifyContent: "center" }}
-      testID={"Open " + name}
-      onPress={() => follow(href)}
-      onLongPress={() => follow(href, true)}
-    >
-      {image && link.kind === "blob" && <Thumbnail key={link.hash} hash={link.hash} name={name} />}
-      <Label numberOfLines={2} style={{ color: c.accent, paddingVertical: 6 }}>
-        {name}
-      </Label>
-    </Pressable>
+    <View style={[s.flex, { padding: 18, justifyContent: "center", alignItems: "center" }]}>
+      <Hint accessibilityLiveRegion="polite">{reason}</Hint>
+      <Action title="Retry" onPress={retry} />
+    </View>
   );
 }
-function Thumbnail({ hash, name }: { hash: string; name: string }) {
-  const { file, error } = useFile(hash, name);
-  const [failed, setFailed] = useState(false);
-  if (!file || failed || !file.mime.startsWith("image/"))
-    return <Hint>{error || (file ? "Preview unavailable" : "Loading image…")}</Hint>;
-  return (
-    <Image
-      source={{ uri: file.uri }}
-      accessibilityLabel={name}
-      onError={() => setFailed(true)}
-      resizeMode="contain"
-      style={{ width: 224, maxWidth: "100%", height: 144, borderRadius: 10 }}
-    />
-  );
-}
-export function FilePane({ resource }: Viewer<"blob">) {
-  const { meta, error } = useView({ kind: "blob.meta", sha256: resource.hash });
-  if (!meta) return <Notice text={error} />;
-  if ((meta.size ?? 0) > 32 * 1024 * 1024) return <Notice text="File exceeds the 32 MB preview limit." />;
+
+export function FilePane({ resource, follow }: Viewer<"blob">) {
+  const { hub } = useSession();
+  const [attempt, setAttempt] = useState(0);
+  const { meta, error, status } = useView({ kind: "blob.meta", sha256: resource.hash });
+  function retry() {
+    setAttempt((n) => n + 1);
+    hub.touch("blobs", { force: true, immediate: true });
+  }
+  if (!meta) {
+    if (status === "error" || error)
+      return <Failure reason={error || "Could not load file details."} retry={retry} />;
+    return <Notice text="Loading file details…" />;
+  }
+  if ((meta.size ?? 0) > 32 * 1024 * 1024)
+    return <Failure reason="File exceeds the 32 MB preview limit." retry={retry} />;
+  const name = resource.name || meta.name || resource.hash.slice(0, 12);
   return (
     <Local
+      key={JSON.stringify([resource.hash, name, attempt])}
       hash={resource.hash}
-      name={resource.name || meta.name || resource.hash.slice(0, 12)}
+      name={name}
       mime={meta.content_type}
+      follow={follow}
+      retry={retry}
     />
   );
 }
-function Local({ hash, name, mime }: { hash: string; name: string; mime?: string }) {
+
+type LocalProps = { hash: string; name: string; mime?: string; follow: Follow; retry: () => void };
+function Local({ hash, name, mime, follow, retry }: LocalProps) {
   const { file, error } = useFile(hash, name);
   const [failed, setFailed] = useState(false);
-  const type = mime || file?.mime || "";
-  if (!file) return <Notice text={error} />;
+  if (error) return <Failure reason={error} retry={retry} />;
+  if (!file) return <Notice text="Downloading file…" />;
+  const type = file.mime || mime || "";
+  const format = textFormat(name, type) ?? textFormat(name, mime || "");
   async function preview(uri: string) {
     try {
       const f = new File(uri);
@@ -132,30 +94,58 @@ function Local({ hash, name, mime }: { hash: string; name: string; mime?: string
             resizeMode="contain"
           />
         </ScrollView>
-      ) : /^(text\/|application\/(json|xml|javascript))/.test(type) && +file.size <= 512 * 1024 ? (
-        <TextFile uri={file.uri} />
+      ) : format && +file.size <= 512 * 1024 ? (
+        <TextFile uri={file.uri} markdown={format === "markdown"} follow={follow} retry={retry} />
       ) : (
         <View style={[s.flex, { justifyContent: "center", alignItems: "center", padding: 14 }]}>
-          <Hint>{failed ? "Unable to display this image." : "No inline preview for this file type or size."}</Hint>
+          <Hint>
+            {failed
+              ? "Unable to display this image."
+              : format
+                ? "Text exceeds the 512 KB preview limit."
+                : "No inline preview for this file type."}
+          </Hint>
+          {failed && <Action title="Retry" onPress={retry} />}
           <Action title="System preview" onPress={() => preview(file.uri)} />
         </View>
       )}
     </View>
   );
 }
-function TextFile({ uri }: { uri: string }) {
-  const [text, set] = useState("Loading…");
+function TextFile({
+  uri,
+  markdown,
+  follow,
+  retry,
+}: Pick<LocalProps, "follow" | "retry"> & { uri: string; markdown: boolean }) {
+  const [text, set] = useState<string | null>();
   useEffect(() => {
-    new File(uri)
-      .text()
-      .then(set)
-      .catch(() => set("Cannot read this file as text."));
+    let active = true;
+    async function read() {
+      try {
+        const content = await new File(uri).text();
+        if (active) set(content);
+      } catch {
+        if (active) set(null);
+      }
+    }
+    void read();
+    return () => {
+      active = false;
+    };
   }, [uri]);
+  if (text === undefined) return <Notice text="Reading file…" />;
+  if (text === null) return <Failure reason="Cannot read this file as text." retry={retry} />;
+  if (!text.trim()) return <Notice text="This file contains no visible text." />;
   return (
-    <ScrollView contentContainerStyle={{ padding: 14 }}>
-      <Label selectable style={{ fontFamily: "Menlo", fontSize: k.codeFontSize }}>
-        {text}
-      </Label>
+    <ScrollView style={s.flex} contentContainerStyle={{ padding: 14 }}>
+      {markdown ? (
+        <Markdown text={text} follow={follow} />
+      ) : (
+        <Label selectable style={{ fontFamily: "Menlo", fontSize: k.codeFontSize }}>
+          {text}
+        </Label>
+      )}
     </ScrollView>
   );
 }

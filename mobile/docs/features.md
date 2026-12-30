@@ -12,7 +12,7 @@ The app saves the connection and drafts in the iOS Keychain. To clear them, tap 
 - Tap the magnifying glass to search chats, bots and threads. Expand a chat to see its four most recent or unread threads, or open the full thread list. Use the archive button for archived conversations.
 - Long-press a message to copy it, quote it, or reply in a thread. Your first reply creates the thread. To start a separate thread, open **Threads** and tap **+**.
 - Tap a reply count or open the thread browser to switch threads. The thread menu offers rename, archive and unarchive. Tap the root message to find it in chat, or hold it and choose **Show in chat**. The app also understands links such as `axe://thread/42` and same-server `/chats/1?thread=42`.
-- Use **+** to attach a photo or file. Tap an attachment to preview or share it. A failed send keeps the draft and reuses its idempotency key on retry.
+- Use **+** to attach a photo or file. Tap the file icon or name to preview or share an attachment. Markdown opens formatted. Other text and code can be selected and copied. A failed send keeps the draft and reuses its idempotency key on retry.
 
 Tap **Threads** to toggle the right sidebar. Choose a thread, then tap its back arrow to return to the same list and filter. On iPhone Duo, when iOS puts the status items on the right, **Threads** and **Canvas** sit below them. A dot on **Threads** means there are unread replies. Tap either selected button to close its pane. In other layouts, use the × to close the sidebar. Opening the list replaces Canvas on screen and keeps its tabs.
 
@@ -101,6 +101,7 @@ For the Release UI test, also install the repository's Rust toolchain, Python 3,
 ./mobile/test-simulator.sh iPhone-17 iOS-27-3
 ./mobile/test-simulator.sh --column
 for device in iPhone-Duo iPad-Pro-13-inch-M5-12GB iPhone-17; do
+  ./mobile/test-simulator.sh --files "$device"
   ./mobile/test-simulator.sh --margins "$device"
   AXE_IOS_CONTENT_SIZE=accessibility-large ./mobile/test-simulator.sh --margins "$device"
 done
