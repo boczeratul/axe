@@ -133,7 +133,10 @@ else
     echo '集合時間 09:30 **碼頭**' > "$work/集合.txt"
     for file in "$work/路線.md" "$work/集合.txt"; do
       fixture chat send 1 --file "$file"
-      fixture chat send 1 --thread 1 --file "$file"
+      thread="$work/週末${file##*/}"
+      printf '%s\n' "$(cat "$file")" '週末出發' > "$thread"
+      curl -fsS -H 'Content-Type: application/octet-stream' --data-binary "@$thread" "$url/api/blobs" >/dev/null
+      fixture chat send 1 --thread 1 --file "$thread"
     done
   fi
   if [[ "$mode" == --composer ]]; then

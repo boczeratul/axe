@@ -132,10 +132,11 @@ final class ChatTests: XCTestCase {
         connect()
         tap("chat-1")
         func check(_ place: String) throws {
-            checkTargets(["Open 路線.md", "Open 集合.txt"])
+            let prefix = place.hasSuffix("Thread") ? "週末" : ""
+            checkTargets(["Open " + prefix + "路線.md", "Open " + prefix + "集合.txt"])
             shot(place + " files")
             for (name, content) in [("路線.md", "海岸步道"), ("集合.txt", "集合時間 09:30 **碼頭**")] {
-                tap("Open " + name)
+                tap("Open " + prefix + name)
                 XCTAssertTrue(control("Share file").waitForExistence(timeout: 8))
                 let text = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", content)).firstMatch
                 XCTAssertTrue(text.waitForExistence(timeout: 8), name)

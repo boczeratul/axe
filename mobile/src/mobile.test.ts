@@ -30,6 +30,18 @@ afterEach(() => {
 });
 
 describe("HTTP", () => {
+  it("reads blob names and MIME types from the refs response", async () => {
+    const sha256 = "a".repeat(64);
+    const ref = "blob:" + sha256;
+    const metadata = { name: "路線.md", content_type: "text/markdown; charset=utf-8", size: 1545 };
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json({ refs: [{ ref, found: true, ...metadata }] }))
+      .mockResolvedValueOnce(Response.json({ refs: [{ ref, found: false }] })));
+    const api = transport(auth);
+    expect(await api.getBlobMeta!(sha256)).toEqual({ ok: true, value: { sha256, ...metadata } });
+    expect(await api.getBlobMeta!(sha256)).toMatchObject({ ok: false, status: 404 });
+  });
+
   it("sends the same search, task, history and log parameters as Desktop", async () => {
     const fetch = vi
       .fn()
