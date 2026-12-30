@@ -8,7 +8,7 @@ use axe_core::Connection;
 use serde_json::{json, Value};
 
 use crate::op::Call;
-use crate::{Caller, Class, Op, Reply, Request, ServiceError, Work};
+use crate::{Caller, Class, Op, OpKind, Reply, Request, ServiceError, Work};
 
 /// Which of a bot's runs `rule.explain` is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +26,10 @@ pub enum ExplainOn<'a> {
 pub trait Host: Send + Sync + 'static {
     /// A database connection: a read-only one for `read`, else the writer.
     fn conn(&self, read: bool) -> MutexGuard<'_, Connection>;
+    fn runtime_names(&self) -> axe_core::usage::RuntimeNames {
+        Default::default()
+    }
+
     /// The Cost reports kept for reuse (`GET /api/stats/cost`).
     fn cost_cache(&self) -> &axe_core::usage::CostCache;
     /// Whether the owned-work gate refuses (`[server] owned_work =
@@ -112,6 +116,14 @@ pub trait Host: Send + Sync + 'static {
     /// Sends an admission control job (`admission_hold` or `admission_release`)
     /// to the target node.
     fn admission_job(&self, job: Value) -> Result<Value, ServiceError>;
+    /// An authenticated owner press on a server-posted chat retro.
+    fn press_retro(
+        &self,
+        bot: &str,
+        msg: i64,
+        data: &str,
+        actor: &axe_core::db::Actor,
+    ) -> Result<(), ServiceError>;
     /// Accepts ask recommendations (`core::Axe::accept_recs`).
     fn accept_recs(
         &self,
@@ -402,6 +414,57 @@ pub trait Host: Send + Sync + 'static {
     fn node_removed(&self, name: &str, now: i64) -> Vec<String>;
 }
 
+/// The writes under a permission [`iam::shell_may`] refuses that make no key
+/// and change no access: an `axe shell --owner` token may use them.
+const SHELL_WRITES: &[&str] = &[
+    "chat.prune",
+    "node.drain",
+    "node.undrain",
+    "node.set",
+    "node.migrate",
+    "stt.use",
+    "stt.install",
+    "stt.cancel",
+    "stt.rm",
+];
+
+/// Whether an `axe shell --owner` token may use `op`. Not a bot's channels:
+/// who writes there may be the owner.
+fn shell_may(op: &Op) -> bool {
+    let read = op.kind == OpKind::Read;
+    if op.id.starts_with("bot.channel_") {
+        return read;
+    }
+    iam::shell_may(op.perm, read) || SHELL_WRITES.contains(&op.id)
+}
+
+/// The 403 of a security check that refused `ctx`, recorded as a `deny`.
+pub(crate) fn security_denial(
+    host: &dyn Host,
+    caller: &Caller,
+    ctx: &iam::Ctx,
+    req: &Request,
+    why: &str,
+    target: &str,
+) -> ServiceError {
+    let detail = json!({"principal": ctx.principal, "method": req.method,
+        "route": axe_core::metrics::route(&req.path), "path": format!("/{}", req.path.join("/")),
+        "class": "security"});
+    let now = axe_core::remote::epoch();
+    if let Err(e) = iam::record(
+        &host.conn(false),
+        &caller.by,
+        "deny",
+        target,
+        &detail,
+        Some(why),
+        now,
+    ) {
+        axe_core::warn!("axe server: security deny: {e:#}");
+    }
+    ServiceError::forbidden(why).with("missing_perm", "iam.admin")
+}
+
 /// The service layer over one host.
 pub struct Service<'h> {
     host: &'h dyn Host,
@@ -434,6 +497,17 @@ impl<'h> Service<'h> {
         caller: &Caller,
         req: &Request,
     ) -> Result<Reply, ServiceError> {
+        if caller.owner_shell() && !shell_may(op) {
+            let why = format!("an axe shell --owner token may not use {}", op.id);
+            return Err(security_denial(
+                self.host,
+                caller,
+                &caller.iam_ctx,
+                req,
+                &why,
+                op.id,
+            ));
+        }
         if op.id == "bot.wake" {
             self.wake_gate(caller, req)?;
         }
@@ -595,22 +669,7 @@ impl<'h> Service<'h> {
                 "*".into(),
             ),
         };
-        let detail = json!({"principal": ctx.principal, "method": req.method,
-            "route": axe_core::metrics::route(&req.path), "path": format!("/{}", req.path.join("/")),
-            "class": "security"});
-        let now = axe_core::remote::epoch();
-        if let Err(e) = iam::record(
-            &self.host.conn(false),
-            &caller.by,
-            "deny",
-            &target,
-            &detail,
-            Some(&why),
-            now,
-        ) {
-            axe_core::warn!("axe server: security deny: {e:#}");
-        }
-        Err(ServiceError::forbidden(why).with("missing_perm", "iam.admin"))
+        Err(security_denial(self.host, caller, ctx, req, &why, &target))
     }
 
     /// The owned-work gate (docs/user/reference/api.md, Owned work): a bot or

@@ -3,17 +3,16 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { AXE_CHAT_MANIFEST, AXE_DOC_MANIFEST } from "../../shared/canvas/presets";
 import { CH } from "../../shared/ipc";
 import { Telemetry } from "./index";
-import { logPlace } from "./config";
+import { address, DESTINATION, logPlace } from "./config";
 import { Panes } from "./panes";
 import { Presses } from "./presses";
 import { Recorder } from "./recorder";
 import { RECENT_BYTES, TelemetryStore, prune, type Line } from "./store";
 
 /** The rest of the app, for the Privacy page: none of it here. */
-const NO_PRIVACY = { server: async () => null, profiles: () => ({ active: null, all: [] }), names: async () => ({ names: [], all: true }), blob: async () => "", screenshot: async () => null, osVersion: () => "26.2" };
+const NO_PRIVACY = { server: async () => null, profiles: () => ({ active: null, all: [] }), names: async () => ({ names: [], all: true }), blob: async () => "", screenshot: async () => null, openUrl: async () => {}, openFolder: async () => {}, osVersion: () => "26.2" };
 
 type Row = Record<string, unknown> & { at: number; event: string };
 const HOUR = 3600;
@@ -212,6 +211,21 @@ describe("the off switches", () => {
     expect(await logPlace({ AXE_CONFIG: join(h, "c.toml") }, h)).toEqual({ dir: join(h, "logs"), enabled: true, send: "usage", endpoint: "" });
   });
 
+  it("sends to its own build's address unless the file names another", async () => {
+    const at = async (toml: string | null, own?: string) => address(await logPlace({}, home(toml), own));
+    expect(DESTINATION).toBe("https://telemetry.axe-os.io");
+    expect(await at(null, DESTINATION)).toBe(DESTINATION);
+    expect(await at('[telemetry]\nendpoint = " "\n', DESTINATION)).toBe(DESTINATION);
+    expect(await at('[telemetry]\nendpoint = "https://a.example/"\n', DESTINATION)).toBe("https://a.example");
+    // One that may not be used is not replaced by ours.
+    expect(await at('[telemetry]\nendpoint = "http://a.example"\n', DESTINATION)).toBeNull();
+    // A development run.
+    expect(await at(null)).toBeNull();
+    const host = (destination?: string) => new Telemetry({ info: { version: "1.0.0", commit: null, edge: false }, privacy: NO_PRIVACY, env: {}, home: home("[telemetry]\nsend = \"off\"\n"), destination }).updateHost();
+    expect(await host()).toBeNull();
+    expect(await host(DESTINATION)).toMatchObject({ to: DESTINATION, install: { version: "1.0.0", channel: "release" } });
+  });
+
   const run = async (h: string, env: NodeJS.ProcessEnv, shell?: string) => {
     const t = new Telemetry({ info: { version: "1.0.0", commit: null, edge: false }, privacy: NO_PRIVACY, env, home: h, shellDoNotTrack: async () => shell });
     t.shortcut("search", "app");
@@ -300,18 +314,18 @@ describe("panes", () => {
     const clock = { ms: 0 };
     const p = new Panes({ see } as unknown as Recorder, () => clock.ms);
     const took = () => see.mock.calls.splice(0).map(([, k, , s]) => [k.pane, k.change, s.ms]);
-    p.layout(layout({ 1: AXE_DOC_MANIFEST.id }), true);
+    p.layout(layout({ 1: "axe.doc" }), true);
     expect(took()).toEqual([["doc", "shown", 0]]);
     clock.ms = 1000;
-    p.layout(layout({ 1: AXE_DOC_MANIFEST.id, 2: "secret-widget" }));
+    p.layout(layout({ 1: "axe.doc", 2: "secret-widget" }));
     expect(took()).toEqual([["custom", "opened", 0], ["custom", "shown", 0]]);
-    p.layout(layout({ 1: AXE_DOC_MANIFEST.id, 2: "secret-widget" }, { zoomedPaneId: "2" }));
+    p.layout(layout({ 1: "axe.doc", 2: "secret-widget" }, { zoomedPaneId: "2" }));
     expect(took()).toEqual([["doc", "hidden", 1000]]);
     clock.ms = 3000;
     p.window(false);
     expect(took()).toEqual([["custom", "hidden", 2000]]);
     p.window(true);
-    p.layout(layout({ 1: AXE_DOC_MANIFEST.id, 3: AXE_CHAT_MANIFEST.id }));
+    p.layout(layout({ 1: "axe.doc", 3: "axe.chat" }));
     expect(took()).toEqual([["custom", "shown", 0], ["custom", "hidden", 0], ["custom", "closed", 0], ["chat", "opened", 0], ["doc", "shown", 0], ["chat", "shown", 0]]);
     // Another profile's canvas: nothing was closed or opened by hand.
     p.layout(null, true);

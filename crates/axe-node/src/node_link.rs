@@ -493,7 +493,13 @@ impl Store {
                     .websocket_idle_seconds
                     .max(cfg.tunnels.http_idle_seconds),
             ),
+            tcp: cfg.tunnels.tcp,
+            shell: cfg.tunnels.shell,
+            shells: Default::default(),
+            max_shells: cfg.tunnels.max_shell_sessions,
         };
+        // The sessions it takes; a node that says nothing takes none.
+        let sessions = json!({"tcp": cfg.tunnels.tcp, "shell": cfg.tunnels.shell});
         // Sealed forms: the node key is made on first start.
         let desk = {
             let id = self.journal.lock().unwrap().id.clone();
@@ -537,6 +543,7 @@ impl Store {
                             // It echoes each query's `rid`: the server
                             // may multiplex the control socket (P7).
                             "relay_ids": true,
+                            "tunnels": sessions,
                             // What the server keeps on the node's row and
                             // checks a joined node against.
                             "os": std::env::consts::OS,
@@ -830,6 +837,7 @@ impl Store {
                                     | "runtime_install"
                                     | "runtime_upgrade"
                                     | "runtime_check"
+                                    | "runtime_name"
                                     | "runtime_retry"
                             )
                         ) {

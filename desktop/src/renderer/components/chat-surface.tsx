@@ -52,23 +52,24 @@
  * (`@axe-os/ui` SlidePane): wide, the boundary moves; narrow, the pane
  * slides over the primary chat from the right. Reduced motion: at once.
  */
-import { SlidePane, usePaneMotion } from "@axe-os/ui";
+import { actionIcons } from "@axe-os/tokens";
+import { IconShapes, SlidePane, usePaneMotion } from "@axe-os/ui";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { botsOf, flagsOf, isReadOnly, isThread, threadTitleProblem, type Chat, type ChatMessage } from "../../shared/api-types";
-import { CAP } from "../../shared/protocol";
+import { botsOf, isReadOnly, isThread, threadTitleProblem, type Chat, type ChatMessage } from "../../shared/api-types";
+import { CAP, chatTitle, cleanDisplayTitle, hasReplies, pluralReplies, pressesIn, type Decision } from "@axe-os/client-core";
 import { ApiError, useAxe } from "../api";
 import { useLinkDispatch } from "../canvas/link-context";
+import { itemMenu, type ItemActions } from "../link-menu";
 import { linkOptions } from "../link-router";
 import { beginResizeDrag, endResizeDrag } from "../resize-drag";
-import { hasReplies, useHubMessages as useMessages } from "../hub-client";
+import { useHubMessages as useMessages } from "../hub-client";
 import { hubLoadUntil, hubThreadOf, hubUpdateChat } from "../hub-client";
 import { StatusLine } from "./bot-status";
 import { BotPlacement } from "./bot-placement";
-import { cleanDisplayTitle } from "./cmdk";
 import { Composer } from "./composer";
 import { FirstChat } from "./first-chat";
 import { COMPOSER_PLACEHOLDER } from "./slash-commands";
-import { MessageView, toggleMotion, type Decision } from "./message-view";
+import { MessageView, toggleMotion } from "./message-view";
 import { useThreadFocusMotion } from "../thread-focus-motion";
 import { EXPAND_PATH, RESTORE_PATH } from "./title-bar";
 import { TOUR_TITLE } from "../tour";
@@ -92,12 +93,6 @@ export function useWindowAttended(): boolean {
     };
   }, []);
   return on;
-}
-
-export function chatTitle(chat: Chat, me: string) {
-  const bots = botsOf(chat);
-  if (isReadOnly(chat, me) && bots.length >= 2) return `${bots[0]} ↔ ${bots[1]}`;
-  return bots[0] ?? chat.title ?? `chat ${chat.id}`;
 }
 
 /** Within this of the end, the list counts as at the end (and follows). */
@@ -268,7 +263,7 @@ const MessageList = memo(function MessageList({
   onOpenThread: (m: ChatMessage, opener: HTMLElement) => void;
   empty: ReactNode;
   /** A thread's root message: first in the scroll, before the replies separator. */
-  root?: { chat: Chat; m: ChatMessage; readOnly: boolean; quoted?: ChatMessage };
+  root?: { chat: Chat; m: ChatMessage; readOnly: boolean; decided?: Decision; quoted?: ChatMessage };
   /** A draft thread: no chat yet, so no messages to load (`chat` is the parent). */
   draft?: boolean;
   /** Scroll to this message (loading older history first) and mark it. */
@@ -536,14 +531,7 @@ const MessageList = memo(function MessageList({
   }, [flash]);
   // The press each message got (a `button` message names it): its buttons show as decided.
   const byId = useMemo(() => new Map((list ?? []).map((x) => [x.id, x])), [list]);
-  const decided = useMemo(() => {
-    const out = new Map<number, Decision>();
-    for (const x of list ?? []) {
-      const p = x.kind === "button" ? flagsOf(x).press : undefined;
-      if (p) out.set(p.message, { data: p.data });
-    }
-    return out;
-  }, [list]);
+  const decided = useMemo(() => pressesIn(list ?? []), [list]);
   // A jump renders its target at once, with everything after it.
   const targetAt = target === null || !list ? -1 : list.findIndex((m) => m.id === target);
   if (targetAt >= 0 && list && list.length - targetAt > shownCount) {
@@ -645,6 +633,7 @@ const MessageList = memo(function MessageList({
               canThread={false}
               expanded={expandedIds.has(root.m.id)}
               onToggleExpand={handleToggleExpand}
+              decided={root.decided}
               quoted={root.quoted}
               onShowQuoted={onShowInChat}
               onShowInChat={onShowInChat && (() => onShowInChat(root.m.id))}
@@ -686,7 +675,7 @@ const MessageList = memo(function MessageList({
 
 /** Between a thread's root and its replies: "N replies" and a hairline rule. */
 function RepliesSeparator({ count }: { count: number }) {
-  const label = `${count} ${count === 1 ? "reply" : "replies"}`;
+  const label = pluralReplies(count);
   return (
     <div className={styles.replies} role="separator" aria-label={label} data-testid="thread-replies">
       <span className={styles.repliesLabel}>{label}</span>
@@ -810,9 +799,7 @@ function ArchivedThreadFooter({ parentTitle, onBack }: { parentTitle: string; on
 function ArchiveGlyph() {
   return (
     <svg className={styles.headerActionGlyph} viewBox="0 0 16 16" aria-hidden="true">
-      <rect x="2" y="2.5" width="12" height="3" rx="0.75" />
-      <path d="M3.25 5.5v7.25a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V5.5" />
-      <path d="M6.25 8.5h3.5" />
+      <IconShapes icon={actionIcons.archive} />
     </svg>
   );
 }
@@ -829,7 +816,7 @@ function FocusGlyph({ focused }: { focused: boolean }) {
 function PencilGlyph() {
   return (
     <svg className={styles.threadTitlePen} viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M10.5 2.5l3 3-8 8H2.5v-3z" />
+      <IconShapes icon={actionIcons.rename} />
     </svg>
   );
 }
@@ -851,6 +838,8 @@ export type ChatSurfaceProps = {
   switcherOpen?: boolean;
   /** Ref attached to the title switcher button for outside-click & focus return. */
   switcherRef?: React.RefObject<HTMLButtonElement | null>;
+  /** Renames the chat's one bot, where its title's menu does. */
+  onRename?: () => void;
   /** Anchored local chat/thread popover rendered directly under the title trigger. */
   titlePopover?: React.ReactNode;
   /** The root message of a draft thread (nothing stored yet) in `chat`; `"tour"`:
@@ -892,6 +881,7 @@ export function ChatSurface({
   switcherMeta,
   switcherOpen = false,
   switcherRef,
+  onRename,
   titlePopover,
   onOpenThread,
   onDraftThread,
@@ -1014,6 +1004,8 @@ export function ChatSurface({
     }
   };
 
+  useLayoutEffect(() => itemMenu(onRename ? { renameBot: onRename } : {})(switcherRef?.current ?? null));
+
   const archiveActiveThread = async () => {
     if (!canManageThread || !shown?.thread || archivingThread) return;
     setArchivingThreadId(shown.thread.id);
@@ -1027,6 +1019,9 @@ export function ChatSurface({
       setArchivingThreadId(null);
     }
   };
+
+  /** What can be done with the open thread, for its header's buttons and right-click menu. */
+  const threadActions: ItemActions = canManageThread ? { rename: startTitleEdit, archive: () => void archiveActiveThread() } : {};
   /** The thread a draft's first send created: shown once that send is in. */
   const created = useRef<Chat | null>(null);
   const createThread = async () => {
@@ -1164,7 +1159,7 @@ export function ChatSurface({
           role="region"
           aria-label="Thread"
         >
-          <header className={styles.header}>
+          <header ref={itemMenu(threadActions)} className={styles.header}>
             <div className={styles.headerLeft}>
               <button data-command="thread.close" data-control="thread-back" type="button" className={styles.back} onClick={onCloseThread} aria-label={`Back to ${title}`}>
                 <span aria-hidden="true">←</span>
@@ -1209,7 +1204,7 @@ export function ChatSurface({
                     className={styles.threadTitleBtn}
                     aria-label={`Thread title: ${currentThreadTitle}. Edit`}
                     data-testid="thread-title-edit"
-                    onClick={startTitleEdit}
+                    onClick={() => threadActions.rename?.()}
                   >
                     <span className={styles.threadTitleText}>{currentThreadTitle}</span>
                     <PencilGlyph />
@@ -1230,7 +1225,7 @@ export function ChatSurface({
                   type="button"
                   className={styles.headerAction}
                   disabled={archivingThread}
-                  onClick={() => void archiveActiveThread()}
+                  onClick={() => threadActions.archive?.()}
                   aria-label="Archive thread"
                   title="Archive thread"
                   data-testid="thread-archive-btn"
@@ -1275,7 +1270,7 @@ export function ChatSurface({
                 canThread={false}
                 onOpenThread={() => {}}
                 empty="No replies yet"
-                root={root && { chat, m: root, readOnly, quoted: parent.data?.find((m) => m.id === root.reply_to) }}
+                root={root && { chat, m: root, readOnly, decided: pressesIn(parent.data ?? []).get(root.id), quoted: parent.data?.find((m) => m.id === root.reply_to) }}
                 onShowInChat={showInChat}
                 jump={shown.thread && jump?.chat === shown.thread.id ? jump : null}
               />

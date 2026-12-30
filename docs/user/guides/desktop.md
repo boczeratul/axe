@@ -181,8 +181,10 @@ connects to Axe somewhere else instead:
 The address may be `https://` or plain `http://` on any host, for example a
 server whose `[server] domain` is a name that resolves to a private address
 (a wildcard-DNS name such as `10-0-0-5.nip.io`). Plain `http://` to a host
-that is not this Mac or a LAN name or address shows a note under the field
-that the API key and all traffic travel unencrypted; Connect still works.
+that is not this Mac or on a LAN shows a note under the field that the API key
+and all traffic travel unencrypted; Connect still works. A LAN host is a private
+address, a name without a dot, or a name ending in `.local`, `.lan`, `.internal`
+or `.home.arpa`.
 
 A connected server that has no bot yet shows the same steps inside its chat.
 They happen on one node: on Axe Cloud your hosted node, not this Mac.
@@ -249,6 +251,17 @@ They happen on one node: on Axe Cloud your hosted node, not this Mac.
   under the composer says **Run cancelled** or **Nothing is running here**. The
   message the run was on does not start again; messages that were waiting run
   next.
+- The line above the composer is the bot's status
+  (`desktop/src/renderer/components/bot-status.tsx`). While it works, the line
+  shows the current step and the time so far; click it to open that run live,
+  by [the click rule](#open-an-item-the-click-rule). When the bot is idle,
+  hover or focus the line for **Last run** and click it to open that run. A
+  thread shows its own run, and with several bots at work each has its own
+  line. In the run view, the arrows go to this chat's older and newer runs. A
+  pane or tab opened from a chat moves on to the chat's next run when one
+  starts, unless you went back to an older one; the preview stays on its run.
+  A bot's message has **View run** in its **More actions** menu, which opens
+  the run that wrote it; messages from before the server recorded it do not.
 - Hover a message for its actions. **Reply** answers it in the same chat:
   the composer shows **Replying to** the sender with the message's first
   line (**×** or **Esc** cancels), and the sent message carries a one-line
@@ -266,8 +279,9 @@ They happen on one node: on Axe Cloud your hosted node, not this Mac.
   gives the thread the whole chat area as one rounded card, with the main
   chat kept as it was underneath (draft, scroll and selection). **Show main
   chat** (the same button), **Esc** or closing the thread returns to the
-  side-by-side layout. The card grows over the main chat and shrinks back
-  smoothly (`desktop/src/renderer/thread-focus-motion.ts`; at once under
+  side-by-side layout. Opening another thread, also one of another bot, keeps
+  the focus; opening a chat shows that chat. The card grows over the main chat
+  and shrinks back smoothly (`desktop/src/renderer/thread-focus-motion.ts`; at once under
   reduced motion). In **Side** the thread already replaces the main chat,
   so it has no focus button.
 - Very long sent messages — including tall attachment and image galleries
@@ -363,12 +377,54 @@ store widgets, links a web page sends to a new window, and notifications
   **bottom** from a horizontal one). Opening a pane or tab from **Full** chat
   switches to **Side** and keeps your conversation, draft and scroll position.
 - **⌥** wins over **⌘** and **⇧** and leaves the canvas and the preview alone;
-  `doc:`, `task:`, `blob:`, `chat:`, `bot:` and `widget:` refs ignore it. Axe
+  `doc:`, `task:`, `run:`, `blob:`, `chat:`, `bot:` and `widget:` refs ignore it. Axe
   hands over any `https:` URL, but `http:` only for the connected server (a
   toast says so when it refuses).
 - **Inside a web page**, links work as the page wrote them. One that asks for a
   new window previews, and **⌘-click** opens it in a pane; the page cannot tell
   Axe about **⌘⇧**, so that previews too.
+- **Right-click a link**, chip or row for **Open** (what a click does), **Open
+  in canvas** (what **⌘-click** does), **Open in browser** and **Copy link**: in
+  chat, docs, canvas panes and the pages of a browser pane. The copy is the
+  address as it was written; a ref such as `doc:` or `task:` copies its portal
+  address. A link in a store widget has **Copy link** only.
+- **Right-click a picture** for **Open**, **Open in canvas**, **Copy image**,
+  **Save image as…** and **Copy link**, and a file, video or audio for the same
+  with **Save as…**: in chat, the preview, docs, blob panes and web pages. The
+  copy is the picture at its full size, however small it shows; of an animated
+  one it is the first frame. A saved file has the original bytes. The preview
+  and a pane leave out opening what they already show. A picture inside a link
+  opens and copies the link. If a copy or save fails, Axe says why.
+- **Right-click a message** for the actions of its hover buttons: **Reply**,
+  **Reply in thread** and **Copy text**, and on your own **Edit** and
+  **Delete…**, which asks first. A code block adds **Copy code** at the top. A
+  read-only chat has only the copies.
+- **Right-click a chat or thread** in the sidebar or under the chat's name for
+  **Open**. A chat with one bot has **Rename…**, which renames the bot; a thread
+  in the sidebar has **Rename**, in place, and **Archive**, where its row has
+  those buttons.
+  The title of the open chat and the header of an open thread have the same.
+- **Right-click a canvas tab** for **Rename** and **Close**, and **a pane's
+  header** for **Split right**, **Split down**, **Zoom** (**Restore split
+  layout** once zoomed), **Open in new window**, where the pane can, and
+  **Close**. A saved canvas layout has **Open** and **Delete…**.
+- **Right-click a row in ⌘K** for the menu of what it opens.
+- **Right-click text:** selected text has **Copy** and, on a Mac, **Look up**,
+  the system's dictionary. Text fields have **Cut**, **Copy**, **Paste** and
+  **Select all**; the Terminal has **Copy** and **Paste**.
+- **Spelling:** on a Mac, the message box and other fields for prose underline
+  a misspelled word, and a right-click on it offers corrections. macOS checks
+  it, with the languages of your system settings; Axe downloads no dictionary
+  and sends no text. Addresses, keys and code are never checked.
+- **Right-click an empty place of a web page** for **Back** and **Forward**,
+  where there is somewhere to go, and **Reload**.
+- The most specific thing under the pointer decides: a picture, link or
+  selected text in a message has its own menu. **Shift+F10** opens the menu of
+  what has the focus, where the system has that key.
+- **Long links** open up to 8,192 characters. For a longer one, or one with a
+  user name or password in it, Axe says why it does not open it and offers
+  **Copy link**. A page that did not load has **Copy link** too, and the
+  address field always holds the full address.
 - **Places you asked for** are not items and open where you asked: a pick for a
   split (**⌘D**, **⌘⇧D**, pane split buttons) or a new tab (**⌘T**), the
   overviews, store widgets and Control Plane chosen in **⌘K**, and what a bot
@@ -394,8 +450,8 @@ In the header of an overview such as Pulse or Runs, or a widget from the
 store, choose **Open in new window**. You can also Tab to the button and
 press Enter. Drag the window to the other display and use the green window
 button to enter full screen. You can keep working in the main window or
-close it on macOS. Links from the widget open in the main window, which
-comes forward or opens again.
+close it on macOS. Links you click in the widget open in the main window,
+which comes forward or opens again.
 
 The canvas keeps its copy. Both views share the pane’s settings and live
 data. **⌘W** in the widget window closes just that window. Closing the
@@ -424,7 +480,8 @@ The window has three layers (`desktop/src/renderer/app.tsx`):
 - **Workspace (Canvas):** the inset card under the strip (`desktop/src/renderer/canvas/`).
   When empty it shows the dot canvas; when populated it renders a recursive
   binary split-tree of bundled `canvas.widget.v1` presets (`axe.doc`,
-  `axe.blob`, `axe.task`, `axe.chat`, `axe.browser`, and the overviews
+  `axe.blob`, `axe.task`, `axe.run`, `axe.chat`, `axe.browser`, `axe.terminal`,
+  and the overviews
   `axe.tasks`, `axe.cost`, `axe.runs`, `axe.attention`, `axe.services`,
   `axe.fleet`, `axe.goals` and `axe.pulse`) backed by the shared Main-hosted data hub
   (`@axe-os/data-hub`):
@@ -434,22 +491,28 @@ The window has three layers (`desktop/src/renderer/app.tsx`):
     shown it catches up with at most one load per view. Generated widgets
     follow the same rule. Unread counts and notifications stay live. A window
     merely covered by another app still counts as shown.
-  - **Document comments.** Select Markdown text and choose **Comment**.
-    Click marked text to open its thread. Use **Comments** beside **Info**
-    (above the doc in narrow panes or reading mode) to comment on any whole
-    doc, reply, resolve, reopen or confirm a deletion. The pane and the
-    [portal](../concepts/docs-store.md) share threads. A selection keeps its
-    original version while you write. **Ask a bot** opens an editable note
-    about open threads. Check the target and press **Send** to wake the bot.
+  - **Document comments** work as in the portal, on the same threads
+    ([Docs store](../concepts/docs-store.md)). **Comments** is beside **Info**,
+    or above the doc in narrow panes and reading mode.
+  - **HTML pages:** an HTML doc, also one in a folder or an older version, and
+    an HTML blob open as the rendered page, in a pane and in the preview, as
+    on the web portal (`HtmlDoc` in `packages/ui`). **Source** shows a doc's
+    markup in the code viewer. The page keeps its own colours and animations;
+    its scripts, forms and nested frames never run, and it reaches neither the
+    app nor your sign-in. Main serves it from its own origin (`axe-html:`) with its
+    own CSP. Its links follow [the click rule](#open-an-item-the-click-rule),
+    and app shortcuts work with focus in the page. In a narrow pane
+    **Contents** and **Details** fold above the page. A new version of an open
+    doc shows in place. A blob over 16 MiB has no preview.
   - **Viewers, browser/POC panes & preserved chat:** `axe.doc` (with
     the left `Contents` rail on wide panes and a collapsible `Contents`
-    disclosure on narrow panes for Markdown docs, plus `Info | Comments`,
+    disclosure on narrow panes for Markdown and HTML docs, plus `Info | Comments`,
     version history, and a per-pane **Enter / Exit reading mode** toggle in the
     pane header that slides away the metadata/history rail, collapses
     `Contents`, and expands the document body across the freed pane width while
     preserving scroll position, text selection, and prior rail state on exit;
     recognized source/config files such as Python, TypeScript/JavaScript, Rust,
-    Shell, JSON, YAML, TOML, and HTML render in a read-only monospaced code
+    Shell, JSON, YAML, and TOML render in a read-only monospaced code
     viewer with light/dark syntax colors, a quiet line-number gutter excluded
     from selection, language cue, optional line wrap, bounded highlighting on
     large files, and exact source copy without line numbers or active
@@ -461,12 +524,16 @@ The window has three layers (`desktop/src/renderer/app.tsx`):
     profile-scoped `axe-blob://` protocol without expiring links, route clicks
     to `axe.blob`, reject browser object URLs and unsafe schemes, and show an
     accessible alt-text fallback when a blob is unavailable),
-    `axe.blob` (image fit/actual and text previews over `axe-blob://`), and
+    `axe.blob` (image fit/actual, text previews and rendered HTML), and
     `axe.task` (`Spec | Artifacts | Events | Runs`, where **Runs** lists actual
-    runs with status, duration, and runtime/model and opens an in-pane Control
-    Plane-style trace viewer with collapsible tool calls, filters, bounded older
-    history pagination, raw-event inspection, and a run details rail) keep
-    the source content read-only; `axe.chat`
+    runs with status, duration, and runtime/model and opens one in the run
+    view of `axe.run`) keep the source content read-only. `axe.run` shows one
+    run of a task or of a bot (`{"source": "task" | "bot", "runId": N}`), live
+    or finished: what started it, then its messages and steps in order, one
+    line each (click one for its input and output), with filters and **Details**
+    (runtime, cost and tokens when it ends, prompts). It keeps to the newest
+    step until you scroll up, reads the log only while it is open and never
+    controls the run. `axe.chat`
     wraps the existing chat surface with sending preserved. `axe.browser` hosts
     the authenticated Control Plane, ordinary websites, and `tunnel:` POCs in
     Main-managed isolated `WebContentsView`s (`persist:axe-browser-<profile>`,
@@ -495,6 +562,35 @@ The window has three layers (`desktop/src/renderer/app.tsx`):
     app and never reach the page. Every other key is the page's, including
     **⌘D**, **⌘[** / **⌘]** and **⌘⇧Z**, which the app leaves to a focused
     page as it does to a text field.
+  - **Terminal** (`axe.terminal`, **Terminal** in **⌘K**): your own shell on
+    this computer or on a node. **Local** needs no server and no network. Only
+    your choice starts a shell, so a pane that an agent opens, a preview and a
+    restored canvas wait for your click.
+    - The list has your nodes below **Local**, with why one takes no shell now
+      (offline, too old, or turned off there). This computer shows once, as
+      **Local**, also when it is a node. A click on the name in the pane's
+      header switches to another one, which ends the shell that runs.
+    - A [node's shell](../primitives/tunnel.md#a-shell-on-a-node) needs your
+      own API key and a server with node shells. It also ends when the
+      connection is lost or it is idle for 30 minutes: use `tmux` on the node
+      to keep work going.
+    - **Owner access** lets `axe` commands in the node's shell you start next
+      act as you, as [`axe shell --owner`](../primitives/tunnel.md#a-shell-on-a-node)
+      does. The header shows **Owner** meanwhile. It is off each time, after
+      **Reconnect** too, and only you can turn it on.
+    - The shell goes on while its pane is in another tab, moves, or is in a
+      window of its own. Closing the pane or quitting Axe ends it, with what
+      runs in it. When it ended, its output stays readable above
+      **Reconnect**, which starts a new shell, and **Switch source**. After Axe restarts, the pane
+      shows **Session ended**, without the old output.
+    - On macOS every **Ctrl** key goes to the shell, and **⌘** shortcuts to
+      Axe (**⌘C** and **⌘V** copy and paste). On Linux the shell gets **Ctrl**
+      too: **Ctrl+Shift+C** and **Ctrl+Shift+V** copy and paste,
+      **Ctrl+Shift+X** leaves the terminal, and **Ctrl+.** stays Axe's.
+      A link follows [the click rule](#open-an-item-the-click-rule).
+    - An agent cannot type into a terminal or read its text. It sees one only
+      in a screenshot, which [asks you as for any pane](#5e-remote-control).
+      What a terminal shows is in no log.
   - **Read-only overviews** (`desktop/src/renderer/canvas/presets/`), opened
     from **⌘K** (**Tasks**, **Cost & Usage**, **Runs**, **Attention**,
     **Services**, **Fleet**, **Goals**, **Pulse**) or
@@ -515,7 +611,8 @@ The window has three layers (`desktop/src/renderer/app.tsx`):
       it owns), top rows plus *Other*. Runs with no recorded usage are
       counted, not guessed.
     - `axe.runs` merges task runs (`GET /api/runs`) and bot runs
-      (`GET /api/bot-runs`), the latest 100 of each, newest start first:
+      (`GET /api/bot-runs`), the latest 100 of both together, newest start
+      first:
       counts of running runs (in tasks, in bots) and recent failures, a
       filter row (**All**, **Running**, **Failed**; task and bot runs, task
       runs or bot runs) and a list with each run's task (`#id` and title) or
@@ -523,8 +620,7 @@ The window has three layers (`desktop/src/renderer/app.tsx`):
       dot and text tone (running, done, failed, interrupted when the node
       stopped or reconciled it), runtime, duration and start; a running run
       also shows what it is doing. It updates live as runs start, report and
-      end. A task run opens its task on the **Runs** tab with that run
-      selected; a bot run opens the chat with that bot.
+      end. Each row opens its run in `axe.run`.
     - `axe.attention` lists what waits on you: every escalated task with
       what it asked and its category from its latest escalation
       (`GET /api/asks`), decisions and approvals first, then the longest
@@ -576,8 +672,8 @@ The window has three layers (`desktop/src/renderer/app.tsx`):
       tasks, services and routines. The bot menu narrows the page
       to one bot. The dots hold still under reduced motion.
     - Rows open by [the click rule](#open-an-item-the-click-rule): a click
-      previews. **⌘-click** opens the task in a pane beside the view, and the
-      next **⌘-click** reuses that pane.
+      previews. **⌘-click** opens the task or run in a pane beside the view, and
+      the next **⌘-click** reuses that pane.
     - Filters, range and breakdown are pane config, so they persist with the
       workspace and an RC `workspace.pane.open` can set them
       (`config: {"filter": "escalated"}`, `config: {"range": "30d"}`,
@@ -947,10 +1043,13 @@ asks for an API key instead (`axe token create`). The key appears in
 `axe token list` as `Axe (<host name>)`; revoke it there to unpair.
 An older link with `code=<join code>` (Axe Cloud's Console) enrolls the
 node with that code and asks for the API key when the server needs one.
-**Let agents run on this Mac** starts checked only for an Axe Cloud
-server (`https://*.axe-os.app`); any other link, including plain `http://`
-to an `axe-os.app` name, notes **Not an Axe Cloud address** and starts it
-unchecked.
+Any page or message can hold such a link, so for every one the dialog
+shows the full address and asks you to connect only if you know and trust
+that host, and **Let agents run on this Mac** starts unchecked: check it if
+this Mac should do that server's work. The dialog says **an Axe Cloud
+instance** only for an instance's own address (`https://<id>.axe-os.app`);
+any other, including an instance's tunnel and blob hosts and plain `http://`,
+is noted as **Not the address of an Axe Cloud instance**.
 
 **What you should see:** **Settings** → **Local Node** shows **Node name**
 (with **auto-suffixed** when it got a suffix), **Identity**
@@ -1186,7 +1285,7 @@ axe rc watch companion.form --json           # NDJSON stream for one path
 | `sidebar.open`, `sidebar.width` | `true` \| `false`; px | the chat list of the full chat; opening it needs `companion.form=full` (`view`) |
 | `chat.threadFocus`, `chat.threadWidth` | `true` \| `false`; px | whether the open thread takes the whole full chat, and its width beside it (`view`) |
 | `search.open` (action) | optional `query`, `filter` (`bot`, `thread`, `task`, `doc`, `blob`, `widget`) | opens ⌘K search, with that text and filter filled in (`view`) |
-| `ui.preview` (action) | `target`: `doc:<path>`, `task:<id>`, `blob:<sha256>`, `widget:<id>`, `tunnel:<id>` or a web address | previews that item, as a click on it does (`view`) |
+| `ui.preview` (action) | `target`: `doc:<path>`, `task:<id>`, `run:task/<n>` or `run:bot/<n>`, `blob:<sha256>`, `widget:<id>`, `tunnel:<id>` or a web address | previews that item, as a click on it does (`view`) |
 | `ui.back` (action) | none | closes the topmost layer, as Esc does: Settings, a preview, search, the open thread, the full chat. Leaves unsaved Settings, a voice message, a reply and a new thread of yours alone (`view`) |
 | `ui.controls` (action) | none | lists the small buttons on screen that `ui.click` can click: command, label, pane and whether each is on (`view`) |
 | `ui.click` (action) | `command`, optional `pane`, `label` | clicks one of them, such as a section of a pane, **Retry** or **Show more** (`view`) |
@@ -1213,13 +1312,13 @@ axe rc watch companion.form --json           # NDJSON stream for one path
 | `workspace.layouts` | read-only | the saved [canvas layouts](#canvas-layouts-and-undo), newest first (`view`) |
 | `workspace.layouts.save`, `workspace.layouts.open` (actions) | `name` | saves the canvas under a new name, or opens a saved one. Replacing and deleting a layout are yours (`view`) |
 | `workspace.tab.close` (action) | optional `tabId` | closes a canvas workspace tab (UI view only; retains a blank tab if last; never deletes resources) (`view`) |
-| `workspace.pane.open` (action) | `widget`, optional `manifest`, `targetPaneId`, `position`, `ratio`, `bindings`, `config`, `focus`, `waitReady` | mounts a bundled `axe.*` preset (including the overviews `axe.tasks`, `axe.cost`, `axe.runs`, `axe.attention`, `axe.services`, `axe.fleet`, `axe.goals` and `axe.pulse`, which take no bindings) or store-hosted `canvas.widget.v1` generated widget in the active tab; default `position=auto` fills an empty tab or alternates BSP splits (right → bottom → right → bottom…) from the target/focused pane (`view`) |
+| `workspace.pane.open` (action) | `widget`, optional `manifest`, `targetPaneId`, `position`, `ratio`, `bindings`, `config`, `focus`, `waitReady` | mounts a bundled `axe.*` preset (including `axe.terminal`, which only you can start a shell in, and the overviews `axe.tasks`, `axe.cost`, `axe.runs`, `axe.attention`, `axe.services`, `axe.fleet`, `axe.goals` and `axe.pulse`, which take no bindings) or store-hosted `canvas.widget.v1` generated widget in the active tab; default `position=auto` fills an empty tab or alternates BSP splits (right → bottom → right → bottom…) from the target/focused pane (`view`) |
 | `workspace.pane.split` (action) | `position`, `widget`, optional `targetPaneId`, `manifest`, `ratio`, `bindings`, `config`, `focus` | splits a canvas pane in the active tab in a chosen direction (`view`) |
 | `workspace.pane.resize` (action) | `ratio` (0.15–0.85) with `splitId` or `paneId`+`axis` | resizes a canvas split in the active tab (`view`) |
 | `workspace.pane.move` (action) | `paneId`, `targetPaneId` | swaps two mounted canvas panes in the active tab (`view`) |
 | `workspace.pane.navigate` (action) | `paneId` + resource binding or browser `action` | navigates a pane or browser history (`view`) |
-| `workspace.pane.configure` (action) | `paneId`, `mode` (`patch`\|`replace`), optional `ifConfigRev`, `config`, `bindings`, `uiState`, `manifest`, `version` | live-updates config/bindings, sets what the pane shows (`uiState`, such as its filters), or remounts when the version or the manifest's bundle (`entry.ref`) changes, so republishing a bundle at the same semver hot-remounts the pane; returns `applied` (`live`\|`remount`) and the pane's `entryRef`; rolls back on invalid config (`view`) |
-| `workspace.pane.inspect` (action) | `paneId` | read-only inspection of manifest metadata, `configRev`, authorized capabilities, and readiness; store (Tier-2) panes add sandbox diagnostics: `status` (`loading`, `ready`, `error`, `crashed`, or `unmounted` when no sandbox runs for the pane), `error` (load or runtime error text), `entryRef` (the running `blob:<sha256>` bundle) and `blockedEvents` (the newest 10 blocked network, navigation, popup or capability attempts) (`view`) |
+| `workspace.pane.configure` (action) | `paneId`, `mode` (`patch`\|`replace`), optional `ifConfigRev`, `config`, `bindings`, `uiState`, `manifest`, `version` | live-updates config/bindings, sets what the pane shows (`uiState`, such as its filters), or remounts when the version or the manifest's bundle (`entry.ref`) changes, so republishing a bundle at the same semver hot-remounts the pane. `version` alone re-reads a store pane's own manifest and mounts it with its bundle; `rc_invalid`, with nothing changed, when the store has another version (the message names it), and for any other version of a bundled widget. Every pane of the widget moves to the new version together; returns `applied` (`live`\|`remount`) and the pane's `entryRef`; rolls back on invalid config (`view`) |
+| `workspace.pane.inspect` (action) | `paneId` | read-only inspection of manifest metadata, `configRev`, authorized capabilities, and readiness; store (Tier-2) panes add sandbox diagnostics: `status` (`loading`, `ready`, `error`, `crashed`, or `unmounted` when no sandbox runs for the pane), `error` (load or runtime error text), `entryRef` (the running `blob:<sha256>` bundle) `blockedEvents` (the newest 10 blocked network, navigation, popup or capability attempts) and `dataPaused`: why the widget gets no data for now, or `null`. It is `window_hidden` (Axe's window is hidden or minimized), `pane_hidden` (its tab is not shown, or another pane is zoomed) or `covered` (a dialog or menu is over it). A widget that waits for its first data stays `loading` until it is seen (`view`) |
 | `workspace.pane.window` (action) | `paneId` | opens the pane's widget in a window of its own (`view`) |
 | `workspace.pane.close` (action) | `paneId` | closes the pane UI view only (never deletes server resources) (`view`) |
 | `workspace.batch` (action) | `ops` (1–8 workspace pane/tab/rail ops, `$0`..`$7` back-references), `atomic` | applies a bounded batch atomically as a single Undo entry (`view`) |
@@ -1358,6 +1457,12 @@ axe rc watch companion.form --json           # NDJSON stream for one path
     and `heatmap_days`), so a widget can ask for the same day x hour
     `heatmap` the control plane's Attention tab draws
     ([Attention](../concepts/routines-bots-goals.md)).
+  - **Opening items:** `host.openResource(ref)` opens a doc, task, blob, chat
+    or web address only right after you click or press a key in the widget
+    (within a second, one item per press), in a pane, a preview and a window
+    of its own. Call it from the `click` or `keydown` handler. A call on load,
+    on a timer or from an event the widget made itself opens nothing and is
+    listed in `blockedEvents` as `link`.
   - **Quiet styles:** the sandbox page loads
     `axe-widget://sandbox/tokens.css`, Desktop's own Quiet tokens
     (`desktop/src/main/widget-sandbox-tokens.ts`) keyed on
@@ -1493,7 +1598,7 @@ whose `id` matches the folder (`axe doc set widgets/<id>/manifest.json manifest.
 There is no widget registry or table on the server: the docs and blobs
 carry the same permission as any other doc (`doc.rw`, `blob.rw`), so the
 owner, bots and task runs can all publish, read and iterate on them, and
-`axe doc log` keeps every version (`desktop/src/shared/canvas/store-widgets.ts`).
+`axe doc log` keeps every version (`packages/client-core/src/store-widgets.ts`).
 
 - **Discovery:** Desktop lists `GET /api/docs?prefix=widgets` through its
   data hub (`docs.list`, refreshed whenever the server reports a docs
@@ -1583,10 +1688,11 @@ older server publishes none and bounds nothing
 (`desktop/src/shared/desktop-compat.ts`). Switching profiles decides again
 from the release list already fetched. Axe Edge ignores ranges.
 
-This version asks only GitHub for the newest release. A version with a
-telemetry destination asks our server first, also with telemetry off:
-[Update checks](../../../telemetry/README.md#update-checks) says what that
-request holds and what is counted.
+Axe asks our server (`telemetry.axe-os.io`) for the newest version first, also
+with telemetry off, and GitHub for the release itself:
+[Update checks](../../../telemetry/README.md#update-checks) says what the
+request holds and what is counted. When our server does not answer, Axe asks
+GitHub alone.
 
 1. Open **Settings** from the profile menu → **Updates**
    (`desktop/src/renderer/components/update-settings.tsx`).
@@ -1659,30 +1765,33 @@ What each entry means and how to turn it off (`[telemetry] enabled = false` in
 - **Version check and crash reports** and **Usage**
   ([what they send, and how often](../../../telemetry/README.md)). A server's
   admin can allow less than you do; the page then says so. Turning off the
-  first turns off Usage and agents' own reports too. [Update
+  first turns off Usage too. [Update
   checks](#6-updates-and-check-for-updates) go on.
 - **Last sent**, and **View** for everything recorded on this Mac.
 - **See what is sent** opens the public list on GitHub, at the version you run.
-- **Problem reports**: whether agents may send reports without any text on
-  their own (off at first), and every report with its code, for 90 days.
+- **Problem reports**: every report on this Mac with its code, for 90 days.
 
-This version has no address to send to, so nothing leaves your Mac, and Axe
-says and asks nothing. In a version that has one, the setup says what Axe sends
-under its last button. If you upgraded instead, Axe tells you once, and asks
+The setup says what Axe sends under its sign-in button, and nothing goes out before
+that. If you upgraded instead, Axe tells you once, and asks
 about Usage in the same dialog: after a bot has answered, when nothing runs and
 you are not typing. Closing it is not a no; Axe asks once more after 7 days.
 
 To report a problem, use **Help → Report a Problem…**, ⌘K or the Privacy page.
-The dialog shows each part before anything is sent: your words, the app and
-system, the last hour of activity (this Mac's and the server's), error messages
-with paths, names, addresses and keys hidden, and a picture of the window. Only
-what is ticked is in the report. Error messages and the picture start unticked.
-Without an address you can keep the report as a draft or copy it. One that could
-not be sent stays a draft, with **Retry**.
+Say what happened and press **Open GitHub issue**: your browser opens a new
+issue with everything filled in. It is public once you submit it there; Axe
+posts nothing itself.
+
+The dialog shows each part first. Your words and the app and system are in the
+issue. The last hour of the log (this Mac's and the server's), error messages
+with paths, names, addresses and keys hidden, and a picture of the window are
+only in it if you tick them. A long log and the picture do not fit into a link:
+Axe opens a folder with the files, for you to drag into the issue.
+
+Without a GitHub account, use **Copy** or **Keep as draft**. For a security
+problem, **Report it privately** opens GitHub's private form.
 
 An agent's report opens in the same dialog, from the **Review** button in the
-chat. Its error messages start ticked, unless Axe could not look up the names to
-hide in them.
+chat. Only you can open the issue.
 
 ## 7. Uninstall and cleanup
 

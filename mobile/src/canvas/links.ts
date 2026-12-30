@@ -1,4 +1,4 @@
-import { isStoreWidgetId } from "../../../desktop/src/shared/canvas/store-widgets";
+import { isStoreWidgetId } from "@axe-os/client-core";
 import type { Overview } from "./catalog";
 import {
   isActiveServerBlobOrigin,
@@ -7,7 +7,7 @@ import {
   validateBrowserUrl,
   extractSafeLoginNext,
 } from "../../../desktop/src/shared/browser";
-import { parseRef, portalPath } from "../../../desktop/src/shared/refs";
+import { parseRef, portalPath } from "@axe-os/client-core";
 import { chatLink } from "../model";
 
 export type Resource =

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { BrowserWindow, screen, type WebContents } from "electron";
 import { validateManifest } from "../shared/canvas/contract";
-import { CH } from "../shared/ipc";
+import { CH, MAX_COPY } from "../shared/ipc";
 import { supportsWindow, type WindowWidget, type WidgetRequest } from "../shared/widget-window";
 import { isClosePaneShortcut } from "./close-pane-shortcut";
 import type { HubIpcBridge } from "./hub/hub-ipc-bridge";
@@ -36,6 +36,8 @@ export class WidgetWindows {
     hub: HubIpcBridge;
     views: Pick<WidgetViewManagerDeps, "fetchDoc" | "fetchBlobBytes" | "hub" | "preloadPath">;
     showMain(): void;
+    /** Whether a shell in this window has the keyboard, with a key the app does not take from it. */
+    shellKey?(sender: number, input: Electron.Input): boolean;
     dispatch(profile: string, paneId: string, request: WidgetRequest): void;
   }) {
     this.state = new ProfileStateStore(join(deps.userData, "widget-windows.json"));
@@ -77,7 +79,7 @@ export class WidgetWindows {
   request(sender: number, request: WidgetRequest) {
     const entry = this.entries.get(sender);
     if (!entry || entry.profile !== this.deps.profile()) return;
-    if (request?.type === "link" && typeof request.target === "string" && request.target.length <= 8192) {
+    if (request?.type === "link" && typeof request.target === "string" && request.target.length <= MAX_COPY) {
       const { pane, newTab, altKey, view } = request.options ?? {};
       const link: WidgetRequest = { type: "link", target: request.target, options: { pane, newTab, altKey, view } };
       this.deps.showMain();
@@ -142,7 +144,7 @@ export class WidgetWindows {
     this.entries.set(owner, entry);
     views.attachWindow(win);
     const resume = this.deps.hub.attachWindow(owner, win);
-    guardWindow(contents, win);
+    guardWindow(contents, win, (input) => !!this.deps.shellKey?.(owner, input));
     contents.on("did-finish-load", () => this.send(entry));
     win.once("ready-to-show", () => {
       win.show();
@@ -176,13 +178,13 @@ export class WidgetWindows {
   }
 }
 
-function guardWindow(contents: WebContents, win: BrowserWindow) {
+function guardWindow(contents: WebContents, win: BrowserWindow, shellKey: (input: Electron.Input) => boolean) {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
   contents.on("will-navigate", (e) => e.preventDefault());
   contents.on("will-attach-webview", (e) => e.preventDefault());
   contents.on("page-title-updated", (e) => e.preventDefault());
   contents.on("before-input-event", (e, input) => {
-    if (!isClosePaneShortcut(input)) return;
+    if (!isClosePaneShortcut(input) || shellKey(input)) return;
     e.preventDefault();
     if (!input.isAutoRepeat) win.close();
   });

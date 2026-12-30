@@ -57,11 +57,17 @@ mod rc_hub;
 mod refusals;
 mod scheduler;
 mod tunnel_proxy;
+mod tunnel_sessions;
 
 pub const DEFAULT_LISTEN: &str = "127.0.0.1:8790";
 
 const MAX_HEADER_BYTES: usize = 64 * 1024;
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+/// The most a request with no credential may send, and how long its body may
+/// take. The calls that need none (`/login`, a pairing or join code) send
+/// well under 4 KiB.
+const MAX_ANON_BODY_BYTES: usize = 16 * 1024;
+const ANON_BODY_TIMEOUT: Duration = Duration::from_secs(10);
 /// `axe tg send-file` bodies carry the raw file (Telegram's 50 MB upload cap).
 const MAX_UPLOAD_BYTES: usize = channel::UPLOAD_LIMIT as usize + 1024 * 1024;
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
@@ -232,7 +238,11 @@ struct State {
     /// one alert each.
     conflicts: Mutex<std::collections::HashSet<String>>,
     /// Tunnelled connections in flight, per tunnel and in all.
-    tunnel_slots: tunnel_proxy::Slots,
+    tunnel_slots: Arc<tunnel_proxy::Slots>,
+    /// TCP and shell sessions open, per node and in all.
+    session_slots: Arc<tunnel_proxy::Slots>,
+    /// The open `axe shell --owner` sessions, by their token.
+    owner_shells: tunnel_sessions::OwnerShells,
     /// Tunnel access lines queued for one group commit.
     tunnel_log: tunnel_proxy::AccessLog,
     /// Failed Desktop pairing-code redeems, for the rate limit
@@ -279,6 +289,23 @@ impl crate::core::Axe for State {
     }
     fn stopping(&self) -> bool {
         self.stop.load(Ordering::SeqCst)
+    }
+    fn runtime_names(&self) -> axe_core::usage::RuntimeNames {
+        let reports = self.admission.lock().unwrap_or_else(|e| e.into_inner());
+        let mut names = axe_core::usage::RuntimeNames::new();
+        for (node, (report, _)) in reports.iter() {
+            for r in report["runtimes"]["list"].as_array().into_iter().flatten() {
+                if let (Some(id), Some(label)) =
+                    (r["name"].as_str(), crate::runtime::reported_display_name(r))
+                {
+                    names
+                        .entry(node.clone())
+                        .or_default()
+                        .insert(id.into(), label.into());
+                }
+            }
+        }
+        names
     }
     fn runtimes(&self, node: Option<&str>) -> serde_json::Value {
         let Some(id) = node else {
@@ -544,6 +571,9 @@ fn node_admission_job(st: &State, job: serde_json::Value) -> Result<serde_json::
 /// or check a login (`runtime_check`).
 fn runtime_job(st: &State, job: serde_json::Value) -> Result<serde_json::Value> {
     let node = node_wide(st)?;
+    if job["kind"] == "runtime_name" && st.admission()["runtimes"]["display_names"] != true {
+        bail!("this node has not reported display name support yet (requires protocol 6)");
+    }
     let v = relay_job(st, job, node.as_deref(), FORM_RELAY_TIMEOUT).map_err(anyhow::Error::msg)?;
     if let Some(e) = v["error"].as_str() {
         bail!("{e}");
@@ -1274,6 +1304,10 @@ fn lease_kind(task: bool) -> &'static str {
 
 /// The service layer's view of this server ([`axe_service::Host`]).
 impl axe_service::Host for State {
+    fn runtime_names(&self) -> axe_core::usage::RuntimeNames {
+        crate::core::Axe::runtime_names(self)
+    }
+
     fn cost_cache(&self) -> &axe_core::usage::CostCache {
         &self.cost
     }
@@ -1489,6 +1523,20 @@ impl axe_service::Host for State {
         job: serde_json::Value,
     ) -> Result<serde_json::Value, axe_service::ServiceError> {
         node_admission_job(self, job).map_err(service_error)
+    }
+
+    fn press_retro(
+        &self,
+        bot: &str,
+        msg: i64,
+        data: &str,
+        actor: &Actor,
+    ) -> Result<(), axe_service::ServiceError> {
+        self.telegram
+            .as_ref()
+            .ok_or_else(|| axe_service::ServiceError::new(409, "retro service unavailable"))?
+            .desktop_press(self, bot, msg, data, actor)
+            .map_err(|e| axe_service::ServiceError::bad_request(format!("{e:#}")))
     }
 
     fn accept_recs(
@@ -2277,10 +2325,11 @@ fn runtime_names(list: &[serde_json::Value]) -> String {
     let names: Vec<String> = list
         .iter()
         .filter_map(|r| {
-            let n = r["name"].as_str()?;
+            r["name"].as_str()?;
+            let n = crate::runtime::identified(r);
             Some(match r["harness"].as_str() {
                 Some(h) => format!("{n} ({h})"),
-                None => n.to_string(),
+                None => n,
             })
         })
         .collect();
@@ -2510,7 +2559,9 @@ pub fn run(opts: Options, mut cfg: Config, stop: Arc<AtomicBool>) -> Result<()> 
         tunnels_on: cfg.tunnels_enabled(),
         tunnel_codes: crate::login::Codes::default(),
         tunnel_streams: tunnel_proxy::Streams::default(),
-        tunnel_slots: tunnel_proxy::Slots::default(),
+        tunnel_slots: Arc::default(),
+        session_slots: Arc::default(),
+        owner_shells: Default::default(),
         tunnel_log: tunnel_proxy::AccessLog::default(),
         min_protocol: min_protocol()?,
         node: Mutex::default(),
@@ -2525,10 +2576,13 @@ pub fn run(opts: Options, mut cfg: Config, stop: Arc<AtomicBool>) -> Result<()> 
         crate::metrics::spawn_named("forms", move || form_loop(&st));
     }
     channel_api::startup(&state);
+    // Only reads: the listener is bound, and a write would leave every
+    // request, `/healthz` too, waiting for the write lock.
+    let left_over = reading(|| axe_core::tunnel_session::left_over(&state.conn()))?;
     state.metrics.refresh_from(&state.db)?;
     {
         let st = Arc::clone(&state);
-        crate::metrics::spawn_named("housekeeping", move || housekeeping_loop(&st));
+        crate::metrics::spawn_named("housekeeping", move || housekeeping_loop(&st, left_over));
     }
     {
         let st = Arc::clone(&state);
@@ -2772,6 +2826,7 @@ fn reason(status: u16) -> &'static str {
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        408 => "Request Timeout",
         411 => "Length Required",
         413 => "Payload Too Large",
         415 => "Unsupported Media Type",
@@ -2880,7 +2935,7 @@ fn portal_write(req: &Request) -> bool {
                     "api",
                     "runtimes",
                     _,
-                    "login" | "install" | "check" | "retry"
+                    "login" | "install" | "check" | "retry" | "name"
                 ]
                 | ["api", "runtimes", "upgrade"]
                 // The Nodes view (multi-node phase 3, task 3644): a join
@@ -3085,6 +3140,12 @@ fn bearer_owner(st: &State, req: &Request) -> Option<Option<String>> {
     }
 }
 
+/// Whether the request comes with an `axe shell --owner` token, which signs
+/// no browser in: a session would outlive it.
+fn owner_shell(st: &State, req: &Request) -> bool {
+    matches!(&req.auth(st).cred, access::Cred::Token { t, .. } if t.kind == iam::SHELL)
+}
+
 /// `/api/session` and `/api/session-end`: the browser's read session. A
 /// `POST /api/session` with an owner credential (or a redeemed login link,
 /// `/login`) sets an HttpOnly cookie that lets the browser make reads (and
@@ -3123,6 +3184,10 @@ fn session_route(st: &State, req: &Request) -> (Response, Option<String>) {
             }
             None => (reply(200, open(None)), None),
         },
+        ("POST", false) if owner_shell(st, req) => (
+            error(403, "an axe shell --owner token signs no browser in"),
+            None,
+        ),
         ("POST", false) => match bearer_owner(st, req) {
             Some(role) => match session_cookie(st, iam::OWNER, role, &req.auth(st).by()) {
                 Ok((cookie, exp)) => (reply(200, open(Some(exp))), Some(cookie)),
@@ -3243,6 +3308,13 @@ fn bearer_credential(st: &State, headers: &HashMap<String, String>) -> bool {
         .is_some()
 }
 
+/// Whether a request comes with a credential, before its body is kept:
+/// none needed (an open server), any live bearer, or a browser session. What
+/// it may do is the gate's to decide, once the body is here.
+fn signed_in(st: &State, req: &Request) -> bool {
+    !matches!(req.auth(st).cred, access::Cred::None) || session(st, req).is_some()
+}
+
 /// The startup warning for no auth on an address other hosts can reach.
 pub fn no_auth_warning(listen: &str) -> String {
     let bar = "!".repeat(72);
@@ -3290,6 +3362,7 @@ fn write_topics(st: &State, req: &Request, resp: &Response) -> Option<Topics> {
             Topics::of([Topic::Tunnels, Topic::Node])
         }
         ["api", "chats", ..] => Topics::of([Topic::Chats]),
+        ["api", "pins", ..] => Topics::of([Topic::Pins]),
         ["api", "bots"] => Topics::of([Topic::Bots, Topic::Node]),
         ["api", "bots", name]
         | ["api", "bots", name, "rename" | "archive" | "unarchive" | "pause" | "resume" | "stop" | "reset" | "channels"
@@ -3858,7 +3931,7 @@ fn serve(st: &State, req: &Request, w: &mut dyn Out, start: Instant) -> Result<(
     if read && req.path == ["metrics"] {
         let mut body = st.metrics.render(
             st.connections.load(Ordering::SeqCst),
-            st.tunnel_slots.in_flight(),
+            st.tunnel_slots.in_flight() + st.session_slots.in_flight(),
         );
         body.push_str(&crate::metrics::Metrics::render_threads());
         body.push_str(&st.changes.hub.render());
@@ -3898,12 +3971,16 @@ fn serve(st: &State, req: &Request, w: &mut dyn Out, start: Instant) -> Result<(
         }
     }
     // A login code is never stored: a retried mint just mints another one.
-    // Nor is a pairing code or the key it becomes.
+    // Nor is a pairing code or the key it becomes, nor a run's or service's
+    // token: a resend mints one that replaces it, and a node operation has
+    // its own replay id (`remote::operation`).
     let request_id = req.headers.get(REQUEST_ID_HEADER).filter(|_| {
         !read
             && req.path != ["api", "login-links"]
             && req.path != PAIR_MINT
             && req.path != PAIR_REDEEM
+            && req.path != ["api", "dispatcher", "operation"]
+            && req.path != ["api", "dispatcher", "service-token"]
     });
     let mut resp = match request_id {
         Some(id) => replayable(st, req, id),
@@ -4002,7 +4079,8 @@ fn fnv1a(parts: &[&[u8]]) -> String {
 /// Runs a write at most once per client request id. The id is reserved in
 /// `dispatch_ops` (the node's replay table, rows keyed `cli:<id>`) before
 /// the write runs and the response is stored after it, so a retry after a lost
-/// reply returns the original response instead of applying the write again.
+/// reply returns the original response instead of applying the write again
+/// (or, when that response showed a secret, the error of [`shown_once`]).
 /// A retry while the reservation has no response (still running, or the server
 /// stopped mid-write) gets a 503 and never re-runs the write.
 fn replayable(st: &State, req: &Request, id: &str) -> Response {
@@ -4064,14 +4142,88 @@ fn replayable(st: &State, req: &Request, id: &str) -> Response {
         Err(e) => return error_response(&e),
     }
     let resp = route(st, req).unwrap_or_else(|e| error_response(&e));
+    let once = shown_once(req, &resp).map(|why| error(409, &why));
+    let kept = once.as_ref().unwrap_or(&resp);
     let stored = json!({
-        "status": resp.status,
-        "body": String::from_utf8_lossy(&resp.body),
+        "status": kept.status,
+        "body": String::from_utf8_lossy(&kept.body),
     });
     if let Err(e) = remote::cli_record(&st.conn(), &key, &stored.to_string()) {
         axe_core::warn!("axe server: cannot record response of request {id}: {e:#}");
     }
     resp
+}
+
+/// Why a retry cannot have the reply `resp` to `req` again: it shows a
+/// secret, so [`replayable`] stores this error in its place. An
+/// operation whose reply gains such a secret is listed here (or, when
+/// running it twice is harmless, left out of the replay in `serve`).
+/// `None` for any other reply.
+fn shown_once(req: &Request, resp: &Response) -> Option<String> {
+    if resp.status >= 300 {
+        return None;
+    }
+    let path: Vec<&str> = req.path.iter().map(String::as_str).collect();
+    let (op, params) = axe_service::route(&req.method, &path)?;
+    let v: serde_json::Value = serde_json::from_slice(&resp.body).unwrap_or_default();
+    let (done, next) = match op.id {
+        // The provider's sign-in link and code, unless the method is
+        // another one; the node shows a running login again.
+        "runtimes.login" => {
+            let b: serde_json::Value = req.json().unwrap_or_default();
+            if b["method"].as_str().is_some_and(|m| m != "device") {
+                return None;
+            }
+            let runtime = v["runtime"].as_str().unwrap_or("NAME");
+            let bot = b["bot"].as_str().unwrap_or("BOT");
+            return Some(format!(
+                "this request was already done: a sign-in of runtime {runtime} was started. Its \
+                 link and code are not kept for a retry: log in again (`axe runtimes login \
+                 {runtime} --method device --bot {bot}`), which shows a sign-in that still runs"
+            ));
+        }
+        "token.create" => {
+            let id = &v["token"]["id"];
+            (
+                format!("API key {id} was created"),
+                format!("revoke it (`axe token revoke {id}`) and create a new one"),
+            )
+        }
+        "node.add" | "node.rotate-key" => {
+            let id = &v["token"];
+            let node = v["node"].as_str().or(v["node"]["name"].as_str());
+            let node = node.unwrap_or("NAME");
+            (
+                format!("node {node} got key {id}"),
+                format!(
+                    "revoke it (`axe token revoke {id}`) and create a new one \
+                     (`axe node rotate-key {node}`)"
+                ),
+            )
+        }
+        "node.code" => (
+            "a node join code was created".into(),
+            "create a new one (`axe node code`); the lost one expires within 10 minutes".into(),
+        ),
+        "bot.channel_connect" | "bot.channel_set" | "bot.channel_pair"
+            if v["pair_url"].is_string() =>
+        {
+            let bot = params.iter().find(|(k, _)| *k == "name");
+            let bot = bot.map_or("NAME", |(_, b)| b);
+            (
+                format!("the Telegram channel of bot {bot} was changed and got a pairing link"),
+                format!(
+                    "create a new link (`axe bot channel telegram pair {bot}`); the lost one \
+                     expires within 10 minutes"
+                ),
+            )
+        }
+        _ => return None,
+    };
+    Some(format!(
+        "this request was already done: {done}. Its secret is shown only once and cannot be \
+         shown again: {next}"
+    ))
 }
 
 /// A request's `Range` against a body of `size` bytes.
@@ -5005,6 +5157,9 @@ fn route_in(st: &State, req: &Request, path: &[&str]) -> Result<Response> {
                     "registered_at": db::now(),
                     // Its speech-to-text models (an older node sends none).
                     "stt": b["stt"],
+                    // Which sessions it takes (an older node says nothing).
+                    "tunnels": b["tunnels"],
+                    "machine_id": b["machine_id"],
                 }),
             );
             // The speech model the server set for it (`nodes.stt_model`).
@@ -5346,7 +5501,7 @@ fn tunnel_auth_route(st: &State, req: &Request) -> (u16, String) {
     if open.is_public() {
         return (302, format!("Location: {}{next}\r\n", h.tunnel_url(id)));
     }
-    if !authorized(st, req) && session(st, req).is_none() {
+    if (owner_shell(st, req) || !authorized(st, req)) && session(st, req).is_none() {
         let back = format!(
             "/tunnel/auth?tunnel={id}&next={}",
             channel::pct_encode(next)
@@ -6083,7 +6238,7 @@ fn prune_node_metrics(st: &State) {
     }
 }
 
-fn housekeeping_loop(st: &State) {
+fn housekeeping_loop(st: &State, mut left_over: Option<i64>) {
     let mut last_metrics = Instant::now();
     let mut last_idle: Option<Instant> = None;
     let mut last_prune: Option<Instant> = None;
@@ -6093,6 +6248,14 @@ fn housekeeping_loop(st: &State) {
     while !st.stop.load(Ordering::SeqCst) {
         let started = Instant::now();
         job(Job::Housekeeping, || {
+            if let Some(last) = left_over {
+                let now = remote::epoch();
+                match axe_core::tunnel_session::end_left_over(&st.conn(), last, now) {
+                    Ok(_) => left_over = None,
+                    // Tried again on the next pass.
+                    Err(e) => axe_core::warn!("tunnel sessions left open: {e:#}"),
+                }
+            }
             match routine::tick(&mut st.conn(), routine::now()) {
                 Ok(n) if n > 0 => st.changes.bump(&Topics::of([Topic::Tasks])),
                 Err(e) => axe_core::warn!("routine scheduler: {e:#}"),
@@ -6727,6 +6890,7 @@ mod tests {
             ("POST", "/api/runtimes/claude-1/install"),
             ("POST", "/api/runtimes/codex/install"),
             ("POST", "/api/runtimes/claude-1/check"),
+            ("POST", "/api/runtimes/claude-1/name"),
             ("POST", "/api/runtimes/claude-1/retry"),
             ("DELETE", "/api/runtimes/claude-1"),
             ("POST", "/api/forms/abc/submit"),

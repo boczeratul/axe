@@ -1,5 +1,5 @@
 import type { AxeDataHub } from "@axe-os/data-hub";
-import { parseFrame } from "../../desktop/src/shared/frames";
+import { parseFrame } from "@axe-os/client-core";
 import { native, type Credentials } from "./native";
 
 export type Connection = "Connecting" | "Live" | "Reconnecting" | "Revoked";

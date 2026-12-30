@@ -36,7 +36,7 @@ use std::future::Future;
 use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::task::{Context as TaskContext, Poll};
 use std::time::{Duration, Instant};
@@ -59,11 +59,11 @@ use tokio::sync::{mpsc, oneshot, watch, OwnedSemaphorePermit, Semaphore};
 use crate::blob;
 use crate::hosts::HostKind;
 
-use super::{access, chat_hub, node_link, tunnel_proxy};
+use super::{access, chat_hub, node_link, tunnel_proxy, tunnel_sessions};
 use super::{
-    allowed, bearer_credential, body_limit, error, error_response, parse_target, private_read,
-    protocol_gate, serve, write_head, write_response, Request, State, IO_TIMEOUT, KEEPALIVE,
-    MAX_HEADER_BYTES,
+    allowed, bearer_credential, body_limit, error, error_response, gate, parse_target,
+    private_read, protocol_gate, serve, signed_in, write_head, write_response, Request, State,
+    ANON_BODY_TIMEOUT, IO_TIMEOUT, KEEPALIVE, MAX_ANON_BODY_BYTES, MAX_HEADER_BYTES,
 };
 
 /// Threads of the blocking pool, and requests that may run on it at once.
@@ -262,7 +262,8 @@ async fn connection(
     mut stop: watch::Receiver<bool>,
 ) {
     let tcp = Arc::new(stream);
-    let peer = Peer(Arc::clone(&tcp));
+    let peer = Peer(Arc::clone(&tcp), Arc::default());
+    let sock = Sock::new(tcp, Arc::clone(&peer.1));
     let held = Held {
         _slot: Arc::new(slot),
     };
@@ -286,6 +287,9 @@ async fn connection(
                     Some(route) => tunnel_proxy::serve(st, req, route, stop).await,
                     None if node_link::is_link(&st, &req) => node_link::serve(st, req, stop).await,
                     None if chat_hub::is_chat(&st, &req) => chat_hub::serve(st, req, stop).await,
+                    None if tunnel_sessions::is_dial(&st, &req) => {
+                        tunnel_sessions::serve(st, req, stop).await
+                    }
                     None => tower::ServiceExt::oneshot(app, req).await?,
                 }
             };
@@ -310,7 +314,7 @@ async fn connection(
         .title_case_headers(true)
         .max_buf_size(MAX_HEADER_BYTES)
         .max_headers(MAX_HEADERS)
-        .serve_connection(TokioIo::new(Sock::new(tcp)), svc)
+        .serve_connection(TokioIo::new(sock), svc)
         .with_upgrades();
     tokio::pin!(conn);
     tokio::select! {
@@ -375,7 +379,7 @@ async fn metrics(ctx: Shared<Ctx>, req: axum::extract::Request) -> axum::respons
     let st = &ctx.st;
     let mut body = st.metrics.render(
         st.connections.load(Ordering::SeqCst),
-        st.tunnel_slots.in_flight(),
+        st.tunnel_slots.in_flight() + st.session_slots.in_flight(),
     );
     body.push_str(&crate::metrics::Metrics::render_threads());
     body.push_str(&st.changes.hub.render());
@@ -474,22 +478,19 @@ async fn answer(Shared(ctx): Shared<Ctx>, req: axum::extract::Request) -> axum::
         };
     }
     if here && r.path == ["api", "stream"] {
+        let stop = access::stream_stop(&st, &r, ctx.stop.clone());
         let peer = parts.extensions.get::<Peer>().map(|p| Arc::clone(&p.0));
         st.metrics
             .observe("GET", crate::metrics::route(&r.path), 200, start, 0.0);
         let origin = r.headers.get("origin").map(String::as_str);
-        return events(
-            Arc::clone(&st),
-            ctx.stop.clone(),
-            peer,
-            cors_of(&st, origin),
-        );
+        return events(Arc::clone(&st), stop, peer, cors_of(&st, origin));
     }
     if here {
         let peer = parts.extensions.get::<Peer>().map(|p| Arc::clone(&p.0));
         let origin = r.headers.get("origin").map(String::as_str);
         let cors = cors_of(&st, origin);
-        return rc_watch(st, r, ctx.stop.clone(), peer, cors, start).await;
+        let stop = access::stream_stop(&st, &r, ctx.stop.clone());
+        return rc_watch(st, r, stop, peer, cors, start).await;
     }
     let fail = |status: u16, msg: &str| {
         st.metrics.observe("OTHER", "unknown", status, start, 0.0);
@@ -524,7 +525,44 @@ async fn answer(Shared(ctx): Shared<Ctx>, req: axum::extract::Request) -> axum::
                     return fail(413, "request body too large").await;
                 }
             }
-            match http_body_util::Limited::new(body, len).collect().await {
+            // Nothing past the anonymous limit is kept in memory for a
+            // request with no credential.
+            let large = len > MAX_ANON_BODY_BYTES;
+            if large {
+                let refused;
+                (refused, r) = match checked(&st, r, anonymous_refusal).await {
+                    Ok(v) => v,
+                    Err(_) => return internal("the request handler failed"),
+                };
+                if let Some((status, why)) = refused {
+                    let _ = tokio::time::timeout(ANON_BODY_TIMEOUT, discard(body)).await;
+                    return fail(status, why).await;
+                }
+            }
+            let mut read = std::pin::pin!(http_body_util::Limited::new(body, len).collect());
+            let got = if large {
+                read.await
+            } else {
+                match tokio::time::timeout(ANON_BODY_TIMEOUT, &mut read).await {
+                    Ok(got) => got,
+                    // A slow client: only one with a credential gets longer.
+                    Err(_) => {
+                        let known;
+                        (known, r) = match checked(&st, r, signed_in).await {
+                            Ok(v) => v,
+                            Err(_) => return internal("the request handler failed"),
+                        };
+                        if !known {
+                            return fail(408, "request body timed out").await;
+                        }
+                        read.await
+                    }
+                }
+            };
+            // The body may have taken long: the gate looks the credential up
+            // again, so one revoked meanwhile is refused.
+            r.auth = Default::default();
+            match got {
                 Ok(b) => r.body = b.to_bytes().to_vec(),
                 _ => return fail(400, "truncated body").await,
             }
@@ -547,7 +585,8 @@ async fn answer(Shared(ctx): Shared<Ctx>, req: axum::extract::Request) -> axum::
             let peer = parts.extensions.get::<Peer>().map(|p| Arc::clone(&p.0));
             let origin = r.headers.get("origin").map(String::as_str);
             let cors = cors_of(&st, origin);
-            return rc_unary(st, r, matched, ctx.stop.clone(), peer, cors, start).await;
+            let stop = access::stream_stop(&st, &r, ctx.stop.clone());
+            return rc_unary(st, r, matched, stop, peer, cors, start).await;
         }
     }
     let (tx, rx) = mpsc::channel(CHUNKS);
@@ -710,6 +749,25 @@ async fn spool(
     }
     let s = Arc::clone(st);
     hop(st, move || s.blobs.finish(up)).await?
+}
+
+/// The refusal of a request with no credential whose body is over
+/// [`MAX_ANON_BODY_BYTES`]: the gate's 401, or 413 on a route that needs no
+/// credential. `None`: it has one.
+fn anonymous_refusal(st: &State, r: &Request) -> Option<(u16, &'static str)> {
+    if signed_in(st, r) {
+        return None;
+    }
+    Some(match gate(st, r) {
+        super::access::Gate::Ok => (413, "request body too large"),
+        _ => (401, "unauthorized"),
+    })
+}
+
+/// Reads a refused body to its end and keeps none of it: a client that is
+/// still sending when the connection closes would miss the answer.
+async fn discard(mut body: Body) {
+    while let Some(Ok(_)) = body.frame().await {}
 }
 
 /// Runs `check` on `r` on a blocking thread and hands `r` back with its
@@ -964,7 +1022,17 @@ impl Write for ChannelWriter {
 /// The socket of a connection Hyper serves, in each of its requests'
 /// extensions: an event stream peeks at it to see its client leave.
 #[derive(Clone)]
-pub(super) struct Peer(pub(super) Arc<TcpStream>);
+pub(super) struct Peer(pub(super) Arc<TcpStream>, Arc<AtomicBool>);
+
+impl Peer {
+    /// For a connection with an idle limit of its own (a terminal, a TCP
+    /// session): its client may stop reading for a while, and small writes
+    /// go out at once.
+    pub(super) fn long_lived(&self) {
+        self.1.store(true, Ordering::Relaxed);
+        let _ = self.0.set_nodelay(true);
+    }
+}
 
 /// Whether `GET /api/stream` is an event stream here: on the portal (or
 /// any host with no `[server] domain`), from a client [`allowed`] to read
@@ -1561,11 +1629,17 @@ struct Sock {
     tcp: Arc<TcpStream>,
     /// When a write that has made no progress since fails.
     stalled: Option<Pin<Box<tokio::time::Sleep>>>,
+    /// No such limit ([`Peer::long_lived`]).
+    patient: Arc<AtomicBool>,
 }
 
 impl Sock {
-    fn new(tcp: Arc<TcpStream>) -> Sock {
-        Sock { tcp, stalled: None }
+    fn new(tcp: Arc<TcpStream>, patient: Arc<AtomicBool>) -> Sock {
+        Sock {
+            tcp,
+            stalled: None,
+            patient,
+        }
     }
 
     /// One write attempt with `write`; `Pending` until the socket takes
@@ -1587,6 +1661,7 @@ impl Sock {
                     Err(e) => return Poll::Ready(Err(e)),
                 },
                 Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
+                Poll::Pending if self.patient.load(Ordering::Relaxed) => return Poll::Pending,
                 Poll::Pending => {
                     let timer = self
                         .stalled

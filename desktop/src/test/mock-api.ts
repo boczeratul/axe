@@ -12,20 +12,20 @@ import { AxeDataHub, type HubAction, type HubEvent, type TouchScope, type ViewPa
 import type { Attachment, BotSummary, Chat, ChatMessage, ChatPage, ChatQuery, FormState, FormSubmitted, Member, NewBot, NodeSummary, NotificationSink, Subscription, ResolvedRef, RuntimeReport, RuntimesView, WebLogin } from "../shared/api-types";
 import { HubIpcBridge, type WebContentsLike } from "../main/hub/hub-ipc-bridge";
 import type { CliEntry, CliInstallOptions, CliInstallResult, CliStatus } from "../shared/cli";
-import type { BridgeEvent } from "../shared/frames";
 import type { RuleBody, RuleTarget } from "../shared/notify-rules";
 import { EMPTY_RC_DRIVE, type RcAnswer, type RcConsentDecision, type RcDriveView, type RcUiCall, type RcUiReply } from "../shared/rc";
-import type { AppKeyEvent, AxeApi, CloseActivePaneCommand, ConnState, MessageEditBody, NewTabCommand, OpenTarget, PlacementOf, SelectTabCommand, Result, SettingsSection, SinkChange, WindowState } from "../shared/ipc";
+import type { AppKeyEvent, AxeApi, CloseActivePaneCommand, ConnState, LinkMenuPick, MenuLink, MessageEditBody, NewTabCommand, OpenTarget, PlacementOf, SelectTabCommand, Result, SettingsSection, SinkChange, WindowState } from "../shared/ipc";
 import { blobUrl } from "../shared/ipc";
 import { browserPartitionForProfile, clampBrowserZoom, validateBrowserUrl, type BrowserBounds, type BrowserEvent, type BrowserMountOptions, type BrowserNavAction, type BrowserNavigateTarget, type BrowserPaneState } from "../shared/browser";
 import { DEFAULT_NOTIFICATIONS, DEFAULT_RC, type Activation, type AppSettingsPatch, type NewProfile, type NodeEnrollment, type NodeLeave, type PairingRequest, type ProbeResult, type ProfilePatch, type ProfilesState, type ProfileView } from "../shared/profiles";
 import { FRESH_UI_STATE } from "../shared/fresh-ui-state";
-import { CAP } from "../shared/protocol";
+import { CAP, type BridgeEvent } from "@axe-os/client-core";
 import { UPDATE_IDLE, type UpdateRelease, type UpdateState } from "../shared/updates";
 import type { Transcribed, VoiceAudio } from "../shared/voice";
 import type { LocalStt, SttModel, SttView } from "../shared/stt";
 import type { Microphone, Recorder, Recording } from "../renderer/recorder";
-import type { PrivacyApi, PrivacyState, ReportFull, ReportParts } from "../shared/privacy";
+import { titleOf } from "../shared/issue";
+import type { PrivacyApi, PrivacyState, ReportChoice, ReportParts, ReportView } from "../shared/privacy";
 import { MockNode } from "./mock-node";
 
 const T0 = Date.parse("2026-12-15T09:00:00Z");
@@ -168,22 +168,27 @@ export class MockApi implements AxeApi {
   readonly hubBridge: HubIpcBridge;
   /** What Main says about telemetry: by default, as in this version, there is nowhere to send to. */
   privacyState: PrivacyState = {
-    basic: true, usage: false, reports: false, serverMax: "usage", macMax: "usage", blocked: "no_address", notice: false, question: null, canSend: false, crashed: false, lastSent: null,
+    basic: true, usage: false, serverMax: "usage", macMax: "usage", blocked: "no_address", notice: false, question: null, crashed: false, lastSent: null,
     specUrl: "https://github.com/popodidi/axe/tree/v0.18.0/telemetry",
   };
   /** What the report dialog gets, whoever prepared it. */
   reportParts: ReportParts = {
-    id: "00", code: "AX-7K2M", text: "", by: null, agent: false, system: "Axe 0.18.0 · macOS 26.2 · Apple silicon",
-    activity: ["2026-12-15 09:00:00 desktop pane pane=chat change=opened"], errors: ["ENOENT: open '[path hidden]'"], screenshot: null, failed: null, ticked: ["system", "activity"], namesHidden: true,
+    code: "AX-7K2M", text: "", by: null, agent: false, system: "Axe 0.18.0 · macOS 26.2 · Apple silicon",
+    activity: ["2026-12-15 09:00:00 desktop pane pane=chat change=opened"], errors: ["ENOENT: open '[path hidden]'"], screenshot: null, ticked: ["system"], namesHidden: true,
   };
   /** The reports of this Mac. */
-  keptReports: ReportFull[] = [];
-  /** Why the next sends fail; null: they go through. */
-  sendFails: string | null = null;
+  keptReports: (ReportView & { text?: string })[] = [];
+  /** What the link of the next issue has no room for. */
+  issueFiles: string[] = [];
   private reportCbs = new Set<() => void>();
   /** The menu's "Report a Problem…". */
   menuReport() {
     this.reportCbs.forEach((cb) => cb());
+  }
+  private keepReport(r: ReportChoice, openedAt: number | null): ReportView {
+    const view = { code: r.code, title: titleOf(r.text), at: 1766800000, agent: false, by: this.reportParts.by, openedAt, text: r.text };
+    this.keptReports = [view, ...this.keptReports.filter((k) => k.code !== r.code)];
+    return view;
   }
   readonly privacy: PrivacyApi = {
     state: async () => (this.calls.push({ method: "privacy.state", args: [] }), structuredClone(this.privacyState)),
@@ -208,25 +213,17 @@ export class MockApi implements AxeApi {
     open: (from) =>
       this.reply("privacy.open", [from], () => {
         const kept = from && "code" in from ? this.keptReports.find((r) => r.code === from.code) : null;
-        const text = typeof kept?.report.text === "string" ? kept.report.text : this.reportParts.text;
-        return { ok: true, value: { ...structuredClone(this.reportParts), ...(kept && { code: kept.code, text, failed: kept.failed }), ...(from && "blob" in from && { by: from.by, agent: true }) } };
+        const text = kept?.text ?? this.reportParts.text;
+        return { ok: true, value: { ...structuredClone(this.reportParts), ...(kept && { code: kept.code, text }), ...(from && "blob" in from && { by: from.by, agent: true }) } };
       }),
-    finish: (r, send) =>
-      this.reply("privacy.finish", [r, send], () => {
-        const p = this.reportParts;
-        const failed = send ? this.sendFails : null;
-        const view: ReportFull = { code: p.code, title: r.text, at: 1766800000, sent: p.agent ? "agent" : "person", by: p.by, sentAt: send && !failed ? 1766800000 : null, failed, report: { code: p.code, text: r.text } };
-        this.keptReports = [view, ...this.keptReports.filter((k) => k.code !== p.code)];
-        return { ok: true, value: view };
-      }),
-    retry: (code) =>
-      this.reply("privacy.retry", [code], () => {
-        const k = this.keptReports.find((r) => r.code === code)!;
-        Object.assign(k, this.sendFails ? { failed: this.sendFails } : { failed: null, sentAt: 1766800000 });
-        return { ok: true, value: structuredClone(k) };
+    keep: (r) => this.reply("privacy.keep", [r], () => ({ ok: true, value: this.keepReport(r, null) })),
+    issue: (r) =>
+      this.reply("privacy.issue", [r], () => {
+        this.keepReport(r, 1766800000);
+        const files = [...this.issueFiles, ...(r.parts.includes("screenshot") ? ["screenshot.jpg"] : [])];
+        return { ok: true, value: { files, folder: files.length ? `/Users/me/.local/state/axe/telemetry/reports/${r.code}` : null } };
       }),
     reports: () => this.reply("privacy.reports", [], () => ({ ok: true, value: structuredClone(this.keptReports) })),
-    report: (code) => this.reply("privacy.report", [code], () => ({ ok: true, value: structuredClone(this.keptReports.find((r) => r.code === code)!) })),
     remove: (code) => this.reply("privacy.remove", [code], () => ((this.keptReports = this.keptReports.filter((r) => r.code !== code)), { ok: true as const, value: null })),
     error: (message) => void this.calls.push({ method: "privacy.error", args: [message] }),
     onReport: (cb) => (this.reportCbs.add(cb), () => void this.reportCbs.delete(cb)),
@@ -260,13 +257,14 @@ export class MockApi implements AxeApi {
   stats = new Map<string, Record<string, unknown>>();
   taskEvents = new Map<number, import("@axe-os/api-types").TaskEvent[]>();
   taskRuns = new Map<number, import("@axe-os/api-types").TaskRun[]>();
-  /** Per-run log responder: static reply or function handling `(q)` for pagination/live updates. */
+  /** Per-run log responder by `task:<id>` or `bot:<id>`: static reply or function handling `(q)` for pagination/live updates. */
   runLogs = new Map<
-    number,
+    string,
     | import("@axe-os/api-types").RunLogReply
     | ((q?: import("@axe-os/api-types").RunLogQuery) => import("@axe-os/api-types").Result<import("@axe-os/api-types").RunLogReply>)
   >();
-  runMetas = new Map<number, import("@axe-os/api-types").RunMeta>();
+  /** By `task:<id>` or `bot:<id>`. */
+  runMetas = new Map<string, import("@axe-os/api-types").RunMeta>();
   tunnels = new Map<string, import("@axe-os/api-types").TunnelDetail>();
   workspaces = new Map<string, unknown>();
   /** Per-profile companion/view state (Main's `ui-state.json`). */
@@ -391,7 +389,7 @@ export class MockApi implements AxeApi {
         },
         listBotRuns: async (q) => {
           this.resourceReads.set("bot-runs.list", (this.resourceReads.get("bot-runs.list") ?? 0) + 1);
-          return { ok: true, value: structuredClone(this.botRuns.filter((r) => !q?.live || r.live)) };
+          return { ok: true, value: structuredClone(this.botRuns.filter((r) => (!q?.live || r.live) && (!q?.bot || r.bot === q.bot) && (!q?.context || r.context === q.context)).slice(0, q?.limit)) };
         },
         listAsks: async (q) => {
           this.resourceReads.set("asks.list", (this.resourceReads.get("asks.list") ?? 0) + 1);
@@ -433,22 +431,22 @@ export class MockApi implements AxeApi {
           if (f) return { ok: false, status: f.status, error: f.error };
           return { ok: true, value: structuredClone(this.taskRuns.get(taskId) ?? []) };
         },
-        getRunLog: async (runId, q) => {
-          const key = `run.log:${runId}`;
+        getRunLog: async ({ source, runId }, q) => {
+          const key = `run.log:${source}:${runId}`;
           this.resourceReads.set(key, (this.resourceReads.get(key) ?? 0) + 1);
           const f = this.failing.get(key) ?? this.failing.get("run.log");
           if (f) return { ok: false, status: f.status, error: f.error };
-          const entry = this.runLogs.get(runId);
+          const entry = this.runLogs.get(`${source}:${runId}`);
           if (!entry) return { ok: false, status: 404, error: `run ${runId} not found` };
           if (typeof entry === "function") return structuredClone(entry(q));
           return { ok: true, value: structuredClone(entry) };
         },
-        getRunMeta: async (runId) => {
-          const key = `run.meta:${runId}`;
+        getRunMeta: async ({ source, runId }) => {
+          const key = `run.meta:${source}:${runId}`;
           this.resourceReads.set(key, (this.resourceReads.get(key) ?? 0) + 1);
           const f = this.failing.get(key) ?? this.failing.get("run.meta");
           if (f) return { ok: false, status: f.status, error: f.error };
-          const m = this.runMetas.get(runId);
+          const m = this.runMetas.get(`${source}:${runId}`);
           return m ? { ok: true, value: structuredClone(m) } : { ok: false, status: 404, error: `run ${runId} not found` };
         },
         listTunnels: async () => {
@@ -1489,6 +1487,19 @@ export class MockApi implements AxeApi {
   copyText(text: string) {
     return this.reply("copyText", [text], () => (this.clipboard.unshift(text), { ok: true as const, value: null }));
   }
+  /** What the person picks in a link's menu. */
+  menuPick: LinkMenuPick | null = null;
+  linkMenu(link: MenuLink) {
+    return this.reply("linkMenu", [link], () => ({ ok: true as const, value: this.menuPick }));
+  }
+  async blobText(sha256: string) {
+    const bytes = this.blobs.get(sha256);
+    return bytes ? { ok: true as const, value: new TextDecoder().decode(bytes) } : { ok: false as const, status: 404, error: "HTTP 404" };
+  }
+  /** No Main here, and no CSP to escape: a srcdoc frame. */
+  htmlFrameUrl() {
+    return undefined;
+  }
   blobUrl(sha256: string) {
     const sha = sha256.toLowerCase();
     const bytes = this.blobs.get(sha);
@@ -1825,10 +1836,10 @@ export class MockApi implements AxeApi {
   rcTakeOver() {
     return this.reply("rcTakeOver", [], () => ({ ok: true as const, value: null }));
   }
-  /** As Main keeps it: the permission shows in the drive view. */
+  /** As Main keeps it: the permission shows in the drive view, which arrives in a message of its own. */
   rcTour(bot: string | null) {
     return this.reply("rcTour", [bot], () => {
-      if (this.rcDrive.tour !== bot) this.setRcDrive({ ...this.rcDrive, tour: bot });
+      if (this.rcDrive.tour !== bot) queueMicrotask(() => this.setRcDrive({ ...this.rcDrive, tour: bot }));
       return { ok: true as const, value: null };
     });
   }

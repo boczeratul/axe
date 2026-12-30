@@ -1,7 +1,7 @@
 import { metrics as k } from "../tokens";
 import { FlatList, Pressable, ScrollView, View } from "react-native";
 import { useMemo } from "react";
-import { buildTranscript } from "../../../packages/ui/src/lib/transcript";
+import { buildTranscript } from "@axe-os/client-core";
 import { useSession, useView } from "../session";
 import { Label, Hint, styles as s, useColors, problem } from "../ui";
 import { Markdown } from "../Markdown";
@@ -115,8 +115,8 @@ function Runs({ resource, change }: Props) {
 }
 function Trace({ runId, view, change }: Props & { runId: number }) {
   const { hub } = useSession();
-  const log = useView({ kind: "run.log", runId });
-  const { meta } = useView({ kind: "run.meta", runId });
+  const log = useView({ kind: "run.log", source: "task", runId });
+  const { meta } = useView({ kind: "run.meta", source: "task", runId });
   const c = useColors();
   const filter = view.filter ?? "All";
   const expanded = view.expanded ?? [];
@@ -131,7 +131,7 @@ function Trace({ runId, view, change }: Props & { runId: number }) {
     [log.lines, harness, filter],
   );
   const older = async () => {
-    const result = await hub.action({ type: "loadOlderRunLog", runId });
+    const result = await hub.action({ type: "loadOlderRunLog", source: "task", runId });
     if (!result.ok) problem(result.error);
   };
   return (
@@ -153,9 +153,7 @@ function Trace({ runId, view, change }: Props & { runId: number }) {
         keyExtractor={(e) => e.key}
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         ListHeaderComponent={
-          log.full ? (
-            <Hint>History limit reached.</Hint>
-          ) : !log.beginning && log.lines.length > 0 ? (
+          !log.beginning && log.lines.length > 0 ? (
             log.loadingMore ? (
               <Hint>Loading…</Hint>
             ) : (

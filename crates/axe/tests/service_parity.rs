@@ -161,6 +161,15 @@ impl Host for Db {
     fn admission_job(&self, _: Value) -> Result<Value, ServiceError> {
         Err(ServiceError::new(503, "no node connected"))
     }
+    fn press_retro(
+        &self,
+        _: &str,
+        _: i64,
+        _: &str,
+        _: &axe_core::db::Actor,
+    ) -> Result<(), ServiceError> {
+        Err(ServiceError::bad_request("not in this test"))
+    }
     fn accept_recs(
         &self,
         actor: &axe_core::db::Actor,
@@ -541,6 +550,7 @@ impl Host for Db {
     fn node_view(&self, node: axe_core::node_bind::Node) -> Value {
         let mut v = serde_json::to_value(&node).unwrap_or_default();
         v["connected"] = json!(false);
+        v["sessions"] = json!(null);
         v["principal"] = json!(axe_core::node_bind::of_dispatcher(&node.name));
         v["build"] = node.last_build.unwrap_or_default();
         v["protocol"] = json!(node.last_protocol);
@@ -1772,6 +1782,12 @@ fn s4b_runtimes_setup_owner_label_runs_meta_parity() {
             "POST",
             "/api/runtimes/r1/install",
             json!({}),
+            "runtime.manage",
+        ),
+        (
+            "POST",
+            "/api/runtimes/r1/name",
+            json!({"display_name":"Team"}),
             "runtime.manage",
         ),
         ("POST", "/api/runtimes/upgrade", json!({}), "runtime.manage"),

@@ -6,14 +6,14 @@
  * No tokens, server URLs with credentials, or Node handles ever cross it.
  */
 import { botNameProblem, CHAT_PAGE_MAX, RESOLVE_CAP, type ChatEditBody, type MessageEditBody, type Result, type NotificationSink, type Subscription, type Attachment, type BotSummary, type Chat, type ChatMessage, type ChatPage, type ChatQuery, type ChatSearchKind, type FormState, type FormSubmitted, type NewBot, type NodeSummary, type ResolvedRef, type RuntimesView, type WebLogin } from "./api-types";
-import type { HubAction, HubActionResult, TouchScope, ViewPatch, ViewSnapshot, ViewSpec } from "@axe-os/data-hub";
+import type { HubAction, HubActionResult, RunKey, TouchScope, ViewPatch, ViewSnapshot, ViewSpec } from "@axe-os/data-hub";
 import type { CliInstallOptions, CliInstallResult, CliStatus } from "./cli";
-import type { BridgeEvent } from "./frames";
+import type { BridgeEvent, ConnState, ConnStatus } from "@axe-os/client-core";
 import type { RuleBody, RuleTarget } from "./notify-rules";
 import type { RcAnswer, RcConsentDecision, RcDriveView, RcError, RcUiCall, RcUiReply } from "./rc";
 import type { Activation, AppSettings, AppSettingsPatch, NewProfile, NodeLeave, PairingRequest, ProbeResult, ProfilePatch, ProfilesState, ProfileView } from "./profiles";
 import type { UpdateState } from "./updates";
-import type { DesktopRange } from "./desktop-compat";
+import { LINK_TOO_LONG, MAX_WEB_URL } from "./browser";
 import type { BrowserBounds, BrowserEvent, BrowserMountOptions, BrowserNavAction, BrowserNavigateTarget, BrowserPaneState } from "./browser";
 import type { WindowWidget, WidgetRequest } from "./widget-window";
 import type { WidgetManifest } from "./canvas/contract";
@@ -23,46 +23,13 @@ import type { ChatShortcutCommand, TabNumber } from "./shortcuts";
 import type { PrivacyApi } from "./privacy";
 import type { SettingsSection } from "./settings-sections";
 import type { TelemetryNote } from "./telemetry-note";
+import type { TerminalCall, TerminalEvent } from "./terminal";
 import { MAX_VOICE_BYTES, VOICE_LANGUAGES, type Transcribed, type VoiceAudio, type VoiceLanguage } from "./voice";
 
 export type { MessageEditBody, Result };
 
 /** The connection as the renderer sees it. */
-export type ConnStatus =
-  | "connecting"
-  | "connected"
-  | "reconnecting"
-  | "offline"
-  | "unauthorized"
-  | "client_too_old"
-  | "server_too_old"
-  /** Axe Edge and a release server on another protocol: Axe's server. */
-  | "use_stable";
-
-export type ConnState = {
-  status: ConnStatus;
-  /** The server's host as shown to the user (no credentials). */
-  host: string;
-  /** The server's canonical origin (`scheme://host[:port]`, no credentials). */
-  serverUrl?: string;
-  principal: string;
-  capabilities: string[];
-  serverVersion: string;
-  serverProtocol: number;
-  /** The oldest node protocol the server serves (`min_node_protocol`, else
-   * `min_protocol`; a 426's own when the server refused this client): a bundled local node below it is
-   * paused until Desktop updates. 0 when unknown. */
-  minProtocol: number;
-  maxBlobBytes: number | null;
-  /** The Axe versions the server works with (`desktop_compat`); null or
-   * absent: unbounded (`desktop-compat.ts`). */
-  desktopCompat?: DesktopRange | null;
-  /** Plain-language detail for a non-happy state. */
-  detail?: string;
-  /** `unauthorized` with no API key stored for the profile (an imported
-   * profile signs in again): the HUD says "Sign in", not "rejected". */
-  keyless?: boolean;
-};
+export type { ConnState, ConnStatus };
 
 export type WindowState = {
   /** Whether the native window is currently in OS fullscreen mode. */
@@ -85,6 +52,9 @@ export type AxeApi = {
   onWidgetRequest?(cb: (event: { profile: string; paneId: string; request: WidgetRequest }) => void): () => void;
   onWindowWidget?(cb: (widget: WindowWidget) => void): () => void;
   widgetRequest?(request: WidgetRequest): void;
+  /** The shells of the Terminal panes (`shared/terminal.ts`). */
+  terminal?(paneId: string, call: TerminalCall): void;
+  onTerminal?(cb: (event: TerminalEvent) => void): () => void;
   getState(): Promise<ConnState>;
   onState(cb: (s: ConnState) => void): () => void;
   getWindowState?(): Promise<WindowState>;
@@ -193,8 +163,16 @@ export type AxeApi = {
   /** Puts `text` on the system clipboard through Main: the renderer's own
    * `navigator.clipboard` is refused by Main's permission handler. */
   copyText(text: string): Promise<Result<null>>;
+  /** The system menu of what was right-clicked. Main copies, saves, or opens a
+   * link in the browser; `open`, `pane` (Open in canvas) and the actions of
+   * `does` are the caller's. Null when nothing was picked. */
+  linkMenu(link: MenuLink): Promise<Result<LinkMenuPick | null>>;
   /** The renderer URL of a blob, served by Main with the token attached. */
   blobUrl(sha256: string): string;
+  /** A blob as text, for a preview (at most `MAX_BLOB_TEXT` bytes): the renderer's CSP refuses to fetch `blobUrl`. */
+  blobText(sha256: string): Promise<Result<string>>;
+  /** Where Main serves the frame a stored HTML page is shown in (main/html-frame.ts). */
+  htmlFrameUrl(nonce: string): string | undefined;
 
   // Profiles (shared/profiles.ts): redacted views out, keys in once.
   getProfiles(): Promise<ProfilesState>;
@@ -377,6 +355,8 @@ export const CH = {
   syncWidgetWindow: "axe:sync-widget-window",
   windowWidget: "axe:window-widget",
   widgetRequest: "axe:widget-request",
+  terminal: "axe:terminal",
+  terminalEvent: "axe:terminal-event",
   getState: "axe:get-state",
   state: "axe:state",
   getWindowState: "axe:get-window-state",
@@ -453,6 +433,8 @@ export const CH = {
   docComment: "axe:doc-comment",
   openExternal: "axe:open-external",
   copyText: "axe:copy-text",
+  linkMenu: "axe:link-menu",
+  blobText: "axe:blob-text",
   getProfiles: "axe:get-profiles",
   profiles: "axe:profiles",
   createProfile: "axe:create-profile",
@@ -518,10 +500,9 @@ export const CH = {
   privacySample: "axe:privacy-sample",
   privacyRecorded: "axe:privacy-recorded",
   openReport: "axe:open-report",
-  finishReport: "axe:finish-report",
-  retryReport: "axe:retry-report",
+  keepReport: "axe:keep-report",
+  issueReport: "axe:issue-report",
   listReports: "axe:list-reports",
-  getReport: "axe:get-report",
   removeReport: "axe:remove-report",
   reportError: "axe:report-error",
   report: "axe:report",
@@ -532,8 +513,37 @@ export const RULE_EVENTS = ["new", "pending", "blocked", "escalated", "done", "m
 
 export const BLOB_SCHEME = "axe-blob";
 export const blobUrl = (sha256: string) => `${BLOB_SCHEME}://blob/${sha256}`;
+/** The most a text or HTML blob preview reads. */
+export const MAX_BLOB_TEXT = 16 << 20;
+
+export const HTML_FRAME_SCHEME = "axe-html";
+export const htmlFrameUrl = (nonce: string) => `${HTML_FRAME_SCHEME}://frame/?n=${nonce}`;
 
 // ---- validators ------------------------------------------------------
+
+/** What was right-clicked. A link: an address as written, or an axe ref (`task:42`). */
+export type MenuLink = {
+  url?: string;
+  ref?: string;
+  /** A picture or file of the server that the app shows: `blob:<sha256>`, or a doc's page (`/d/<path>[?version=]`). */
+  item?: MenuItem;
+  /** Something in a stored HTML page: Main knows which picture was clicked. */
+  clicked?: true;
+  /** The item is what this place shows, so opening it here says nothing. */
+  shown?: "preview" | "pane";
+  /** The text selected over it. */
+  selected?: string;
+  /** A message, a code block, a chat in the list, a canvas tab or a pane: what can be done with it here. */
+  does?: ItemAction[];
+  /** Where to open the menu, when the keyboard asked for it (else at the pointer). */
+  at?: [x: number, y: number];
+};
+/** What can be done with a message, a code block, a chat in the list, a canvas tab or a pane; `main/context-menu.ts` has the words and the order. */
+export const ITEM_ACTIONS = ["code", "open", "splitRight", "splitDown", "zoom", "restore", "window", "reply", "thread", "text", "rename", "renameBot", "archive", "edit", "delete", "close"] as const;
+export type ItemAction = (typeof ITEM_ACTIONS)[number];
+export type MenuItem = { kind: "image" | "file"; source: string; name?: string };
+/** What was picked; `url`: the clicked picture's own address, for `open` and `pane`; `error`: why it did not work. */
+export type LinkMenuPick = { act: "pane" | "browser" | "image" | "save" | "copy" | ItemAction; url?: string; error?: string };
 
 export class InvalidPayload extends Error {}
 
@@ -546,6 +556,12 @@ const optId = (v: unknown, what: string) => (v === undefined ? undefined : id(v,
 export const MAX_COPY = 1 << 20;
 const text = (v: unknown, what: string, max: number): string => {
   if (typeof v !== "string" || v.length > max) throw new InvalidPayload(`${what}: a string of at most ${max} characters`);
+  return v;
+};
+/** A web link: one over the limit is refused in words a person can read. */
+const webUrl = (v: unknown): string => {
+  if (typeof v !== "string") throw new InvalidPayload("url: a string");
+  if (v.length > MAX_WEB_URL) throw new InvalidPayload(LINK_TOO_LONG);
   return v;
 };
 const TASKS_LIST_SORTS = new Set(["updated", "created", "id"]);
@@ -573,6 +589,12 @@ const tasksListSpec = (r: Record<string, unknown>): Extract<ViewSpec, { kind: "t
     ...(r.limit !== undefined ? { limit: r.limit as number } : {}),
   };
 };
+/** A run: its id and whose list it is from. Store widgets written before bot runs give the id alone: a task run. */
+const runKey = (r: Record<string, unknown>): RunKey => {
+  if (r.source !== undefined && r.source !== "task" && r.source !== "bot") throw new InvalidPayload("source: task or bot");
+  return { source: r.source ?? "task", runId: id(r.runId, "runId") };
+};
+
 /** A `runs.list` view spec: optional source, live and limit. */
 const runsListSpec = (r: Record<string, unknown>): Extract<ViewSpec, { kind: "runs.list" }> => {
   if (r.source !== undefined && r.source !== "task" && r.source !== "bot") throw new InvalidPayload("source: task or bot");
@@ -583,6 +605,7 @@ const runsListSpec = (r: Record<string, unknown>): Extract<ViewSpec, { kind: "ru
   return {
     kind: "runs.list",
     ...(r.source !== undefined ? { source: r.source as "task" | "bot" } : {}),
+    ...optText(r, ["bot", "context"], 128),
     ...(r.live ? { live: true } : {}),
     ...(r.limit !== undefined ? { limit: r.limit as number } : {}),
   };
@@ -1037,7 +1060,39 @@ export const validate = {
     return [ref === undefined ? undefined : text(ref, "ref", 300)] as const;
   },
   url(u: unknown) {
-    return [text(u, "url", 2048)] as const;
+    return [webUrl(u)] as const;
+  },
+  /** Any length up to a copy's: a link too long to open can still be copied. */
+  menuLink(v: unknown): readonly [MenuLink] {
+    const r = record(v, "link");
+    const at: Pick<MenuLink, "at"> = {};
+    if (r.at !== undefined) {
+      if (!Array.isArray(r.at) || r.at.length !== 2 || !r.at.every((n) => Number.isFinite(n) && Math.abs(n as number) < 1e5)) throw new InvalidPayload("at: a point");
+      at.at = [Math.round(r.at[0] as number), Math.round(r.at[1] as number)];
+    }
+    if (r.does !== undefined) {
+      if (!Array.isArray(r.does) || r.does.length > ITEM_ACTIONS.length || !r.does.every((d) => ITEM_ACTIONS.includes(d as ItemAction))) throw new InvalidPayload("does: a list of item actions");
+      return [{ does: r.does as ItemAction[], ...at }] as const;
+    }
+    const link: MenuLink = r.ref !== undefined ? { ref: text(r.ref, "ref", 300) } : r.url !== undefined || r.clicked !== true ? { url: text(r.url, "url", MAX_COPY) } : {};
+    if (r.selected !== undefined) link.selected = text(r.selected, "selected", MAX_COPY);
+    if (r.clicked === true) link.clicked = true;
+    if (r.shown !== undefined) {
+      if (r.shown !== "preview" && r.shown !== "pane") throw new InvalidPayload("shown: preview or pane");
+      link.shown = r.shown;
+    }
+    if (r.item !== undefined) {
+      const { kind, source, name } = record(r.item, "item");
+      if (kind !== "image" && kind !== "file") throw new InvalidPayload("item: an image or a file");
+      const from = text(source, "source", 4096);
+      if (!/^(blob:[0-9a-f]{64}$|\/d\/.)/.test(from)) throw new InvalidPayload("source: a blob or a doc");
+      link.item = { kind, source: from, ...(name === undefined ? {} : { name: text(name, "name", 1000) }) };
+    }
+    return [{ ...link, ...at }] as const;
+  },
+  sha256(v: unknown): [string] {
+    if (typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) throw new InvalidPayload("sha256: 64 hex digits");
+    return [v];
   },
   copyText(t: unknown) {
     return [text(t, "text", MAX_COPY)] as const;
@@ -1155,9 +1210,9 @@ export const validate = {
       case "task.runs":
         return [{ kind: "task.runs", taskId: id(r.taskId, "taskId") }] as const;
       case "run.log":
-        return [{ kind: "run.log", runId: id(r.runId, "runId") }] as const;
+        return [{ kind: "run.log", ...runKey(r) }] as const;
       case "run.meta":
-        return [{ kind: "run.meta", runId: id(r.runId, "runId") }] as const;
+        return [{ kind: "run.meta", ...runKey(r) }] as const;
       case "tasks.list":
         return [tasksListSpec(r)] as const;
       case "runs.list":
@@ -1271,7 +1326,7 @@ export const validate = {
     const [pid] = validate.browserPaneId(paneId);
     const r = opts === undefined ? {} : record(opts, "opts");
     const out: BrowserMountOptions = {};
-    if (r.url !== undefined) out.url = text(r.url, "url", 2048);
+    if (r.url !== undefined) out.url = webUrl(r.url);
     if (r.tunnelId !== undefined) {
       const tid = text(r.tunnelId, "tunnelId", 128);
       if (!/^[a-z0-9][a-z0-9-]*$/i.test(tid)) throw new InvalidPayload("tunnelId: invalid id");
@@ -1298,7 +1353,7 @@ export const validate = {
     const [pid] = validate.browserPaneId(paneId);
     const r = record(target, "target");
     const out: BrowserNavigateTarget = {};
-    if (r.url !== undefined) out.url = text(r.url, "url", 2048);
+    if (r.url !== undefined) out.url = webUrl(r.url);
     if (r.tunnelId !== undefined) {
       const tid = text(r.tunnelId, "tunnelId", 128);
       if (!/^[a-z0-9][a-z0-9-]*$/i.test(tid)) throw new InvalidPayload("tunnelId: invalid id");
@@ -1414,9 +1469,9 @@ export const validate = {
       } else if (r.kind === "task.runs") {
         parsedScope = { kind: "task.runs", taskId: id(r.taskId, "taskId") };
       } else if (r.kind === "run.log") {
-        parsedScope = { kind: "run.log", runId: id(r.runId, "runId") };
+        parsedScope = { kind: "run.log", ...runKey(r) };
       } else if (r.kind === "run.meta") {
-        parsedScope = { kind: "run.meta", runId: id(r.runId, "runId") };
+        parsedScope = { kind: "run.meta", ...runKey(r) };
       } else if (r.kind === "tasks.list") {
         parsedScope = tasksListSpec(r);
       } else if (r.kind === "runs.list") {
@@ -1606,10 +1661,10 @@ const hubActionValidators: HubActionValidators = {
     return { type: "loadMessagesUntil", chatId, targetId, ...(limit !== undefined ? { limit } : {}) };
   },
   loadOlderRunLog(r) {
-    return { type: "loadOlderRunLog", runId: id(r.runId, "runId") };
+    return { type: "loadOlderRunLog", ...runKey(r) };
   },
   resetRunLog(r) {
-    return { type: "resetRunLog", runId: id(r.runId, "runId") };
+    return { type: "resetRunLog", ...runKey(r) };
   },
   loadMoreChats(r) {
     const q = text(r.q, "q", 200);

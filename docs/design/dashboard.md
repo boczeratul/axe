@@ -6,8 +6,8 @@ browser tests are the reference for exact values and geometry.
 
 | What | Where |
 |---|---|
-| Colour, spacing, type and motion tokens (both themes) | `packages/ui/src/styles/brand-tokens.css`, `app-tokens.css` (the shared `@axe-os/ui` package) |
-| Accents for state and data | `packages/ui/src/styles/accent-tokens.css` |
+| Colour, spacing, type and motion tokens (both themes) | `packages/tokens/src/source.ts`, which `packages/ui/src/styles/brand-tokens.css` is generated from; `app-tokens.css` beside it (the shared `@axe-os/ui` package) |
+| Accents for state and data | `packages/tokens/src/source.ts`, which `packages/ui/src/styles/accent-tokens.css` is generated from |
 | Breakpoints | `packages/ui/src/styles/breakpoints.module.css` |
 | Primitives (buttons, fields, tables, dialogs, popovers, tooltips, menus, toasts) | `packages/ui/src/components/`, re-exported with the portal's own from `web/components/ui/index.ts` |
 | Enforcement | `npm run lint` (repository root): the shared stylelint config (`packages/ui/lint/`) rejects literal colours and off-token lengths outside the token files |
@@ -121,12 +121,12 @@ The doc page (`/d/<path>`) takes comments (store doc
 looks: [Docs store](../user/concepts/docs-store.md). Posting never opens the
 drawer (the highlight and the count confirm it).
 **Ask a bot** opens a prefilled note and a bot picker that always shows
-the target; sending is one background wake `via axe_control_plane`
-(`web/components/dashboard/doc-comments.tsx`, `web/lib/doc-comments.ts`).
+the target; sending is one background wake. Desktop's document pane shares
+the component (`packages/ui/src/components/doc-comments.tsx`).
 The bot answers there in one short line per thread and reports on the
 owner's notified channel (task 3519).
-An HTML doc's frame gets nothing added but the page's nonce-pinned height
-report (it fits a short doc): its comments are doc-level ones.
+An HTML doc's frame runs only axe's own nonce-pinned scripts
+(`packages/ui/src/lib/html-frame.ts`): its comments are doc-level ones.
 Progressive setup (§3.6, task 2996) adds no wizard: see
 [What to set up next](../user/guides/progressive-setup.md).
 The browser keeps no token: a read session may make only the control-plane

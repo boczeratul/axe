@@ -23,7 +23,9 @@
  *   4. The window is non-blank and reaches the usable first run
  *      ("Connect your AI account" heading + the way to another server).
  *      Nothing is started on this Mac (`AXE_DESKTOP_SUPERVISOR=none`).
- *   5. Always cleans up the Electron process (graceful close, then SIGTERM /
+ *   5. A terminal opens a shell from the bundled `axe`, runs a command in it
+ *      and reports its exit code.
+ *   6. Always cleans up the Electron process (graceful close, then SIGTERM /
  *      SIGKILL), removes the temporary profile directory, and detaches any
  *      mounted DMG. Captures safe diagnostic logs on failure.
  */
@@ -43,6 +45,35 @@ export const FATAL_STDERR_PATTERNS = [
   /Uncaught Exception:/i,
   /Renderer process gone/i,
 ];
+
+/**
+ * Opens a shell in a terminal, types a command and waits for its end. Runs in
+ * the page (Playwright sends its source): only `window` and its own names.
+ */
+export function runShell() {
+  const { axe } = window;
+  return new Promise((done) => {
+    const size = { cols: 80, rows: 24 };
+    let text = "";
+    let typed = false;
+    const over = (result) => {
+      clearTimeout(timer);
+      off();
+      done({ ran: text.includes("axe-42"), ...result });
+    };
+    const timer = setTimeout(() => over({ timedOut: true }), 10_000);
+    const off = axe.onTerminal((e) => {
+      if (e.type === "data") text += new TextDecoder().decode(e.data);
+      else if (e.type === "end") over({ end: e.end });
+      else if (e.type === "screen" && e.screen && !typed) {
+        typed = true;
+        axe.terminal("smoke", { op: "write", to: e.screen.sessionId, data: new TextEncoder().encode("echo axe-$((40+2)); exit 3\r") });
+      }
+    });
+    axe.terminal("smoke", { op: "attach", size });
+    axe.terminal("smoke", { op: "start", source: { source: "local" }, owner: false, after: null, size });
+  }).catch((e) => ({ error: String(e) }));
+}
 
 /** Redact bearer/token-like values from diagnostic logs before persisting. */
 export function redactDiagnostics(text) {
@@ -184,6 +215,9 @@ export function evaluateSmokeObservations(obs) {
     }
     if (r.ipcProfilesOk !== true) {
       failures.push(`window.axe.getProfiles() IPC check failed: ${String(r.ipcProfilesError ?? "unexpected result")}`);
+    }
+    if (r.shell?.ran !== true || r.shell.end?.code !== 3) {
+      failures.push(`the terminal's shell did not run a command: ${JSON.stringify(r.shell ?? null)}`);
     }
     if (r.ipcStateOk !== true) {
       failures.push(`window.axe.getState() IPC check failed: ${String(r.ipcStateError ?? "unexpected result")}`);
@@ -331,6 +365,11 @@ export async function runPackagedSmoke(opts) {
   mkdirSync(homeDir, { recursive: true, mode: 0o700 });
   mkdirSync(userDataDir, { recursive: true, mode: 0o700 });
   mkdirSync(tmpSubDir, { recursive: true, mode: 0o700 });
+  // Its uploads and update checks would be counted as an install.
+  mkdirSync(join(homeDir, ".config", "axe"), { recursive: true });
+  // Without one, zsh greets a new user with questions.
+  writeFileSync(join(homeDir, ".zshrc"), "");
+  writeFileSync(join(homeDir, ".config", "axe", "config.toml"), '[telemetry]\nendpoint = "http://127.0.0.1:9"\n');
   const expectedUserDataDir = realpathSync(userDataDir);
 
   const stdoutBuf = createLogBuffer();
@@ -546,9 +585,10 @@ export async function runPackagedSmoke(opts) {
             ipcStateError,
           };
         }, REQUIRED_AXE_METHODS),
-        15_000,
+        25_000,
         "renderer surface and IPC evaluation",
       );
+      rendererMeta.shell = await withTimeout(page.evaluate(runShell), 15_000, "terminal shell evaluation");
       rendererMeta.firstScreenVisible = firstScreenVisible;
       logStep(`renderer evaluated (window.axe keys=${rendererMeta.windowAxeKeyCount})`);
     } catch (err) {
@@ -613,6 +653,7 @@ export async function runPackagedSmoke(opts) {
     firstScreenVisible: rendererMeta?.firstScreenVisible ?? false,
     ipcProfilesOk: rendererMeta?.ipcProfilesOk ?? false,
     ipcStateOk: rendererMeta?.ipcStateOk ?? false,
+    shell: rendererMeta?.shell ?? null,
     failures,
   };
 
@@ -624,7 +665,7 @@ export async function runPackagedSmoke(opts) {
 
   if (opts.summaryFile) {
     const line = passed
-      ? `Packaged app smoke: passed (${summary.app} ${summary.appVersion}, isPackaged=${summary.isPackaged}, window.axe=${summary.windowAxeKeys} keys, first screen visible in ${durationMs}ms)\n`
+      ? `Packaged app smoke: passed (${summary.app} ${summary.appVersion}, isPackaged=${summary.isPackaged}, window.axe=${summary.windowAxeKeys} keys, first screen visible, a shell ran, ${durationMs}ms)\n`
       : `Packaged app smoke: FAILED (${failures.join("; ")})\n`;
     writeFileSync(opts.summaryFile, line, { flag: "a", encoding: "utf8" });
   }

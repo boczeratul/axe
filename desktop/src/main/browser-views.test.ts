@@ -18,12 +18,16 @@ import {
   stripControlPlaneCookiesFromHeader,
   validateBrowserUrl,
   validateTunnelHandoffLocation,
+  LINK_TOO_LONG,
+  MAX_WEB_URL,
   CANVAS_NATIVE_VIEW_RADIUS,
   OVERLAY_NATIVE_VIEW_RADIUS,
   type BrowserBounds,
   type BrowserEvent,
   type ControlPlaneSessionCookie,
 } from "../shared/browser";
+import type { Result } from "../shared/ipc";
+import type { Original } from "./originals";
 import {
   BrowserViewManager,
   configureBrowserSession,
@@ -152,6 +156,22 @@ class FakeHost implements ContentViewHostLike {
   }
 }
 
+/** What Chromium tells of a right-click in a page. */
+const at = (over: Partial<Parameters<BrowserViewManager["pageItems"]>[1]>) => ({
+  linkURL: "",
+  mediaType: "none" as const,
+  hasImageContents: false,
+  srcURL: "",
+  frameURL: "https://example.com/",
+  pageURL: "https://example.com/",
+  isEditable: false,
+  x: 50,
+  y: 50,
+  selectionText: "",
+  selectionRect: { x: 0, y: 0, width: 0, height: 0 },
+  ...over,
+});
+
 describe("nativeSlotBounds", () => {
   // Task 4211: a split's second pane sits at a half-pixel offset. Rounding the
   // origin and size separately pushed the view's bottom (or right) edge a DIP
@@ -176,6 +196,19 @@ describe("shared/browser URL & tunnel helpers", () => {
     expect(validateBrowserUrl("data:text/html,hi").ok).toBe(false);
     expect(validateBrowserUrl("axe-blob://blob/" + "a".repeat(64)).ok).toBe(false);
     expect(validateBrowserUrl("https://user:pass@example.com/").ok).toBe(false);
+  });
+
+  it("opens a link of up to 8,192 characters as it loads, and refuses the rest in plain words", () => {
+    const url = (n: number) => "https://github.com/".padEnd(n, "x");
+    expect(validateBrowserUrl(url(4800))).toMatchObject({ ok: true, url: url(4800) });
+    expect(validateBrowserUrl(url(MAX_WEB_URL)).ok).toBe(true);
+    expect(validateBrowserUrl(url(MAX_WEB_URL + 1))).toEqual({ ok: false, reason: LINK_TOO_LONG });
+    // Under the limit as written, over it once encoded.
+    expect(validateBrowserUrl(`https://github.com/${"\u6587".repeat(1000)}`)).toEqual({ ok: false, reason: LINK_TOO_LONG });
+    for (const bad of [url(9000), "javascript:alert(1)", "https://user:pass@example.com/", "nonsense"]) {
+      const checked = validateBrowserUrl(bad);
+      expect(checked.ok ? "" : checked.reason).toMatch(/^(This link|Axe opens only|This is not) .*\.$/);
+    }
   });
 
   it("derives profile-isolated partitions and parses tunnel URLs/handoffs", () => {
@@ -220,6 +253,139 @@ describe("BrowserViewManager", () => {
     expect(mgr.isPaneContents(null)).toBe(false);
     mgr.destroy("pane_1");
     expect(mgr.isPaneContents(created[0].view.webContents)).toBe(false);
+  });
+
+  it("gives a page's link its menu: open there, in the browser, or copied; a refusal shows in the pane", async () => {
+    const events: BrowserEvent[] = [];
+    const copied: string[] = [];
+    const outside = vi.fn(async (url: string) => (url.startsWith("https:") ? { ok: true as const, value: null } : { ok: false as const, status: 403, error: "only https" }));
+    let view!: FakeView;
+    const mgr = new BrowserViewManager({
+      getActiveProfileId: () => "prof-a",
+      getServerUrl: () => "http://axe.lan",
+      requestTunnelAuthHandoff: vi.fn(async () => ({ ok: false as const, status: 404, error: "not found" })),
+      emit: (e) => events.push(e),
+      openExternal: outside,
+      copy: (t) => copied.push(t),
+      createView: (partition) => (view = new FakeView(partition)),
+      configurePartition: () => {},
+    });
+    mgr.attachWindow(new FakeHost());
+    await mgr.mount("pane_1", { url: "https://example.com/" });
+    const pick = async (url: string, id: string) => {
+      const item = mgr.pageItems(view.webContents, at({ linkURL: url })).find((i) => i.id === id);
+      (item!.click as () => void)();
+      await new Promise((r) => setTimeout(r));
+    };
+    const long = `https://github.com/compare?q=a%26b&t=${"x".repeat(4800)}`;
+    await pick(long, "copy");
+    expect(copied).toEqual([long]);
+    await pick(long, "open");
+    expect(view.webContents.loadedUrls.at(-1)).toBe(long);
+    await pick(long, "browser");
+    expect(outside).toHaveBeenLastCalledWith(long);
+    await pick("http://intranet.example/", "browser");
+    expect(events.at(-1)).toMatchObject({ type: "state", state: { blocked: { kind: "external", url: "http://intranet.example/", reason: "only https" } } });
+    await pick("https://example.com/next", "pane");
+    expect(events.at(-1)).toEqual({ type: "new_window", paneId: "pane_1", url: "https://example.com/next", disposition: "background-tab" });
+    expect(mgr.pageItems(view.webContents, at({ linkURL: "javascript:alert(1)" })).map((i) => i.id)).toEqual(["copy"]);
+    expect(mgr.pageItems({}, at({ linkURL: long }))).toEqual([]);
+  });
+
+  it("offers Reload beside a page's text and links, and Back and Forward only where there is somewhere to go", async () => {
+    let view!: FakeView;
+    const mgr = new BrowserViewManager({
+      getActiveProfileId: () => "prof-a",
+      getServerUrl: () => "http://axe.lan",
+      requestTunnelAuthHandoff: vi.fn(async () => ({ ok: false as const, status: 404, error: "not found" })),
+      emit: () => {},
+      createView: (partition) => (view = new FakeView(partition)),
+      configurePartition: () => {},
+    });
+    mgr.attachWindow(new FakeHost());
+    await mgr.mount("pane_1", { url: "https://example.com/" });
+    const items = (over: Parameters<typeof at>[0] = {}) => mgr.pageItems(view.webContents, at(over));
+    const labels = (over?: Parameters<typeof at>[0]) => items(over).map((i) => i.label);
+    const pick = (id: string) => (items().find((i) => i.id === id)!.click as () => void)();
+    expect(labels()).toEqual(["Reload"]);
+    await mgr.navigate("pane_1", { url: "https://example.com/next" });
+    expect(labels()).toEqual(["Back", "Reload"]);
+    pick("back");
+    expect(view.webContents.getURL()).toBe("https://example.com/");
+    expect(labels()).toEqual(["Forward", "Reload"]);
+    pick("forward");
+    expect(view.webContents.getURL()).toBe("https://example.com/next");
+    const reload = vi.spyOn(view.webContents, "reload");
+    pick("reload");
+    expect(reload).toHaveBeenCalledOnce();
+
+    expect(labels({ isEditable: true })).toEqual([]);
+    const words = { selectionText: "words", selectionRect: { x: 40, y: 40, width: 40, height: 20 } };
+    expect(labels(words)).toEqual([]);
+    expect(labels({ ...words, y: 400 })).toEqual(["Back", "Reload"]);
+    expect(mgr.pageItems({}, at({}))).toEqual([]);
+  });
+
+  it("gives a page's picture and video their menus, read as the page got them", async () => {
+    const events: BrowserEvent[] = [];
+    const copied: string[] = [];
+    const asked: unknown[] = [];
+    const taken: [string, Original][] = [];
+    let view!: FakeView;
+    const answer = { value: { ok: true, value: null } as Result<null> };
+    const mgr = new BrowserViewManager({
+      getActiveProfileId: () => "prof-a",
+      getServerUrl: () => "http://axe.lan",
+      requestTunnelAuthHandoff: vi.fn(async () => ({ ok: false as const, status: 404, error: "not found" })),
+      emit: (e) => events.push(e),
+      copy: (t) => copied.push(t),
+      createView: (partition) => (view = new FakeView(partition)),
+      configurePartition: () => {},
+      fetch: async (...a) => (asked.push(a), new Response("x")),
+      originals: { copyImage: async (from) => (taken.push(["image", from]), answer.value), save: async (from, kind) => (taken.push([kind, from]), answer.value) },
+    });
+    mgr.attachWindow(new FakeHost());
+    await mgr.mount("pane_1", { url: "https://example.com/" });
+    const SRC = "https://example.com/a.png";
+    const image = (over: object = {}) => at({ mediaType: "image", hasImageContents: true, srcURL: SRC, ...over });
+    const labels = (p: ReturnType<typeof at>) => mgr.pageItems(view.webContents, p).map((i) => i.label ?? "-");
+    const pick = async (p: ReturnType<typeof at>, id: string) => {
+      (mgr.pageItems(view.webContents, p).find((i) => i.id === id)!.click as () => void)();
+      await new Promise((r) => setTimeout(r));
+    };
+    expect(labels(image())).toEqual(["Open", "Open in canvas", "-", "Copy image", "Save image as…", "Copy link"]);
+    expect(labels(image({ srcURL: "data:image/png;base64,AA" }))).toEqual(["Copy image", "Save image as…"]);
+    expect(labels(at({ mediaType: "video", srcURL: "https://example.com/a.mp4" }))).toEqual(["Open", "Open in canvas", "-", "Save as…", "Copy link"]);
+    // Only the page's own menu for what the page does not show, and no address the pane itself would refuse.
+    for (const srcURL of ["file:///etc/passwd", "blob:https://example.com/1", "https://user:pw@example.com/a.png", "data:text/html,x"]) expect(labels(image({ srcURL })), srcURL).toEqual(["Reload"]);
+    expect(labels(image({ hasImageContents: false }))).toEqual(["Reload"]);
+
+    await pick(image(), "open");
+    expect(events.at(-1)).toEqual({ type: "new_window", paneId: "pane_1", url: SRC });
+    // In a link, the link is what opens and is copied; the picture is what is saved.
+    const linked = image({ linkURL: "https://example.com/story" });
+    await pick(linked, "copy");
+    expect(copied).toEqual(["https://example.com/story"]);
+    await pick(linked, "save");
+    await pick(image({ srcURL: "https://cdn.example.net/b.png" }), "image");
+    expect(taken.map(([kind, from]) => [kind, from.from === "page" && from.url])).toEqual([["image", SRC], ["image", "https://cdn.example.net/b.png"]]);
+    for (const [, from] of taken) if (from.from === "page") await from.fetch(from.url);
+    expect(asked).toEqual([
+      ["persist:axe-browser-prof-a", SRC, { credentials: "include", headers: { Referer: "https://example.com/" } }],
+      ["persist:axe-browser-prof-a", "https://cdn.example.net/b.png", { credentials: "omit", headers: { Referer: "https://example.com/" } }],
+    ]);
+
+    // The server's own pages show its blobs with a session that stays in the pane: Main reads them.
+    const sha = "a".repeat(64);
+    const page = "http://axe.lan/chats/1";
+    await pick(image({ srcURL: `http://axe.lan/api/blobs/${sha}`, pageURL: page, frameURL: page }), "image");
+    expect(taken.at(-1)![1]).toEqual({ from: "blob", sha256: sha });
+    await pick(image({ srcURL: `http://axe.lan/api/blobs/${sha}` }), "image");
+    expect(taken.at(-1)![1]).toMatchObject({ from: "page" });
+
+    answer.value = { ok: false, status: 0, error: "It is no longer on the site." };
+    await pick(image(), "save");
+    expect(events.at(-1)).toMatchObject({ type: "state", state: { blocked: { kind: "picture", url: SRC, reason: "Could not save the image. It is no longer on the site." } } });
   });
 
   it("isolates partitions per profile, destroys views on profile switch, and handles occlusion/bounds/zoom", async () => {

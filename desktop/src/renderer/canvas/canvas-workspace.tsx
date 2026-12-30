@@ -21,6 +21,7 @@ import {
   type DragEvent,
   type PointerEvent,
 } from "react";
+import { widgetHeading, widgetOf } from "@axe-os/client-core";
 import { StateBadge, type Tone } from "@axe-os/ui";
 import type { PaneInstance } from "../../shared/canvas/contract";
 import {
@@ -51,6 +52,7 @@ import {
 } from "./canvas-layout";
 import { CanvasTabRail } from "./canvas-tab-rail";
 import { windowOpenOptions } from "../link-router";
+import { itemMenu, type ItemActions } from "../link-menu";
 import { LinkDispatchProvider, useLinkDispatch } from "./link-context";
 import {
   closeActiveCanvasPane,
@@ -87,58 +89,10 @@ function badgeToTone(tone?: "neutral" | "info" | "warning" | "danger"): Tone {
   }
 }
 
-const KIND_LABEL: Record<string, string> = {
-  "axe.doc": "Doc",
-  "axe.blob": "Blob",
-  "axe.task": "Task",
-  "axe.chat": "Chat",
-  "axe.browser": "Browser",
-  "axe.tasks": "Tasks",
-  "axe.cost": "Cost",
-  "axe.runs": "Runs",
-  "axe.attention": "Attention",
-  "axe.services": "Services",
-  "axe.fleet": "Fleet",
-  "axe.goals": "Goals",
-  "axe.pulse": "Pulse",
-};
-
-function defaultTitle(pane: PaneInstance): string {
-  switch (pane.widgetId) {
-    case "axe.doc":
-      return String(pane.bindings.path ?? "Document");
-    case "axe.blob":
-      return String(
-        pane.bindings.name ??
-          (typeof pane.bindings.sha256 === "string" ? pane.bindings.sha256.slice(0, 12) : "Blob"),
-      );
-    case "axe.task":
-      return `Task #${String(pane.bindings.taskId ?? "")}`;
-    case "axe.chat":
-      return `Chat #${String(pane.bindings.chatId ?? "")}`;
-    case "axe.browser":
-      return typeof pane.bindings.tunnelId === "string"
-        ? `Tunnel ${pane.bindings.tunnelId}`
-        : String(pane.bindings.url ?? "Browser");
-    case "axe.tasks":
-      return "Overview";
-    case "axe.cost":
-      return "Usage";
-    case "axe.runs":
-      return "Activity";
-    case "axe.attention":
-      return "Waiting on you";
-    case "axe.services":
-      return "All services";
-    case "axe.fleet":
-      return "Nodes and runtimes";
-    case "axe.goals":
-      return "Goals";
-    case "axe.pulse":
-      return "All bots";
-    default:
-      return pane.widgetId;
-  }
+/** A widget's name in one word, beside its title. */
+function kindLabel(widgetId: string): string {
+  const widget = widgetOf(widgetId);
+  return widget?.short ?? widget?.title ?? widgetId;
 }
 
 function readTokenPx(name: string, fallback: number): number {
@@ -303,11 +257,23 @@ function PaneBox({
     containerRef,
   });
 
-  const label = titleInfo?.title ?? defaultTitle(pane);
+  const label = titleInfo?.title ?? widgetHeading(pane.widgetId, pane.bindings);
   const badge = titleInfo?.badge;
-  const kindText = KIND_LABEL[pane.widgetId] ?? pane.widgetId;
+  const kindText = kindLabel(pane.widgetId);
   const isDocPane = pane.widgetId === "axe.doc";
   const readingMode = isDocPane && pane.config.readingMode === true;
+
+  const zoom = () => store.getState().toggleZoom(pane.paneId);
+  /** What can be done with the pane now, for its header's buttons and right-click menu. */
+  const actions = {
+    splitRight: () => hudStore?.getState().openCmdkForSplit(pane.paneId, "right"),
+    splitDown: () => hudStore?.getState().openCmdkForSplit(pane.paneId, "bottom"),
+    ...(zoomed ? { restore: zoom } : { zoom }),
+    ...(api.syncWidgetWindow && manifest && supportsWindow(manifest) && !removed
+      ? { window: () => api.syncWidgetWindow?.(profile, pane.paneId, { pane, manifest, theme }, true) }
+      : {}),
+    close: () => store.getState().closePane(pane.paneId),
+  } satisfies ItemActions;
 
   const onDragOver = (e: DragEvent<HTMLDivElement>) => {
     if (!draggedPaneId || draggedPaneId === pane.paneId) return;
@@ -359,7 +325,10 @@ function PaneBox({
           onDrop={onDrop}
         >
           <header
-            ref={headerRef}
+            ref={(el) => {
+              headerRef.current = el;
+              itemMenu(actions)(el);
+            }}
             className={styles.header}
             data-testid={`pane-header-${pane.paneId}`}
             data-custom-primary={hasCustomPrimary ? "" : undefined}
@@ -407,14 +376,14 @@ function PaneBox({
                   <ReadingModeIcon className={styles.actionIcon} />
                 </button>
               )}
-              {api.syncWidgetWindow && manifest && supportsWindow(manifest) && !removed && (
+              {actions.window && (
                 <button data-command="pane.window"
                   type="button"
                   data-control="pane-window"
                   className={styles.actionBtn}
                   aria-label="Open in new window"
                   title="Open in new window"
-                  onClick={() => api.syncWidgetWindow?.(profile, pane.paneId, { pane, manifest, theme }, true)}
+                  onClick={actions.window}
                 >
                   <ExternalOpenIcon className={styles.actionIcon} />
                 </button>
@@ -444,7 +413,7 @@ function PaneBox({
                         data-split-trigger=""
                         onClick={() => {
                           setOverflowOpen(false);
-                          hudStore?.getState().openCmdkForSplit(pane.paneId, "right");
+                          actions.splitRight();
                         }}
                       >
                         <SplitRightIcon className={styles.actionIcon} />
@@ -459,7 +428,7 @@ function PaneBox({
                         data-split-trigger=""
                         onClick={() => {
                           setOverflowOpen(false);
-                          hudStore?.getState().openCmdkForSplit(pane.paneId, "bottom");
+                          actions.splitDown();
                         }}
                       >
                         <SplitDownIcon className={styles.actionIcon} />
@@ -473,7 +442,7 @@ function PaneBox({
                         className={styles.overflowItem}
                         onClick={() => {
                           setOverflowOpen(false);
-                          store.getState().toggleZoom(pane.paneId);
+                          zoom();
                         }}
                       >
                         {zoomed ? (
@@ -497,11 +466,7 @@ function PaneBox({
                     aria-label={`Split ${label} right`}
                     title="Split right (⌘D)"
                     onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => {
-                      if (hudStore) {
-                        hudStore.getState().openCmdkForSplit(pane.paneId, "right");
-                      }
-                    }}
+                    onClick={actions.splitRight}
                   >
                     <SplitRightIcon className={styles.actionIcon} />
                   </button>
@@ -513,11 +478,7 @@ function PaneBox({
                     aria-label={`Split ${label} down`}
                     title="Split down (⌘⇧D)"
                     onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => {
-                      if (hudStore) {
-                        hudStore.getState().openCmdkForSplit(pane.paneId, "bottom");
-                      }
-                    }}
+                    onClick={actions.splitDown}
                   >
                     <SplitDownIcon className={styles.actionIcon} />
                   </button>
@@ -528,7 +489,7 @@ function PaneBox({
                     aria-label={zoomed ? `Exit zoom for ${label}` : `Zoom ${label}`}
                     aria-pressed={zoomed}
                     title={zoomed ? "Restore split layout (⌘⇧Z)" : "Zoom pane in canvas (⌘⇧Z)"}
-                    onClick={() => store.getState().toggleZoom(pane.paneId)}
+                    onClick={zoom}
                   >
                     {zoomed ? (
                       <ZoomRestoreIcon className={styles.actionIcon} />
@@ -544,7 +505,7 @@ function PaneBox({
                 className={styles.actionBtn}
                 aria-label={`Close ${label}`}
                 title="Close pane (⌘W)"
-                onClick={() => store.getState().closePane(pane.paneId)}
+                onClick={actions.close}
               >
                 <CloseIcon className={styles.actionIcon} />
               </button>
@@ -1138,7 +1099,7 @@ function CanvasTabSurface({
             {paneIds.map((id) => {
               const p = panes[id];
               if (!p) return null;
-              const title = titles[id]?.title ?? defaultTitle(p);
+              const title = titles[id]?.title ?? widgetHeading(p.widgetId, p.bindings);
               const selected = id === activePaneId;
               return (
                 <button data-command="pane.focus"
@@ -1150,7 +1111,7 @@ function CanvasTabSurface({
                   data-testid={`canvas-switcher-pill-${id}`}
                   onClick={() => store.getState().focusPane(id)}
                 >
-                  <span>{KIND_LABEL[p.widgetId] ?? p.widgetId}</span>
+                  <span>{kindLabel(p.widgetId)}</span>
                   <span>{title}</span>
                 </button>
               );
@@ -1325,7 +1286,9 @@ export function CanvasWorkspace({
       const target = e.target as HTMLElement | null;
       const inEditable =
         target instanceof HTMLElement &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable) &&
+        // A shell gets its own keys (terminal-view.ts): what comes here is the app's.
+        !target.closest("[data-terminal]");
 
       const key = e.key.toLowerCase();
 

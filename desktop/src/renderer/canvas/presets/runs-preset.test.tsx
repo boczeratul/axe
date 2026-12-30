@@ -10,7 +10,8 @@ import { HudContext, createHud } from "../../hud-store";
 import { WorkspaceContext, createWorkspaceStore, useWorkspace } from "../../workspace-store";
 import { ToastProvider } from "@axe-os/ui";
 import { LinkDispatchProvider } from "../link-context";
-import { contextLabel, runCounts, RunsPreset } from "./runs-preset";
+import { contextLabel, runCounts, runs } from "@axe-os/client-core";
+import { DescribedWidget } from "../described-widget";
 
 if (typeof globalThis.ResizeObserver === "undefined") {
   globalThis.ResizeObserver = class {
@@ -124,7 +125,7 @@ function setup({ error }: { error?: string } = {}) {
 
   function Live() {
     const pane = useWorkspace((s) => s.tabs.flatMap((t) => Object.values(t.panes)).find((p) => p.paneId === paneId));
-    return pane ? <RunsPreset pane={pane} host={host} /> : null;
+    return pane ? <DescribedWidget entry={runs} pane={pane} host={host} /> : null;
   }
 
   const utils = render(
@@ -171,8 +172,10 @@ describe("axe.runs preset", () => {
     expect(rows[0]!.textContent).toContain("5m 00s");
     expect(rows[1]!.textContent).toContain("cos");
     expect(rows[1]!.textContent).toContain("Chat 12");
-    expect(rows[2]!.getAttribute("data-outcome")).toBe("failed");
-    expect(rows[3]!.getAttribute("data-outcome")).toBe("interrupted");
+    expect(rows[2]!.getAttribute("data-tone")).toBe("failed");
+    expect(rows[2]!.textContent).toContain("Failed");
+    expect(rows[3]!.getAttribute("data-tone")).toBe("idle");
+    expect(rows[3]!.textContent).toContain("Interrupted");
     // Status is text, a dot and tone, never a colored left border (no inline styles at all).
     for (const r of rows) expect(r.getAttribute("style")).toBeNull();
 
@@ -205,60 +208,43 @@ describe("axe.runs preset", () => {
     expect(store.getState().panes[paneId]!.config).toMatchObject({ filter: "all", source: "all" });
   });
 
-  it("previews a task run on its Runs tab with the run selected; ⌘-click opens that in a sibling pane, then reuses it", async () => {
+  it.each([
+    ["task", 7694],
+    ["bot", 9554],
+  ] as const)("previews a %s run on a click and leaves the layout alone", async (source, runId) => {
     const { store, hud, paneId } = setup();
-    fireEvent.click(screen.getByTestId("runs-row-task-7694"));
+    fireEvent.click(screen.getByTestId(`runs-row-${source}-${runId}`));
     await act(async () => {});
-    expect(hud.getState().preview).toMatchObject({
-      kind: "task",
-      taskId: 4262,
-      view: { config: { tab: "runs" }, uiState: { selectedRunId: 7694, selectedRunTaskId: 4262 } },
-    });
+    expect(hud.getState().preview).toEqual({ kind: "run", source, runId, target: `run:${source}/${runId}` });
     expect(Object.keys(store.getState().panes)).toEqual([paneId]);
-    act(() => hud.getState().setPreview(null));
-
-    fireEvent.click(screen.getByTestId("runs-row-task-7694"), { metaKey: true });
-    await act(async () => {});
-    const taskPanes = () => Object.values(store.getState().panes).filter((p) => p.widgetId === "axe.task");
-    expect(taskPanes()).toHaveLength(1);
-    expect(taskPanes()[0]!.bindings).toEqual({ taskId: 4262 });
-    expect(taskPanes()[0]!.config).toMatchObject({ tab: "runs" });
-    expect(taskPanes()[0]!.uiState).toEqual({ selectedRunId: 7694, selectedRunTaskId: 4262 });
-    expect(store.getState().panes[paneId]!.uiState).toMatchObject({ linkedPaneId: taskPanes()[0]!.paneId });
-    expect(screen.getByTestId("runs-row-task-7694").hasAttribute("data-selected")).toBe(true);
-
-    fireEvent.click(screen.getByTestId("runs-row-task-7690"), { metaKey: true });
-    await act(async () => {});
-    expect(taskPanes()).toHaveLength(1);
-    expect(taskPanes()[0]!.bindings).toEqual({ taskId: 4100 });
-    expect(taskPanes()[0]!.uiState).toEqual({ selectedRunId: 7690, selectedRunTaskId: 4100 });
-    expect(screen.getByTestId("runs-row-task-7690").hasAttribute("data-selected")).toBe(true);
   });
 
-  it("opens a task run in a new canvas tab on ⌘⇧-click, on its Runs tab", async () => {
+  it("opens a run in a sibling pane on ⌘-click, then reuses that pane for the next, of a task or a bot", async () => {
+    const { store, paneId } = setup();
+    fireEvent.click(screen.getByTestId("runs-row-task-7694"), { metaKey: true });
+    await act(async () => {});
+    const runPanes = () => Object.values(store.getState().panes).filter((p) => p.widgetId === "axe.run");
+    expect(runPanes()).toHaveLength(1);
+    expect(runPanes()[0]!.bindings).toEqual({ source: "task", runId: 7694 });
+    expect(store.getState().panes[paneId]!.uiState).toMatchObject({ linkedPaneId: runPanes()[0]!.paneId });
+    expect(screen.getByTestId("runs-row-task-7694").hasAttribute("data-selected")).toBe(true);
+
+    fireEvent.click(screen.getByTestId("runs-row-bot-9554"), { metaKey: true });
+    await act(async () => {});
+    expect(runPanes()).toHaveLength(1);
+    expect(runPanes()[0]!.bindings).toEqual({ source: "bot", runId: 9554 });
+    expect(screen.getByTestId("runs-row-bot-9554").hasAttribute("data-selected")).toBe(true);
+    expect(screen.getByTestId("runs-row-task-7694").hasAttribute("data-selected")).toBe(false);
+  });
+
+  it("opens a run in a new canvas tab on ⌘⇧-click", async () => {
     const { store } = setup();
     const before = store.getState().tabs.length;
-    fireEvent.click(screen.getByTestId("runs-row-task-7690"), { metaKey: true, shiftKey: true });
+    fireEvent.click(screen.getByTestId("runs-row-bot-9554"), { metaKey: true, shiftKey: true });
     await act(async () => {});
     expect(store.getState().tabs).toHaveLength(before + 1);
     const pane = Object.values(store.getState().panes)[0]!;
-    expect([pane.widgetId, pane.bindings, pane.config.tab]).toEqual(["axe.task", { taskId: 4100 }, "runs"]);
-    expect(pane.uiState).toEqual({ selectedRunId: 7690, selectedRunTaskId: 4100 });
-  });
-
-  it("opens a bot run in the main chat with that bot, shown again when hidden", async () => {
-    const { api, store, hud } = setup();
-    act(() => {
-      hud.getState().setChat(2);
-      hud.getState().setForm("hidden");
-    });
-    const hubAction = vi.spyOn(api, "hubAction");
-    fireEvent.click(screen.getByTestId("runs-row-bot-9554"));
-    await act(async () => {});
-    expect(hubAction).toHaveBeenCalledWith({ type: "pairChat", bot: "cos" });
-    expect(hud.getState().form).toBe("side");
-    expect(hud.getState().chatId).toBe(1);
-    expect(Object.values(store.getState().panes).some((p) => p.widgetId === "axe.chat")).toBe(false);
+    expect([pane.widgetId, pane.bindings]).toEqual(["axe.run", { source: "bot", runId: 9554 }]);
   });
 
   it("shows an error with a retry", () => {

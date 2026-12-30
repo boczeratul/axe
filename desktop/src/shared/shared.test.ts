@@ -1,38 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { NODE_PROTOCOL, portalPath } from "@axe-os/client-core";
 import type { HubAction } from "@axe-os/data-hub";
 import { flagsOf, isReadOnly, isVoice, refsOf } from "./api-types";
-import { parseFrame } from "./frames";
 import { authorizeTier2Capabilities, isTouchScopeAuthorized, TIER2_ALLOWED_VIEW_KINDS, validateTier2ViewSpec } from "./widget-sandbox";
 import { HUB_ACTION_TYPES, InvalidPayload, validate } from "./ipc";
 import { chatWake, ruleText, rulesOf, workWake } from "./notify-rules";
 import { nodeSkew } from "../main/node/node-controller";
 import { joinCode, pairingLink, plainHttpRisk, serverUrl, shortKey, validateProfile } from "./profiles";
-import { compat, maxBlobBytes, NODE_PROTOCOL } from "./protocol";
-import { portalPath } from "./refs";
-
-const msg = { id: 5, chat_id: 2, sender: "bot:cos", kind: "text", text: "hi", at: "t", refs: [], attachments: [], flags: {}, hops: 0, client: "" };
 
 describe("wire helpers", () => {
-  it("parses only well-formed frames", () => {
-    expect(parseFrame(JSON.stringify({ type: "message", chat_id: 2, message: msg }))).toMatchObject({ type: "message" });
-    expect(parseFrame(JSON.stringify({ type: "message", chat_id: 3, message: msg }))).toBeNull();
-    expect(parseFrame(JSON.stringify({ type: "message", chat_id: 2, message: { id: "x" } }))).toBeNull();
-    expect(parseFrame("{not json")).toBeNull();
-    expect(parseFrame(JSON.stringify({ type: "who_knows", chat_id: 1 }))).toBeNull();
-    expect(parseFrame(JSON.stringify({ type: "hello", protocol: 2, principal: "owner", last: 9 }))).toMatchObject({ capabilities: [], last: 9 });
-    expect(parseFrame(JSON.stringify({ type: "chat_removed", chat_id: 4 }))).toEqual({ type: "chat_removed", chat_id: 4 });
-  });
-
-  it("negotiates by protocol overlap, not by version", () => {
-    expect(compat({ protocol: 2, min_protocol: 0 })).toEqual({ ok: true });
-    expect(compat({ protocol: 5, min_protocol: 2 })).toEqual({ ok: true });
-    expect(compat({ protocol: 5, min_protocol: 3 })).toEqual({ ok: false, reason: "client_too_old", need: 3 });
-    expect(compat({ protocol: 1, min_protocol: 0 })).toEqual({ ok: false, reason: "server_too_old", have: 1 });
-    expect(maxBlobBytes({ capabilities: ["chat_threads", "max_blob_bytes:1048576"] })).toBe(1048576);
-    expect(maxBlobBytes({ max_blob_bytes: 7 })).toBe(7);
-    expect(maxBlobBytes({})).toBeNull();
-  });
-
   it("reads messages defensively", () => {
     expect(flagsOf({ flags: { buttons: [["A", "a"], ["bad"]], reactions: { owner: "👍", x: 1 }, deleted: true } })).toEqual({
       buttons: [["A", "a"]],
@@ -59,12 +35,6 @@ describe("wire helpers", () => {
 });
 
 describe("multi-node contract (decision D, axe-multi-node-ux.md)", () => {
-  it("pins the bundled node's protocol to axe's own", async () => {
-    const { readFileSync } = await import("node:fs");
-    const rust = readFileSync(new URL("../../../crates/axe-core/src/version.rs", import.meta.url), "utf8");
-    expect(Number(/pub const PROTOCOL: u32 = (\d+);/.exec(rust)?.[1])).toBe(NODE_PROTOCOL);
-  });
-
   it("reads only well-formed axe-desktop://connect links", () => {
     expect(pairingLink("axe-desktop://connect?server=changhao.axe-os.app&code=pr_8x2m")).toEqual({ server: "https://changhao.axe-os.app", host: "changhao.axe-os.app", code: "pr_8x2m" });
     expect(pairingLink("axe-desktop://connect?server=https%3A%2F%2Faxe.example.com%2F&code=ABCD-EFGH-JKLM-NPQR")).toEqual({ server: "https://axe.example.com", host: "axe.example.com", code: "ABCD-EFGH-JKLM-NPQR" });
@@ -101,7 +71,10 @@ describe("multi-node contract (decision D, axe-multi-node-ux.md)", () => {
       expect(() => serverUrl(bad), bad).toThrow(InvalidPayload);
     expect(plainHttpRisk("http://10-0-0-5.nip.io:8790")).toBe(true);
     expect(plainHttpRisk("http://axe.example.com")).toBe(true);
-    for (const safe of ["https://axe.example.com", "http://axe.hlab", "http://mac.local:8790", "http://192.168.1.20:8790", "http://localhost:8790", "http://[::1]:8790", "", "not a url"])
+    // Only the standard private endings count as a LAN; any other name is
+    // accepted above and gets the warning.
+    expect(plainHttpRisk("http://axe.hlab")).toBe(true);
+    for (const safe of ["https://axe.example.com", "http://axe.local", "http://mac.local:8790", "http://192.168.1.20:8790", "http://10.0.0.5", "http://172.16.0.9:8790", "http://localhost:8790", "http://[::1]:8790", "", "not a url"])
       expect(plainHttpRisk(safe), safe).toBe(false);
   });
 
@@ -287,8 +260,8 @@ describe("hubAction validation", () => {
       markRead: { type: "markRead", chatId: 1, seq: 5 },
       loadOlderMessages: { type: "loadOlderMessages", chatId: 1, limit: 50 },
       loadMessagesUntil: { type: "loadMessagesUntil", chatId: 1, targetId: 10, limit: 50 },
-      loadOlderRunLog: { type: "loadOlderRunLog", runId: 7 },
-      resetRunLog: { type: "resetRunLog", runId: 7 },
+      loadOlderRunLog: { type: "loadOlderRunLog", source: "bot", runId: 7 },
+      resetRunLog: { type: "resetRunLog", source: "task", runId: 7 },
       loadMoreChats: { type: "loadMoreChats", q: "ops", limit: 20 },
       loadMoreThreads: { type: "loadMoreThreads", parentChatId: 1, limit: 20 },
       loadMoreResources: { type: "loadMoreResources", q: "doc", limit: 10 },
@@ -317,6 +290,7 @@ describe("validate runs.list and asks.list views", () => {
     expect(validate.hubSubscribe({ kind: "runs.list", source: "bot", live: true, limit: 50, extra: 1 })).toEqual([
       { kind: "runs.list", source: "bot", live: true, limit: 50 },
     ]);
+    expect(validate.hubSubscribe({ kind: "runs.list", source: "bot", bot: "cos", context: "axe_chat:12" })).toEqual([{ kind: "runs.list", source: "bot", bot: "cos", context: "axe_chat:12" }]);
     expect(validate.hubSubscribe({ kind: "runs.list", live: false })).toEqual([{ kind: "runs.list" }]);
     expect(() => validate.hubSubscribe({ kind: "runs.list", source: "node" })).toThrow(/source/);
     expect(() => validate.hubSubscribe({ kind: "runs.list", limit: 5000 })).toThrow(/limit/);

@@ -11,7 +11,7 @@ import {
   type Attachment,
 } from "@axe-os/api-types";
 import { serviceLogFrom, type AxeTransport } from "@axe-os/data-hub";
-import { isChat, isMessage } from "../../desktop/src/shared/frames";
+import { isChat, isMessage } from "@axe-os/client-core";
 import { version } from "../package.json";
 
 import { native, type Credentials } from "./native";
@@ -177,8 +177,8 @@ export function transport(auth: Credentials): AxeTransport {
     getTask: (id, signal) => request(auth, "tasks/" + id, undefined, signal),
     getTaskEvents: (id, signal) => request(auth, "tasks/" + id + "/events", undefined, signal),
     listTaskRuns: (id, signal) => request(auth, "runs?task=" + id + "&limit=200", undefined, signal),
-    getRunLog: (id, q, signal) => request(auth, "runs/" + id + "/log?" + query(q ?? {}), undefined, signal),
-    getRunMeta: (id, signal) => request(auth, "runs/" + id + "/meta", undefined, signal),
+    getRunLog: ({ source, runId }, q, signal) => request(auth, (source === "task" ? "runs/" : "bot-runs/") + runId + "/log?" + query(q ?? {}), undefined, signal),
+    getRunMeta: ({ source, runId }, signal) => request(auth, (source === "task" ? "runs/" : "bot-runs/") + runId + "/meta", undefined, signal),
     async listChats(signal) {
       const r = await read({}, signal);
       return r.ok ? ok(r.value.chats) : r;

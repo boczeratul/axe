@@ -418,14 +418,17 @@ pub(super) async fn serve(
     let route = crate::metrics::route(&r.path);
     // A token lookup reads the database: on the blocking pool.
     let gate = Arc::clone(&st);
-    let (checked, mut cpu) =
-        tokio::task::spawn_blocking(move || crate::metrics::with_thread_cpu(|| check(&gate, &r)))
-            .await
-            .unwrap_or_else(|e| {
-                let resp = error(500, &format!("the chat check failed: {e}"));
-                (Err(resp), 0.0)
-            });
-    let (topic, accept) = match checked {
+    let (checked, mut cpu) = tokio::task::spawn_blocking(move || {
+        crate::metrics::with_thread_cpu(|| {
+            check(&gate, &r).map(|v| (v, access::stream_stop(&gate, &r, stop)))
+        })
+    })
+    .await
+    .unwrap_or_else(|e| {
+        let resp = error(500, &format!("the chat check failed: {e}"));
+        (Err(resp), 0.0)
+    });
+    let ((topic, accept), stop) = match checked {
         Ok(v) => v,
         Err(resp) => {
             st.metrics.observe("GET", route, resp.status, start, cpu);
@@ -649,6 +652,26 @@ impl Notifs {
         }
         Ok(out)
     }
+}
+
+/// Leaves out which run wrote a message (`flags.run`) when the credential
+/// of the stream's request `req` may not read bot runs.
+fn hide_runs(st: &State, req: &Request, frames: &mut [serde_json::Value]) -> anyhow::Result<()> {
+    const RUN: &str = "/message/flags/run";
+    if frames.iter().all(|f| f.pointer(RUN).is_none())
+        || access::caller_of(st, req).reads_bot_runs(&st.conn())?
+    {
+        return Ok(());
+    }
+    for f in frames {
+        if let Some(flags) = f
+            .pointer_mut("/message/flags")
+            .and_then(|v| v.as_object_mut())
+        {
+            flags.remove("run");
+        }
+    }
+    Ok(())
 }
 
 /// `req` as a request for `path` (`/api/chats`): how a user stream is
@@ -900,7 +923,14 @@ impl Follower {
     /// One page of messages after the cursor, as frames, and whether more
     /// may follow.
     async fn page(&mut self) -> Result<(Vec<Delta>, bool), Gone> {
-        let page = self.blocking(|st, f| f.pull(&st.conn())).await?;
+        let req = as_path(&self.gate, &["api", "chats"]);
+        let page = self
+            .blocking(move |st, f| {
+                let mut page = f.pull(&st.conn())?;
+                hide_runs(st, &req, &mut page)?;
+                Ok(page)
+            })
+            .await?;
         let more = page.len() as i64 >= messaging::READ_CAP;
         let frames = page
             .iter()
@@ -922,7 +952,14 @@ impl Follower {
         if self.f.as_ref().is_some_and(|f| f.wants_pull(&ev)) {
             return Ok((Vec::new(), true));
         }
-        let frames = self.blocking(move |st, f| f.on(&st.conn(), &ev)).await?;
+        let req = as_path(&self.gate, &["api", "chats"]);
+        let frames = self
+            .blocking(move |st, f| {
+                let mut frames = f.on(&st.conn(), &ev)?;
+                hide_runs(st, &req, &mut frames)?;
+                Ok(frames)
+            })
+            .await?;
         Ok((
             frames
                 .into_iter()

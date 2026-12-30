@@ -42,7 +42,7 @@ import { poll } from "@axe-os/ui";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { BotSummary, Chat, ChatEditBody, ChatMessage, ChatSearchKind, FormState, NodeSummary, ResolvedRef, RuntimesView, SearchFacet, SearchItem, SearchKind, SttView } from "../shared/api-types";
 import type { AxeApi } from "../shared/ipc";
-import { CAP } from "../shared/protocol";
+import { CAP } from "@axe-os/client-core";
 import { unwrap, useAxe } from "./api";
 import { watchConnection } from "./use-connection";
 
@@ -50,8 +50,6 @@ import { watchConnection } from "./use-connection";
 export const BOTS_FRESH_MS = DEFAULT_FRESH_MS.bots;
 /** Coalescing window for burst refresh triggers (⌘K, focus, reconnect). */
 export const BOTS_REFRESH_DEBOUNCE_MS = DEFAULT_COALESCE_MS;
-/** Whether message `m` has a thread with messages in it. */
-export const hasReplies = (m: Pick<ChatMessage, "thread">) => (m.thread?.reply_count ?? 0) > 0;
 
 function emptySnapshot(spec: ViewSpec): ViewSnapshot {
   switch (spec.kind) {
@@ -107,11 +105,10 @@ function emptySnapshot(spec: ViewSpec): ViewSnapshot {
     case "task.runs":
       return { kind: "task.runs", taskId: spec.taskId, status: "loading", runs: [], error: null };
     case "run.meta":
-      return { kind: "run.meta", runId: spec.runId, status: "loading", meta: null, error: null };
+      return { ...spec, status: "loading", meta: null, error: null };
     case "run.log":
       return {
-        kind: "run.log",
-        runId: spec.runId,
+        ...spec,
         status: "loading",
         run: null,
         lines: [],
@@ -120,13 +117,14 @@ function emptySnapshot(spec: ViewSpec): ViewSnapshot {
         pageSize: 0,
         generation: null,
         beginning: false,
-        full: false,
+        detached: false,
         finished: false,
         loadingMore: false,
         pruned: false,
         unavailable: null,
         retryable: false,
         error: null,
+        errorStatus: null,
       };
     case "docs.list":
       return { kind: "docs.list", prefix: spec.prefix, status: "loading", docs: [], error: null };

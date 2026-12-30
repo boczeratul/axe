@@ -1,5 +1,5 @@
-import { refWords } from "../../desktop/src/shared/refs";
-import { refView, type ResolvedRef, type RefView } from "../../packages/ui/src/components/ref-view";
+import { refWords } from "@axe-os/client-core";
+import { refView, type ResolvedRef, type RefView } from "@axe-os/client-core";
 
 export type References = Map<string, RefView>;
 

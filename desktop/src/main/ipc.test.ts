@@ -8,7 +8,10 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { CH, MAX_COPY, validate } from "../shared/ipc";
+import { CH, MAX_COPY, validate, type Result } from "../shared/ipc";
+import { LINK_HAS_LOGIN, LINK_TOO_LONG, MAX_WEB_URL } from "../shared/browser";
+import { PageClicks, type MenuChoice } from "./context-menu";
+import type { Original } from "./originals";
 import { DEFAULT_NOTIFICATIONS, DEFAULT_RC } from "../shared/profiles";
 import type { ClientBridge } from "./client/client-bridge";
 import { DraftStore } from "./drafts";
@@ -35,6 +38,7 @@ function setup(serverUrl = "http://127.0.0.1:8790") {
     editMessage: vi.fn(async () => ok),
     pressButton: vi.fn(async () => ok),
     uploadBlob: vi.fn(async () => ok),
+    blobText: vi.fn(async () => ok),
     listMessages: vi.fn(async () => ok),
     listNodes: vi.fn(async () => ok),
     getRuntimes: vi.fn(async () => ok),
@@ -50,15 +54,27 @@ function setup(serverUrl = "http://127.0.0.1:8790") {
   const opened: string[] = [];
   const copied: string[] = [];
   const drafts = new DraftStore(join(mkdtempSync(join(tmpdir(), "axe-ipc-")), "drafts.json"));
+  const menus: string[][] = [];
+  const pick: { id: MenuChoice | null } = { id: null };
+  const taken: { how: string; from: Original }[] = [];
+  const took = { value: { ok: true, value: null } as Result<null> };
+  const clicks = new PageClicks(20);
   registerIpc(
     { handle: (c, fn) => void handlers.set(c, fn), on: (c, fn) => void listeners.set(c, fn) },
-    { mainSender: () => 1, bridge, drafts, profiles: { activator: { state: { activeId: "p1" } } } as unknown as ProfileDeps, app: { rendererFile }, openExternal: async (u) => void opened.push(u), copy: (t) => void copied.push(t) },
+    { mainSender: () => 1, bridge, drafts, profiles: { activator: { state: { activeId: "p1" } } } as unknown as ProfileDeps, app: { rendererFile }, openExternal: async (u) => void opened.push(u), copy: (t) => void copied.push(t), clicks, fetchShown: async () => new Response("shown"), originals: { copyImage: async (from) => (taken.push({ how: "copy", from }), took.value), save: async (from, kind) => (taken.push({ how: `save ${kind}`, from }), took.value) }, menu: async (entries) => (menus.push(entries.map((e) => e?.label ?? "-")), pick.id) },
   );
   const call = (ch: string, frame: unknown, ...args: unknown[]) => handlers.get(ch)!({ sender: { id: 1 }, senderFrame: frame } as never, ...args);
-  return { call, handlers, listeners, bridge, opened, copied, drafts };
+  return { call, handlers, listeners, bridge, opened, copied, drafts, menus, pick, taken, took, clicks };
 }
 
 describe("IPC boundary", () => {
+  it("reads a blob as text only by its sha256", async () => {
+    const { call, bridge } = setup();
+    expect(await call(CH.blobText, APP, "a".repeat(64))).toEqual({ ok: true, value: "called" });
+    for (const bad of ["../api/tasks", "A".repeat(64), "a".repeat(63), 5]) expect(await call(CH.blobText, APP, bad)).toMatchObject({ ok: false, status: 400 });
+    expect(bridge.blobText).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects the right frame URL from an unregistered window", async () => {
     const { handlers, bridge } = setup();
     const reply = await handlers.get(CH.listChats)!({ sender: { id: 2 }, senderFrame: APP } as never);
@@ -208,6 +224,99 @@ describe("IPC boundary", () => {
     for (const u of allowed) expect(await call(CH.openExternal, APP, u), u).toEqual({ ok: true, value: null });
     for (const u of refused) expect(await call(CH.openExternal, APP, u), u).toMatchObject({ ok: false });
     expect(opened).toEqual(allowed);
+  });
+
+  it("opens and mounts a 4,800-character link, and refuses one over the limit in plain words", async () => {
+    const { call, opened } = setup();
+    const long = "https://github.com/compare?q=".padEnd(4800, "x");
+    expect(await call(CH.openExternal, APP, long)).toEqual({ ok: true, value: null });
+    expect(opened).toEqual([long]);
+    expect(validate.browserMount("pane_1", { url: long })[1].url).toBe(long);
+    expect(validate.browserNavigate("pane_1", { url: long })[1].url).toBe(long);
+    const over = long.padEnd(MAX_WEB_URL + 1, "x");
+    expect(await call(CH.openExternal, APP, over)).toEqual({ ok: false, status: 400, error: LINK_TOO_LONG });
+    expect(() => validate.browserMount("pane_1", { url: over })).toThrow(LINK_TOO_LONG);
+    expect(await call(CH.openExternal, APP, "https://user:pw@example.com/")).toEqual({ ok: false, status: 403, error: LINK_HAS_LOGIN });
+  });
+
+  it("shows a link's menu, and copies its address exactly as written", async () => {
+    const { call, opened, copied, menus, pick } = setup("http://axe.hlab");
+    const menu = (link: unknown) => call(CH.linkMenu, APP, link);
+    const link = "https://example.com/\u6587\u4ef6?a=1%26b&q=%E6%96%87";
+    pick.id = "copy";
+    expect(await menu({ url: link })).toEqual({ ok: true, value: { act: "copy" } });
+    const over = "https://example.com/".padEnd(MAX_WEB_URL + 1, "x");
+    for (const l of [{ url: over }, { ref: "task:42" }, { ref: "doc:guides/\u6587.md" }, { ref: "chat:5" }]) await menu(l);
+    expect(copied).toEqual([link, over, "http://axe.hlab/tasks/42", "http://axe.hlab/d/guides/%E6%96%87.md", "chat:5"]);
+    expect(menus[0]).toEqual(["Open", "Open in canvas", "Open in browser", "-", "Copy link"]);
+    expect(menus.at(-1)).toEqual(["Open", "Open in canvas", "-", "Copy reference"]);
+    pick.id = "browser";
+    expect(await menu({ ref: "task:42" })).toEqual({ ok: true, value: { act: "browser" } });
+    expect(await menu({ url: over })).toEqual({ ok: true, value: { act: "browser", error: LINK_TOO_LONG } });
+    expect(await menu({ url: "javascript:alert(1)" })).toMatchObject({ value: { act: "browser", error: expect.stringContaining("only https links") } });
+    expect(opened).toEqual(["http://axe.hlab/tasks/42"]);
+    pick.id = "open";
+    expect(await menu({ url: link })).toEqual({ ok: true, value: { act: "open" } });
+    pick.id = "selected";
+    expect(await menu({ url: link, selected: "some text" })).toEqual({ ok: true, value: null });
+    expect(menus.at(-1)!.slice(0, 2)).toEqual(["Copy", "-"]);
+    expect(copied.at(-1)).toBe("some text");
+    pick.id = null;
+    expect(await menu({ url: link })).toEqual({ ok: true, value: null });
+    expect(await call(CH.linkMenu, { url: "https://evil.example/" }, { url: link })).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it("shows the actions the window names in Axe's own words, and answers the one picked", async () => {
+    const { call, menus, pick, copied } = setup();
+    const menu = (link: unknown) => call(CH.linkMenu, APP, link);
+    pick.id = "delete";
+    expect(await menu({ does: ["delete", "reply"], at: [10.4, 20], url: "https://example.com" })).toEqual({ ok: true, value: { act: "delete" } });
+    expect(menus).toEqual([["Reply", "-", "Delete…"]]);
+    pick.id = null;
+    expect(await menu({ does: ["open"] })).toEqual({ ok: true, value: null });
+    expect(await menu({ does: [] })).toEqual({ ok: true, value: null });
+    expect(menus).toHaveLength(2);
+    for (const bad of [{ does: ["quit"] }, { does: "reply" }, { does: ["open"], at: [1] }, { does: ["open"], at: ["1", 2] }, { does: ["open"], at: [NaN, 2] }]) expect(await menu(bad)).toMatchObject({ ok: false, status: 400 });
+    expect(copied).toEqual([]);
+  });
+
+  it("copies and saves the item that was clicked, and says why it could not", async () => {
+    const { call, taken, took, pick, menus, copied } = setup("http://axe.lan");
+    const menu = (link: unknown) => call(CH.linkMenu, APP, link);
+    const sha = "a".repeat(64);
+    const picture = { ref: `blob:${sha}`, item: { kind: "image", source: `blob:${sha}`, name: "a b.png" } };
+    pick.id = "image";
+    expect(await menu(picture)).toEqual({ ok: true, value: { act: "image" } });
+    pick.id = "save";
+    expect(await menu({ url: "http://axe.lan/d/art/x", item: { kind: "image", source: "/d/art/%E6%96%87%20a.png?version=v2" }, shown: "pane" })).toEqual({ ok: true, value: { act: "save" } });
+    expect(taken).toEqual([
+      { how: "copy", from: { from: "blob", sha256: sha, name: "a b.png" } },
+      { how: "save image", from: { from: "doc", path: "art/\u6587 a.png", version: "v2" } },
+    ]);
+    expect(menus.at(-1)).toEqual(["Copy image", "Save image as…", "Copy link"]);
+    took.value = { ok: false, status: 0, error: "It is no longer on the server." };
+    expect(await menu(picture)).toEqual({ ok: true, value: { act: "save", error: "It is no longer on the server." } });
+    pick.id = "pane";
+    expect(await menu(picture)).toEqual({ ok: true, value: { act: "pane" } });
+    pick.id = "copy";
+    await menu(picture);
+    expect(copied.at(-1)).toMatch(new RegExp(`^http://axe.lan/b/${sha}\\?`));
+    for (const item of [{ kind: "image", source: "https://x.example/a.png" }, { kind: "image", source: "file:///etc/passwd" }, { kind: "page", source: `blob:${sha}` }])
+      expect(await menu({ ...picture, item })).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("a stored page names no picture: without a click there is no menu, copy or save", async () => {
+    const { call, clicks, taken, pick, menus } = setup();
+    const menu = (link: unknown) => call(CH.linkMenu, APP, link);
+    pick.id = "image";
+    expect(await menu({ clicked: true })).toEqual({ ok: true, value: null });
+    expect([menus, taken]).toEqual([[], []]);
+    clicks.put(1, { kind: "image", url: "https://x.example/a.png" });
+    expect(await menu({ clicked: true })).toEqual({ ok: true, value: { act: "image" } });
+    expect(taken).toMatchObject([{ how: "copy", from: { from: "page", url: "https://x.example/a.png" } }]);
+    pick.id = "open";
+    clicks.put(1, { kind: "image", url: "https://x.example/a.png" });
+    expect(await menu({ clicked: true })).toEqual({ ok: true, value: { act: "open", url: "https://x.example/a.png" } });
   });
 
   it("copies text to the system clipboard exactly, for the app's renderer only", async () => {

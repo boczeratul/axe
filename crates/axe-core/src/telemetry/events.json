@@ -567,6 +567,7 @@
       "runtimes.add",
       "runtimes.login",
       "runtimes.check",
+      "runtimes.name",
       "runtimes.retry",
       "runtimes.install",
       "runtimes.upgrade",
@@ -585,6 +586,10 @@
       "setup.undismiss",
       "owner.identities",
       "owner.identity_rm",
+      "pin.list",
+      "pin.add",
+      "pin.set",
+      "pin.rm",
       "label.rename",
       "run.list",
       "run.log",
@@ -634,7 +639,8 @@
       "harness",
       "speech",
       "axe",
-      "tool"
+      "tool",
+      "shell"
     ],
     "route": [
       "/tunnel",
@@ -717,6 +723,7 @@
       "/api/notification-sinks",
       "/api/notifications",
       "/api/owner",
+      "/api/pins",
       "/api/rc",
       "/api/refs",
       "/api/repos",

@@ -7567,8 +7567,13 @@
         "mcp": true
       },
       "query_params": [
-        "limit",
-        "live"
+        "bot",
+        "context",
+        "live",
+        "since",
+        "until",
+        "before",
+        "limit"
       ],
       "mcp_name": "bot_runs",
       "annotations": {
@@ -7581,12 +7586,32 @@
       "input_schema": {
         "additionalProperties": true,
         "properties": {
+          "before": {
+            "description": "Query parameter `before`",
+            "type": "string"
+          },
+          "bot": {
+            "description": "Query parameter `bot`",
+            "type": "string"
+          },
+          "context": {
+            "description": "Query parameter `context`",
+            "type": "string"
+          },
           "limit": {
             "description": "Query parameter `limit`",
             "type": "string"
           },
           "live": {
             "description": "Query parameter `live`",
+            "type": "string"
+          },
+          "since": {
+            "description": "Query parameter `since`",
+            "type": "string"
+          },
+          "until": {
+            "description": "Query parameter `until`",
             "type": "string"
           }
         },
@@ -9171,7 +9196,7 @@
     {
       "id": "bot.tg_retro",
       "kind": "write",
-      "summary": "Send a bot's ask retro card on Telegram",
+      "summary": "Send a bot's ask retro card to its configured destinations",
       "http": {
         "method": "POST",
         "path": "/api/bots/{name}/tg/retro"
@@ -10282,6 +10307,53 @@
       }
     },
     {
+      "id": "runtimes.name",
+      "kind": "write",
+      "summary": "Set a runtime's display name on this node, or clear it with an empty string",
+      "http": {
+        "method": "POST",
+        "path": "/api/runtimes/{name}/name"
+      },
+      "cli": [
+        "runtimes",
+        "name"
+      ],
+      "outlets": {
+        "api": true,
+        "cli": true,
+        "call": true,
+        "mcp": true
+      },
+      "path_params": [
+        "name"
+      ],
+      "mcp_name": "runtimes_name",
+      "annotations": {
+        "title": "runtimes.name",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "name": {
+            "description": "Path parameter `name`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    {
       "id": "runtimes.retry",
       "kind": "write",
       "summary": "Clear a limited or degraded runtime and wake held tasks",
@@ -10997,6 +11069,172 @@
       }
     },
     {
+      "id": "pin.list",
+      "kind": "read",
+      "summary": "The owner's pinned widgets and docs, in order",
+      "http": {
+        "method": "GET",
+        "path": "/api/pins"
+      },
+      "cli": [
+        "pin",
+        "list"
+      ],
+      "outlets": {
+        "api": true,
+        "cli": true,
+        "call": true,
+        "mcp": true
+      },
+      "mcp_name": "pin_list",
+      "annotations": {
+        "title": "pin.list",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    {
+      "id": "pin.add",
+      "kind": "write",
+      "summary": "Pin a widget or doc (`{\"item\", \"size\", \"before\"}`)",
+      "http": {
+        "method": "POST",
+        "path": "/api/pins"
+      },
+      "cli": [
+        "pin",
+        "add"
+      ],
+      "outlets": {
+        "api": true,
+        "cli": true,
+        "call": true,
+        "mcp": true
+      },
+      "mcp_name": "pin_add",
+      "annotations": {
+        "title": "pin.add",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    {
+      "id": "pin.set",
+      "kind": "write",
+      "summary": "Change a pin's size or place (`{\"size\", \"before\"}`)",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/pins/{item}"
+      },
+      "cli": [
+        "pin",
+        "set"
+      ],
+      "outlets": {
+        "api": true,
+        "cli": true,
+        "call": true,
+        "mcp": true
+      },
+      "path_params": [
+        "item"
+      ],
+      "mcp_name": "pin_set",
+      "annotations": {
+        "title": "pin.set",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "item": {
+            "description": "Path parameter `item`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    {
+      "id": "pin.rm",
+      "kind": "destructive",
+      "summary": "Unpin an item (the widget or doc is untouched)",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/pins/{item}"
+      },
+      "cli": [
+        "pin",
+        "rm"
+      ],
+      "outlets": {
+        "api": true,
+        "cli": true,
+        "call": true,
+        "mcp": true
+      },
+      "path_params": [
+        "item"
+      ],
+      "mcp_name": "pin_rm",
+      "annotations": {
+        "title": "pin.rm",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "item": {
+            "description": "Path parameter `item`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    {
       "id": "label.rename",
       "kind": "write",
       "summary": "Rename a label across tasks, bots, goals, services, routines, rules and docs",
@@ -11059,8 +11297,11 @@
       },
       "query_params": [
         "task",
-        "limit",
-        "live"
+        "live",
+        "since",
+        "until",
+        "before",
+        "limit"
       ],
       "mcp_name": "run_list",
       "annotations": {
@@ -11073,6 +11314,10 @@
       "input_schema": {
         "additionalProperties": true,
         "properties": {
+          "before": {
+            "description": "Query parameter `before`",
+            "type": "string"
+          },
           "limit": {
             "description": "Query parameter `limit`",
             "type": "string"
@@ -11081,8 +11326,16 @@
             "description": "Query parameter `live`",
             "type": "string"
           },
+          "since": {
+            "description": "Query parameter `since`",
+            "type": "string"
+          },
           "task": {
             "description": "Query parameter `task`",
+            "type": "string"
+          },
+          "until": {
+            "description": "Query parameter `until`",
             "type": "string"
           }
         },

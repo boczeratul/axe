@@ -21,19 +21,18 @@ import type {
   ViewSpec,
 } from "@axe-os/data-hub";
 import type { CanvasBoxHost } from "../../../shared/canvas/contract";
-import { useNodeRuntimes, type NodeRuntimes } from "./node-runtimes";
+import type { NodeRuntimes } from "@axe-os/client-core";
+import { useNodeRuntimes } from "./node-runtimes";
 import { DoneTracker } from "./pulse-done";
 import { DONE_MS, type Finished, type Samples } from "./pulse-model";
 import { dayKey, DAYS, digestAttention, digestCost, digestHistory, lastDays, taskOwners, type Attention, type Cost, type History } from "./pulse-stats";
-
-export type PulseHost = Pick<CanvasBoxHost, "hub" | "visible" | "onVisibilityChange">;
 
 const REREAD_MS = 600_000;
 /** Enough finished tasks to name the owners of the last two weeks. */
 const DONE_ROWS = 3000;
 
 /** A clock that ticks only while the pane shows. */
-function useShownNow(host: PulseHost): number {
+function useShownNow(host: CanvasBoxHost): number {
   const [visible, setVisible] = useState(() => host.visible);
   const [now, setNow] = useState(() => Date.now());
   useEffect(
@@ -53,7 +52,7 @@ function useShownNow(host: PulseHost): number {
 }
 
 /** Subscribes to one view while mounted. */
-function useView<S extends ViewSpec>(host: PulseHost, spec: S): ViewSnapshotFor<S> | null {
+function useView<S extends ViewSpec>(host: CanvasBoxHost, spec: S): ViewSnapshotFor<S> | null {
   const [snap, setSnap] = useState<ViewSnapshotFor<S> | null>(null);
   const key = JSON.stringify(spec);
   useEffect(() => host.hub.subscribe(JSON.parse(key) as S, (s) => setSnap(s)), [host, key]);
@@ -65,7 +64,7 @@ export type Read<T> = { value: T | null; failed: boolean };
 
 /** Reads a view once per `stamp` and keeps only its digest. */
 function useRead<S extends ViewSpec & { kind: "stats.history" | "stats.attention" | "tasks.list" }, T>(
-  host: PulseHost,
+  host: CanvasBoxHost,
   spec: S,
   stamp: string | number,
   digest: (snap: ViewSnapshotFor<S>) => T | null,
@@ -98,7 +97,7 @@ function useRead<S extends ViewSpec & { kind: "stats.history" | "stats.attention
 }
 
 /** Each node's metrics over the last hour. */
-export function useNodeMetrics(host: PulseHost, nodes: readonly NodeSummary[]): Readonly<Record<string, NodeMetricsSnapshot>> {
+function useNodeMetrics(host: CanvasBoxHost, nodes: readonly NodeSummary[]): Readonly<Record<string, NodeMetricsSnapshot>> {
   const [metrics, setMetrics] = useState<Record<string, NodeMetricsSnapshot>>({});
   const names = JSON.stringify(nodes.map((n) => n.name).sort());
   useEffect(() => {
@@ -145,7 +144,7 @@ export type PulseData = {
   named: boolean;
 };
 
-export function usePulseData(host: PulseHost, bot: string): PulseData {
+export function usePulseData(host: CanvasBoxHost, bot: string): PulseData {
   const now = useShownNow(host);
   const today = dayKey(now);
   const first = useMemo(() => lastDays(new Date(`${today}T12:00:00`).getTime())[0]!, [today]);

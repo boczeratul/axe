@@ -95,7 +95,7 @@ Inside a bot run in an `axe_chat` context, `CHAT` defaults to that chat
 | `axe chat send --thread 812 7 'text'` | Post in the thread on message 812 of chat 7, opened on first use (`--thread-title TITLE` names a new thread; [Threads](#threads)) |
 | `axe chat send --new-thread 7 'text'` | Atomically post a root message in direct chat 7, open its thread, and wake bots only in the thread (`--thread-title TITLE` optional) |
 | `axe chat send ops 'text'` | Send to your chat with bot `ops`, created on first use (how a bot asks another) |
-| `axe chat log 7 --after 812` | Read a chat, oldest first (`--before`, `--limit`, `--json`) |
+| `axe chat log 7 --after 812` | Read a chat, oldest first (`--before`, `--limit`, `--json`); a line starting with `  \| ` continues the message above it |
 | `axe chat edit 7 812 'new text'` | Edit one of your messages (`--buttons`, `--clear-buttons`; with either, the text is optional: `axe chat edit 7 812 --clear-buttons`). Two values are `ID TEXT` (`axe chat edit 812 'new text'` in an `axe_chat` run), or `CHAT ID` with a button flag when the second is a number |
 | `axe chat react 7 812 👍` / `axe chat rm 7 812` | React to a message; delete one of yours (its record is kept) |
 | `axe chat file 7 812` | Download a message's attachment (`812/2` for the second) |
@@ -134,6 +134,8 @@ Bots answering bots are guarded in layers (`post` in `messaging.rs`); a
 message a guard holds back is still stored and shown, with
 `flags.throttled` (why) and `flags.suppressed` (whom); `flags.woke` lists
 whom a message woke. Your messages are never limited or held back.
+`flags.run` on a bot's message is the bot run that wrote it, taken from the
+run's own token; a reader who may not read runs does not get it.
 
 1. A bot never wakes itself.
 2. A bot's message from a run that a message in the chat woke is one hop
@@ -169,7 +171,8 @@ channel when the bot has it; every run learns to ask another bot with
 
 A message's `refs` are typed references to axe primitives: `task:N`,
 `doc:PATH`, `blob:SHA`, `service:NAME`, `tunnel:ID`, `goal:N` (or its name),
-`bot:NAME`, `chat:ID`, `routine:N` and `widget:ID` (a store widget,
+`bot:NAME`, `chat:ID`, `routine:N`, `run:task/N` or `run:bot/N` (a task's or a
+bot's run) and `widget:ID` (a store widget,
 `widgets/ID/manifest.json`; see [Store widgets](desktop.md#store-widgets)).
 They come from `--ref` (checked; a bad
 one is refused) and from the text: `kind:id` words and portal or blob links

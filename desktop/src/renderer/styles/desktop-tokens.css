@@ -2,7 +2,11 @@
  * the Quiet tokens (@axe-os/ui/styles). Like the shared token files, this is
  * the one place in the app literal lengths and colors live (stylelint
  * ignores it). Values follow the accepted design (axe-desktop-app.md §4).
+ * chat-tokens.css holds the ones a phone app shares (generated from
+ * packages/tokens).
  */
+@import "./chat-tokens.css";
+
 :root {
   /* The Shell frame: the chrome strip (--titlebar-height) and the frame
      around the workspace card; a docked companion keeps --frame from it. */
@@ -68,30 +72,39 @@
   --canvas-doc-meta-width: 224px;
   --canvas-doc-body-max: 760px;
   /* Read-only source code viewer inside axe.doc (task 4052).
-     Restrained, WCAG-AA syntax palette in dark & light themes on an inset
-     code surface with quiet tabular line numbers. */
-  --code-bg: #181818;
-  --code-bar-bg: #1c1c1c;
+     an inset code surface with quiet tabular line numbers; its colors are in
+     chat-tokens.css. */
   --code-divider: rgba(255, 255, 255, 0.07);
   --code-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
   --code-bar-height: 34px;
   --code-font-size: 12.5px;
   --code-line-height: 1.58;
-  --code-gutter-fg: #6f7681;
   --code-gutter-gap: 14px;
   --code-gutter-2: 2.2ch;
   --code-gutter-3: 3.1ch;
   --code-gutter-4: 4ch;
   --code-gutter-5: 5ch;
   --code-action-min-width: 56px;
-  --code-syntax-keyword: #c9a0ff;
-  --code-syntax-string: #8fd19e;
-  --code-syntax-number: #f2b880;
-  --code-syntax-comment: #8b949e;
-  --code-syntax-function: #79c0ff;
-  --code-syntax-type: #e5c07b;
-  --code-syntax-attr: #9cdcfe;
-  --code-syntax-meta: #a5b4fc;
+  /* The Terminal pane: its text, and the sixteen colors programs name. */
+  --term-font-size: 13;
+  --term-line-height: 1.25;
+  --term-black: #3a3d42;
+  --term-red: #eda5a0;
+  --term-green: #9bc6ac;
+  --term-yellow: #e5c07b;
+  --term-blue: #79c0ff;
+  --term-magenta: #c9a0ff;
+  --term-cyan: #8fd3d9;
+  --term-white: #d5d7db;
+  --term-bright-black: #8b949e;
+  --term-bright-red: #ffbdb8;
+  --term-bright-green: #b6dfc5;
+  --term-bright-yellow: #f3d79c;
+  --term-bright-blue: #a5d5ff;
+  --term-bright-magenta: #dcc2ff;
+  --term-bright-cyan: #b1e6ea;
+  --term-bright-white: #ffffff;
+  --term-picker-width: 440px;
   /* The traffic lights' room at the chrome strip's start (macOS windowed). */
   --chrome-lights: 84px;
   --chrome-button: 28px;
@@ -150,6 +163,12 @@
   --rail-chevron-size: 12px;
   --rail-thread-dot: 5px;
   --rail-mini-glyph: 12px;
+  /* Where a bot's name starts in its row (border, padding, tile, gap), and
+     where its thread rows start so that their names line up with it: what
+     stands left of a thread's name is border, padding, dot, gap. */
+  --rail-name-inset: calc(1px + var(--space-10px) + var(--monogram-size) + var(--space-10px));
+  --rail-thread-lead: calc(var(--space-1) + var(--rail-thread-dot) + var(--space-1));
+  --rail-thread-inset: calc(var(--rail-name-inset) - var(--rail-thread-lead) - 1px);
   --rail-eye-glyph: 14px;
   --popover-thread-dot: 6px;
   /* Scoped Apple Liquid Glass selection pill tokens (expressive list-selection
@@ -232,13 +251,8 @@
      borderless, one step off the pane in either theme, like a bot bubble. */
   --canvas-inset-bg: var(--surface-1);
   --canvas-inset-hover: var(--surface-hover);
-  /* Message bubbles: solid, one step off the card in either theme. */
-  --bubble-own: var(--surface-3);
-  --bubble-bot: var(--surface-1);
   /* Reply preview: a smaller, dimmer bubble sitting just above its message. */
-  --reply-bubble-bg: #1e1e1e;
-  --reply-bubble-hover: var(--surface-selected);
-  --reply-bubble-border: 1px solid #ffffff0f;
+  --reply-bubble-border: 1px solid var(--reply-bubble-border-color);
   --reply-bubble-radius: var(--radius-sm);
   --reply-bubble-gap: 3px;
   --reply-bubble-max: 360px;
@@ -260,9 +274,9 @@
   --attachment-thumb: 28px;
   --attachment-text-max: 264px;
   --attachment-icon: 16px;
-  /* The working glyph: eight dots orbiting a core, one turn per cycle. */
-  --working-glyph: 12px;
-  --working-cycle: 960ms;
+  /* The working glyph: the Axe mark, one swing per cycle. */
+  --working-glyph: 14px;
+  --working-cycle: 1500ms;
   --send-rise: 10px;
   --arrive-rise: 4px;
   --send-duration: 220ms;
@@ -394,12 +408,8 @@
   --preview-modal-edge: 0 0 0 1px rgba(0, 0, 0, 0.08);
   --preview-modal-shadow: 0 24px 64px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(0, 0, 0, 0.08);
   --preview-modal-scrim: rgba(0, 0, 0, 0.24);
-  --bubble-bot: var(--surface-2);
   --canvas-inset-bg: var(--surface-2);
   --canvas-inset-hover: var(--surface-selected);
-  --reply-bubble-bg: var(--surface-nav);
-  --reply-bubble-hover: var(--surface-selected);
-  --reply-bubble-border: 1px solid #0000000d;
   --composer-border-color: color-mix(in srgb, var(--text-primary) 12%, transparent);
   --composer-border-hover: color-mix(in srgb, var(--text-primary) 18%, transparent);
   --composer-border-focus: color-mix(in srgb, var(--text-primary) 24%, transparent);
@@ -421,19 +431,24 @@
   --settings-nav-selected-border: 1px solid transparent;
   --settings-nav-focus-border: 1px solid rgba(0, 0, 0, 0.16);
   --settings-nav-selected-focus-border: 1px solid rgba(0, 0, 0, 0.24);
-  --code-bg: #f6f6f7;
-  --code-bar-bg: #efefef;
   --code-divider: rgba(0, 0, 0, 0.07);
   --code-edge: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
-  --code-gutter-fg: #767d87;
-  --code-syntax-keyword: #7c3aed;
-  --code-syntax-string: #1a7f37;
-  --code-syntax-number: #9a5000;
-  --code-syntax-comment: #656d76;
-  --code-syntax-function: #0550ae;
-  --code-syntax-type: #953800;
-  --code-syntax-attr: #0a3069;
-  --code-syntax-meta: #4f46e5;
+  --term-black: #24272c;
+  --term-red: #a23f38;
+  --term-green: #35664b;
+  --term-yellow: #7a5a10;
+  --term-blue: #0550ae;
+  --term-magenta: #7c3aed;
+  --term-cyan: #17666e;
+  --term-white: #5c6169;
+  --term-bright-black: #656d76;
+  --term-bright-red: #b4453d;
+  --term-bright-green: #2d7a4f;
+  --term-bright-yellow: #8a6200;
+  --term-bright-blue: #2563c9;
+  --term-bright-magenta: #8b4df0;
+  --term-bright-cyan: #1d7a84;
+  --term-bright-white: #161719;
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {

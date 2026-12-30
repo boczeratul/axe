@@ -10,7 +10,7 @@
 import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ResolvedRef } from "../shared/api-types";
-import { normalizeRef, portalPath, refWords } from "../shared/refs";
+import { normalizeRef, portalPath, refWords } from "@axe-os/client-core";
 import { MockApi, chatOf } from "../test/mock-api";
 import { eventually, mountApp, settle } from "../test/render";
 
@@ -51,6 +51,11 @@ describe("ref words", () => {
     ]);
     expect(portalPath("routine:9")).toBe("/routines/9");
     expect(portalPath("routine:x")).toBeNull();
+  });
+
+  it("name a run by its kind and number, as the server does", () => {
+    expect(["run:task/12", "Run:Bot/034.", "run:12", "run:task/0", "run:task/#12", "run:chat/12", "run:bot/12/3"].map(normalizeRef)).toEqual(["run:task/12", "run:bot/34", null, null, null, null, null]);
+    expect([portalPath("run:task/12"), portalPath("run:bot/34"), portalPath("run:12")]).toEqual(["/tasks?run=12", "/bots?botrun=34", null]);
   });
 
   it("find only stored refs in text", () => {

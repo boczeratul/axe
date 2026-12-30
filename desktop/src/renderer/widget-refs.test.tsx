@@ -11,10 +11,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DocBody } from "../shared/api-types";
 import type { WidgetManifest } from "../shared/canvas/contract";
 import { OPS_PULSE_CONTRACT_FIXTURE } from "../shared/canvas/presets";
-import { storeWidgetManifestPath } from "../shared/canvas/store-widgets";
-import { isValidMentionRef } from "../shared/draft";
+import { isValidMentionRef, normalizeRef, portalPath, storeWidgetManifestPath } from "@axe-os/client-core";
 import type { AxeApi } from "../shared/ipc";
-import { normalizeRef, portalPath } from "../shared/refs";
 import { FakeMic, MockApi } from "../test/mock-api";
 import { eventually } from "../test/render";
 import { App } from "./app";
@@ -65,6 +63,7 @@ describe("widget ref words and links", () => {
     expect(portalPath("widget:axe.chat")).toBeNull();
     expect(parseAppLink(REF)).toEqual({ kind: "widget", id: ID });
     expect(parseAppLink("widget:axe.chat")).toEqual({ kind: "denied", reason: "invalid_target" });
+    expect(parseAppLink("widget:axe.terminal")).toEqual({ kind: "denied", reason: "invalid_target" });
     expect(parseAppLink("widget:Ops")).toEqual({ kind: "denied", reason: "invalid_target" });
     // A pasted portal link to the manifest names the widget; a pinned version stays the doc.
     expect(parseAppLink("http://axe.hlab/d/widgets/ops-pulse/manifest.json", "axe.hlab")).toEqual({ kind: "widget", id: ID });

@@ -30,13 +30,14 @@
  * no runtime that can run work shows "No runtime connected on this Mac"
  * above the chat, with "Connect runtime ↗" to the Portal's Runtimes.
  */
+import { chatTitle } from "@axe-os/client-core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@axe-os/ui";
 import { useCompanionLayout, useWindowSize } from "../companion-motion";
 import { beginResizeDrag, endResizeDrag } from "../resize-drag";
 import { clampRailWidth, clampWidth, executeChatCommand, FULL_RAIL_MIN_WIDTH, focusActiveChatComposer, overlayLayerOpen } from "../hud-store";
 import { chatOwnsKey, trackKeySurface } from "../key-scope";
-import { botsOf, isReadOnly, isThread, unchatted, type Chat, type NewBot } from "../../shared/api-types";
+import { botsOf, isReadOnly, isThread, renameableBot, unchatted, type Chat, type NewBot } from "../../shared/api-types";
 import type { CommandId } from "../../shared/commands";
 import type { SettingsSection } from "../../shared/ipc";
 import { matchChatShortcut } from "../../shared/shortcuts";
@@ -53,7 +54,7 @@ import { useProfiles } from "../profiles";
 import { useConnection } from "../use-connection";
 import { BotPicker } from "./bot-picker";
 import { ChatRail } from "./chat-rail";
-import { chatTitle, ChatSurface } from "./chat-surface";
+import { ChatSurface } from "./chat-surface";
 import { Cmdk } from "./cmdk";
 import { blocking, ConnStateView } from "./conn-state";
 import { createFree, FirstRun } from "./first-run";
@@ -510,10 +511,8 @@ export function Hud({
     (t: Chat) => {
       setPickedThread(t);
       const s = store.getState();
-      if (t.parent_chat_id && s.chatId !== t.parent_chat_id) {
-        s.setChat(t.parent_chat_id);
-      }
-      s.openThread(t.id);
+      if (t.parent_chat_id) s.showChat(t.parent_chat_id, t.id);
+      else s.openThread(t.id);
       if (!isReadOnly(t, me)) s.focusComposer(t.id);
       if (railOverlay) s.setNarrowRailOpen(false);
     },
@@ -699,13 +698,11 @@ export function Hud({
       chat.thread_summary?.total ??
       list.filter((c) => isThread(c) && c.parent_chat_id === chat.id && !c.archived_at && c.last_message != null).length;
     const activeThreadObj = thread && !isThread(chat) && thread.parent_chat_id === chat.id ? thread : null;
-    const bot = botsOf(chat).length === 1 && !isReadOnly(chat, me) ? botsOf(chat)[0] : null;
-    const onRename = bot
-      ? () => {
-          closeTitlePopover(false);
-          setRenaming(bot);
-        }
-      : undefined;
+    const bot = renameableBot(chat, me);
+    const renameBot = (name: string) => {
+      closeTitlePopover(false);
+      setRenaming(name);
+    };
     const titlePopover = titlePopoverOpen ? (
       isFull ? (
         <ScopedThreadPopover
@@ -719,7 +716,7 @@ export function Hud({
             closeTitlePopover(false);
             selectThread(t);
           }}
-          onRename={onRename}
+          onRename={bot ? () => renameBot(bot) : undefined}
           onClose={() => closeTitlePopover(true)}
         />
       ) : (
@@ -748,7 +745,7 @@ export function Hud({
             closeTitlePopover(false);
             store.getState().setCmdk(true);
           }}
-          onRename={onRename}
+          onRenameBot={renameBot}
           onClose={() => closeTitlePopover(true)}
         />
       )
@@ -764,6 +761,7 @@ export function Hud({
         switcherMeta={isFull && activeThreadCount > 0 ? `${activeThreadCount} ${activeThreadCount === 1 ? "thread" : "threads"}` : undefined}
         switcherOpen={titlePopoverOpen}
         switcherRef={titleTriggerRef}
+        onRename={bot ? () => renameBot(bot) : undefined}
         titlePopover={titlePopover}
         draft={threadDraft}
         onOpenThread={handleOpenThread}
@@ -860,6 +858,7 @@ export function Hud({
                       void openBot(botName);
                     }}
                     onSelectThread={selectThread}
+                    onRenameBot={setRenaming}
                     onClose={() => store.getState().setNarrowRailOpen(false)}
                   />
                 </div>
@@ -936,9 +935,7 @@ export function Hud({
                 return;
               }
               if (s.form === "hidden") s.open();
-              s.setChat(i.chat);
-              if (i.thread !== null) s.openThread(i.thread);
-              else if (s.threadId !== null || s.threadDraft !== null) s.closeThread();
+              s.showChat(i.chat, i.thread);
               if (!i.readonly) s.focusComposer(i.thread ?? i.chat);
               return;
             }
@@ -1025,8 +1022,7 @@ export function Hud({
               return;
             }
             if (s.form === "hidden") s.open();
-            s.setChat(i.chat);
-            if (i.thread !== null) s.openThread(i.thread);
+            s.showChat(i.chat, i.thread);
             if (!i.readonly) s.focusComposer(i.thread ?? i.chat);
           }}
         />

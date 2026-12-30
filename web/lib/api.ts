@@ -218,7 +218,7 @@ at: string,
 /**
  * The most asks on the card (1-1000).
  */
-size: number, };
+size: number, delivery: "telegram" | "desktop" | "both", };
 
 export type Rotation = { 
 /**
@@ -1122,6 +1122,17 @@ service: { [key in string]: number },
  * Scheduled (cron) service runs in progress, per owning bot.
  */
 scheduled: { [key in string]: number }, };
+
+export type PinSize = "small" | "wide" | "large";
+
+export type Pin = { 
+/**
+ * `widget:axe.<name>` (built in), `widget:<id>` (from the store) or
+ * `doc:<path>`.
+ */
+item: string, size: PinSize, };
+
+export type PinList = { pins: Array<Pin>, };
 
 export type SearchKind = "bot" | "task" | "doc" | "blob";
 

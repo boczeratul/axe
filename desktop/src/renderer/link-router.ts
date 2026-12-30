@@ -27,32 +27,34 @@
  *   `/d/widgets/<id>/manifest.json`) previews the live widget on a normal
  *   click and mounts it in a pane or new tab on ⌘-click / ⌘⇧-click.
  */
-import type { AxeApi } from "../shared/ipc";
+import { widgetOf, type NamedWidgetId } from "@axe-os/client-core";
+import type { AxeApi, MenuLink } from "../shared/ipc";
 import {
   canonicalOrigin,
   isActiveServerBlobOrigin,
   isControlPlaneLoginUrl,
   isControlPlaneUrl,
+  validateBrowserUrl,
 } from "../shared/browser";
 import type { LinkModifiers, ResourceOpenRef } from "../shared/canvas/contract";
 import { collectPaneIds, hasPane } from "../shared/canvas/split-tree";
-import { isStoreWidgetId, storeWidgetIdFromPath, storeWidgetManifestPath, storeWidgetRef } from "../shared/canvas/store-widgets";
-import { parseRef, portalPath } from "../shared/refs";
+import {
+  isStoreWidgetId,
+  normalizeRef,
+  parseAppLink as parseLink,
+  parseRef,
+  parseRunId,
+  portalPath,
+  storeWidgetIdFromPath,
+  storeWidgetManifestPath,
+  storeWidgetRef,
+  type ParsedAppLink,
+} from "@axe-os/client-core";
 import { loadStoreWidget } from "./canvas/store-widgets";
 import type { HudStore, PaneView } from "./hud-store";
 import type { WorkspaceStoreApi } from "./workspace-store";
 
-const SAFE_EXTERNAL_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 const SHA256_RE = /^[0-9a-f]{64}$/i;
-
-export type ParsedAppLink =
-  | { kind: "anchor"; hash: string }
-  | { kind: "preset"; widgetId: "axe.doc" | "axe.task" | "axe.blob" | "axe.chat" | "axe.browser"; bindings: Record<string, unknown> }
-  | { kind: "bot"; bot: string }
-  | { kind: "widget"; id: string }
-  | { kind: "portal_ref"; ref: string }
-  | { kind: "external"; url: string }
-  | { kind: "denied"; reason: "unsafe_protocol" | "invalid_target" };
 
 /**
  * Extension hook for Phase 2 (`axe.browser`).
@@ -142,7 +144,7 @@ export type AppLinkOptions = {
   name?: string;
   /** Optional thread id forwarded when opening a `chat:` in `axe.chat`. */
   threadId?: number;
-  /** How a `task:` starts, in the preview and in a pane (e.g. on one of its runs). */
+  /** How a `task:` or `run:` starts, in the preview and in a pane (a task on its Runs tab, a run that follows its chat). */
   view?: PaneView;
   /** Optional handler for in-document `#anchor` navigation. */
   onAnchor?: (hash: string) => void;
@@ -150,7 +152,7 @@ export type AppLinkOptions = {
 
 export type DispatchOutcome =
   | { ok: true; action: "anchor"; hash: string }
-  | { ok: true; action: "preview"; kind: "doc" | "task" | "blob" | "browser" | "widget" }
+  | { ok: true; action: "preview"; kind: "doc" | "task" | "run" | "blob" | "browser" | "widget" }
   | { ok: true; action: "chat"; chatId: number; threadId?: number }
   | { ok: true; action: "pane"; paneId: string; position: "fill" | "right" | "bottom" | "reuse"; tabId?: string }
   | { ok: true; action: "external"; url: string }
@@ -160,11 +162,32 @@ export type DispatchOutcome =
   /** Option-open refused by Main's external-link guard (or it failed); `LinkDispatchProvider` tells the user. */
   | { ok: false; reason: "external_refused"; message: string };
 
+/** What a right-clicked link's menu is about: an axe ref, or an address exactly
+ *  as it was written (a Portal path on its server); null for what is no link
+ *  to elsewhere (`#heading`, a picture's own data). */
+export function menuLink(raw: string, serverUrl: string | undefined): MenuLink | null {
+  const target = raw.trim();
+  if (!target || /^(#|data:|axe-blob:)/i.test(target)) return null;
+  if (parseRef(target.replace(/^[a-z]+(?=:)/i, (kind) => kind.toLowerCase()))) {
+    const ref = normalizeRef(target);
+    return ref && !(ref.startsWith("blob:") && !SHA256_RE.test(ref.slice(5))) ? { ref } : null;
+  }
+  return { url: target.startsWith("/") && !target.startsWith("//") ? `${canonicalOrigin(serverUrl) ?? ""}${target}` : target };
+}
+
+/** A web link Axe opens nowhere, whatever was asked for: too long, or with a password in it. */
+export const refusedLink = (target: string): boolean => /^https?:/i.test(target.trim()) && !validateBrowserUrl(target).ok;
+
 /** Whether Option (Alt) sends `target` to the default browser: a full `http(s)` URL
  *  (portal URLs too) or a `tunnel:<id>` ref. Other axe refs open in the app. */
 export function opensInDefaultBrowser(target: string): boolean {
   const t = target.trim();
   return /^https?:\/\//i.test(t) || parseRef(t)?.kind === "tunnel";
+}
+
+async function openOutside(url: string, api: AxeApi): Promise<DispatchOutcome> {
+  const res = await api.openExternal(url);
+  return res.ok ? { ok: true, action: "external", url } : { ok: false, reason: "external_refused", message: res.error };
 }
 
 /** Opens a validated web target in the default browser, leaving canvas and preview alone. */
@@ -184,181 +207,9 @@ async function openInDefaultBrowser(rawTarget: string, parsed: ParsedAppLink, ap
   return ref ? { ok: true, action: "portal", ref } : { ok: true, action: "external", url: url! };
 }
 
-/** Parses a ref string or URL into a canonical app link target. */
+/** Parses a ref string or URL into a canonical app link target (client-core's app-link.ts). */
 export function parseAppLink(rawTarget: string, serverHost?: string, serverUrl?: string): ParsedAppLink {
-  const target = rawTarget.trim();
-  if (!target) return { kind: "denied", reason: "invalid_target" };
-
-  // 1. In-document anchor (`#heading-id`).
-  if (target.startsWith("#")) {
-    return { kind: "anchor", hash: target.slice(1) };
-  }
-
-  // 2. Typed axe ref (`doc:...`, `task:...`, `blob:...`, `chat:...`, etc.).
-  const ref = parseRef(target);
-  if (ref) {
-    switch (ref.kind) {
-      case "doc": {
-        const cleanPath = ref.id.split(/[#?]/)[0].replace(/^\/+/, "");
-        if (!cleanPath) return { kind: "denied", reason: "invalid_target" };
-        return { kind: "preset", widgetId: "axe.doc", bindings: { path: cleanPath } };
-      }
-      case "task": {
-        if (!/^\d+$/.test(ref.id)) return { kind: "denied", reason: "invalid_target" };
-        const taskId = Number(ref.id);
-        if (!Number.isSafeInteger(taskId) || taskId <= 0) return { kind: "denied", reason: "invalid_target" };
-        return { kind: "preset", widgetId: "axe.task", bindings: { taskId } };
-      }
-      case "blob": {
-        if (!SHA256_RE.test(ref.id)) return { kind: "denied", reason: "invalid_target" };
-        return { kind: "preset", widgetId: "axe.blob", bindings: { sha256: ref.id.toLowerCase() } };
-      }
-      case "chat": {
-        const [rawId, search = ""] = ref.id.split("?");
-        if (!/^\d+$/.test(rawId)) return { kind: "denied", reason: "invalid_target" };
-        const chatId = Number(rawId);
-        if (!Number.isSafeInteger(chatId) || chatId <= 0) return { kind: "denied", reason: "invalid_target" };
-        const threadRaw = new URLSearchParams(search).get("thread");
-        const threadId = threadRaw && /^\d+$/.test(threadRaw) ? Number(threadRaw) : undefined;
-        return {
-          kind: "preset",
-          widgetId: "axe.chat",
-          bindings: { chatId, ...(threadId && Number.isSafeInteger(threadId) && threadId > 0 ? { threadId } : {}) },
-        };
-      }
-      case "bot": {
-        if (!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(ref.id)) return { kind: "denied", reason: "invalid_target" };
-        return { kind: "bot", bot: ref.id };
-      }
-      case "tunnel": {
-        if (!/^[a-z0-9][a-z0-9-]*$/i.test(ref.id)) return { kind: "denied", reason: "invalid_target" };
-        return { kind: "preset", widgetId: "axe.browser", bindings: { tunnelId: ref.id } };
-      }
-      case "widget":
-        return isStoreWidgetId(ref.id) ? { kind: "widget", id: ref.id } : { kind: "denied", reason: "invalid_target" };
-      default:
-        return { kind: "portal_ref", ref: `${ref.kind}:${ref.id}` };
-    }
-  }
-
-  // 3. Relative portal path (`/d/<path>`, `/tasks/<id>`, `/b/<sha256>`).
-  if (target.startsWith("/")) {
-    const mapped = parsePortalPathname(target);
-    if (mapped) return mapped;
-    return { kind: "denied", reason: "invalid_target" };
-  }
-
-  // 4. Full URL: enforce protocol allowlist first.
-  let parsed: URL;
-  try {
-    parsed = new URL(target);
-  } catch {
-    return { kind: "denied", reason: "invalid_target" };
-  }
-
-  if (!SAFE_EXTERNAL_PROTOCOLS.has(parsed.protocol)) {
-    return { kind: "denied", reason: "unsafe_protocol" };
-  }
-
-  // Recognize same-host portal links (`http(s)://<serverHost>/d/...`, `/tasks/...`, `/b/...`).
-  if ((parsed.protocol === "http:" || parsed.protocol === "https:") && serverHost) {
-    const normalizedServer = serverHost.replace(/^https?:\/\//i, "").replace(/\/.*$/, "").toLowerCase();
-    if (parsed.host.toLowerCase() === normalizedServer) {
-      const mapped = parsePortalPathname(parsed.pathname + parsed.search);
-      if (mapped) return mapped;
-    }
-  }
-
-  // Recognize active-server blob-host links (`b.<host>` / `b-<host>` serving `/b/<sha256>[/<name>]`).
-  if (serverUrl && isActiveServerBlobOrigin(parsed.toString(), serverUrl)) {
-    const mapped = parsePortalPathname(parsed.pathname + parsed.search);
-    if (mapped?.kind === "preset" && mapped.widgetId === "axe.blob") {
-      return mapped;
-    }
-  }
-
-  return { kind: "external", url: parsed.toString() };
-}
-
-function parsePortalPathname(pathWithQuery: string): ParsedAppLink | null {
-  const [pathname, search = ""] = pathWithQuery.split("?");
-  const params = new URLSearchParams(search);
-
-  // `/d/<doc path>`
-  if (pathname.startsWith("/d/")) {
-    const raw = pathname.slice(3);
-    const decoded = raw
-      .split("/")
-      .filter(Boolean)
-      .map((s) => {
-        try {
-          return decodeURIComponent(s);
-        } catch {
-          return s;
-        }
-      })
-      .join("/");
-    if (!decoded) return null;
-    const version = params.get("version") || undefined;
-    // A link to a widget's manifest names the widget; a pinned version stays the doc.
-    const widgetId = version ? null : storeWidgetIdFromPath(decoded);
-    if (widgetId) return { kind: "widget", id: widgetId };
-    return {
-      kind: "preset",
-      widgetId: "axe.doc",
-      bindings: { path: decoded, ...(version ? { version } : {}) },
-    };
-  }
-
-  // `/tasks/<id>`
-  const taskMatch = /^\/tasks\/(\d+)(?:\/|$)/.exec(pathname);
-  if (taskMatch) {
-    const taskId = Number(taskMatch[1]);
-    if (Number.isSafeInteger(taskId) && taskId > 0) {
-      return { kind: "preset", widgetId: "axe.task", bindings: { taskId } };
-    }
-  }
-
-  // `/b/<sha256>[/<name>]`
-  const blobMatch = /^\/b\/([0-9a-f]{64})(?:\/([^/]+))?/i.exec(pathname);
-  if (blobMatch) {
-    let name: string | undefined;
-    if (blobMatch[2]) {
-      try {
-        name = decodeURIComponent(blobMatch[2]);
-      } catch {
-        name = blobMatch[2];
-      }
-    }
-    return {
-      kind: "preset",
-      widgetId: "axe.blob",
-      bindings: { sha256: blobMatch[1].toLowerCase(), ...(name ? { name } : {}) },
-    };
-  }
-
-  // `/bots/<name>`
-  const botMatch = /^\/bots\/([a-z0-9][a-z0-9-]{0,39})(?:\/|$)/i.exec(pathname);
-  if (botMatch) {
-    return { kind: "bot", bot: botMatch[1] };
-  }
-
-  // `/chats/<id>`
-  const chatMatch = /^\/chats\/(\d+)(?:\/|$)/.exec(pathname);
-  if (chatMatch) {
-    const chatId = Number(chatMatch[1]);
-    if (Number.isSafeInteger(chatId) && chatId > 0) {
-      const threadRaw = params.get("thread");
-      const threadId = threadRaw && /^\d+$/.test(threadRaw) ? Number(threadRaw) : undefined;
-      return {
-        kind: "preset",
-        widgetId: "axe.chat",
-        bindings: { chatId, ...(threadId && Number.isSafeInteger(threadId) && threadId > 0 ? { threadId } : {}) },
-      };
-    }
-  }
-
-  return null;
+  return parseLink(rawTarget, { parseUrl: (url) => new URL(url), serverHost, isBlobHost: (url) => isActiveServerBlobOrigin(url, serverUrl) });
 }
 
 /** Opens a pane via strict manual split override, new workspace tab, or default right-hand auto-split. */
@@ -460,9 +311,7 @@ export function showInMainChat(hud: HudStore, chatId: number, threadId?: number 
   const s = hud.getState();
   s.setPreview(null);
   s.open();
-  s.setChat(chatId);
-  if (threadId) s.openThread(threadId);
-  else if (s.threadId !== null || s.threadDraft !== null) s.closeThread();
+  s.showChat(chatId, threadId || null);
 }
 
 /** Resolves the active profile's canonical Control Plane origin (`scheme://host[:port]`). */
@@ -493,8 +342,8 @@ export function findExistingControlPlanePane(workspace: WorkspaceStoreApi, serve
   return ids.find(matches) ?? null;
 }
 
-/** Bundled read-only overviews with no bindings: one per tab is enough. */
-export type OverviewWidgetId = "axe.tasks" | "axe.cost" | "axe.runs" | "axe.attention" | "axe.services" | "axe.fleet" | "axe.goals" | "axe.pulse";
+/** Built-in widgets that open with no bindings, by name: the overviews, of which one per tab is enough, and Terminal. */
+export type OverviewWidgetId = NamedWidgetId;
 
 export type OpenOverviewOptions = {
   originPaneId?: string | null;
@@ -503,17 +352,16 @@ export type OpenOverviewOptions = {
 };
 
 /**
- * Opens an overview pane (`axe.tasks`, `axe.cost`, `axe.runs`,
- * `axe.attention`, `axe.services`, `axe.fleet`, `axe.goals`, `axe.pulse`):
+ * Opens an overview pane (`axe.tasks`, `axe.pulse`, ...):
  * focuses the one already in the active tab, else splits beside the origin (or fills an empty tab);
- * a split placement or `newTab` always opens a new pane.
+ * a split placement or `newTab` always opens a new pane, and so does Terminal (`axe.terminal`).
  */
 export function openOverview(
   ctx: Pick<AppLinkContext, "workspace" | "hud">,
   widgetId: OverviewWidgetId,
   opts: OpenOverviewOptions = {},
 ): DispatchOutcome {
-  if (!opts.splitPlacement && !opts.newTab) {
+  if (!opts.splitPlacement && !opts.newTab && widgetOf(widgetId)?.overview) {
     const ws = ctx.workspace.getState();
     const existing = ws.root ? collectPaneIds(ws.root).find((id) => ws.panes[id]?.widgetId === widgetId) : undefined;
     if (existing) {
@@ -642,16 +490,13 @@ export async function dispatchAppLink(
     return { ok: true, action: "anchor", hash: parsed.hash };
   }
 
-  if (opts.altKey && opensInDefaultBrowser(rawTarget)) {
+  if (opts.altKey && opensInDefaultBrowser(rawTarget) && !refusedLink(rawTarget)) {
     return openInDefaultBrowser(rawTarget, parsed, ctx.api);
   }
 
   // Explicit external-open or download retains its external/download meaning.
-  if (opts.explicitExternal || opts.download) {
-    if (parsed.kind === "external") {
-      await ctx.api.openExternal(parsed.url);
-      return { ok: true, action: "external", url: parsed.url };
-    }
+  if ((opts.explicitExternal || opts.download) && !refusedLink(rawTarget)) {
+    if (parsed.kind === "external") return openOutside(parsed.url, ctx.api);
     if (parsed.kind === "bot") {
       const botRef = `bot:${parsed.bot}`;
       await ctx.api.openPortal(botRef);
@@ -681,6 +526,8 @@ export async function dispatchAppLink(
           ? `doc:${String(parsed.bindings.path)}`
           : parsed.widgetId === "axe.task"
             ? `task:${String(parsed.bindings.taskId)}`
+            : parsed.widgetId === "axe.run"
+              ? `run:${String(parsed.bindings.source)}/${String(parsed.bindings.runId)}`
             : parsed.widgetId === "axe.blob"
               ? `blob:${String(parsed.bindings.sha256)}`
               : `chat:${String(parsed.bindings.chatId)}`;
@@ -776,6 +623,16 @@ export async function dispatchAppLink(
         });
         return { ok: true, action: "preview", kind: "task" };
       }
+      if (parsed.widgetId === "axe.run") {
+        ctx.hud.getState().setPreview({
+          kind: "run",
+          source: bindings.source === "bot" ? "bot" : "task",
+          runId: Number(bindings.runId),
+          ...(opts.view ? { view: opts.view } : {}),
+          target: rawTarget.trim(),
+        });
+        return { ok: true, action: "preview", kind: "run" };
+      }
       if (parsed.widgetId === "axe.blob") {
         ctx.hud.getState().setPreview({
           kind: "blob",
@@ -803,7 +660,7 @@ export async function dispatchAppLink(
     const opened = openPaneWithPlacement(ctx.workspace, {
       widgetId: parsed.widgetId,
       bindings,
-      view: parsed.widgetId === "axe.task" ? opts.view : undefined,
+      view: parsed.widgetId === "axe.task" || parsed.widgetId === "axe.run" ? opts.view : undefined,
       originPaneId: opts.originPaneId,
       splitPlacement: opts.splitPlacement,
       newTab: opts.newTab,
@@ -827,11 +684,14 @@ export async function dispatchAppLink(
 
   // Ordinary http(s) URL: the Preview Modal, or the bundled `axe.browser` preset in a pane or tab.
   if (parsed.url.startsWith("http:") || parsed.url.startsWith("https:")) {
-    if (openInPreview) {
+    // A link Axe refuses (too long, a password in it) says why in the preview, whatever place was asked for.
+    const refused = refusedLink(rawTarget);
+    if (openInPreview || refused) {
+      const url = refused ? rawTarget.trim() : parsed.url;
       ctx.hud.getState().setPreview({
         kind: "browser",
-        url: parsed.url,
-        target: parsed.url,
+        url,
+        target: url,
       });
       return { ok: true, action: "preview", kind: "browser" };
     }
@@ -861,6 +721,5 @@ export async function dispatchAppLink(
   }
 
   // Non-HTTP safe schemes (e.g. `mailto:`) open via OS handler without mutating workspace layout.
-  await ctx.api.openExternal(parsed.url);
-  return { ok: true, action: "external", url: parsed.url };
+  return openOutside(parsed.url, ctx.api);
 }

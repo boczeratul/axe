@@ -277,6 +277,11 @@ enum Operation {
   OPERATION_TASK_STATES = 257 [(name) = "task.states"];
   OPERATION_RC_RUN = 258 [(name) = "rc.run"];
   OPERATION_RC_ASK = 259 [(name) = "rc.ask"];
+  OPERATION_RUNTIMES_NAME = 260 [(name) = "runtimes.name"];
+  OPERATION_PIN_LIST = 261 [(name) = "pin.list"];
+  OPERATION_PIN_ADD = 262 [(name) = "pin.add"];
+  OPERATION_PIN_SET = 263 [(name) = "pin.set"];
+  OPERATION_PIN_RM = 264 [(name) = "pin.rm"];
 }
 
 // The kind of address a request went to. `:id` stands for whatever was there; the real value is never sent.
@@ -379,6 +384,7 @@ enum Route {
   ROUTE_API_TASKS_STATES = 95 [(name) = "/api/tasks/states"];
   ROUTE_API_BOTS_NAME_SERVICES = 96 [(name) = "/api/bots/:name/services"];
   ROUTE_API_CLAIM = 97 [(name) = "/api/claim"];
+  ROUTE_API_PINS = 98 [(name) = "/api/pins"];
 }
 
 // What a node told or asked its server.
@@ -590,6 +596,13 @@ enum SourceFile {
   SOURCE_FILE_AXE_CORE_RC_WINDOW_RS = 177 [(name) = "axe-core/rc_window.rs"];
   SOURCE_FILE_AXE_CORE_DOC_REPO_RS = 178 [(name) = "axe-core/doc_repo.rs"];
   SOURCE_FILE_AXE_CORE_GIT_RS = 179 [(name) = "axe-core/git.rs"];
+  SOURCE_FILE_AXE_CORE_TUNNEL_SESSION_RS = 180 [(name) = "axe-core/tunnel_session.rs"];
+  SOURCE_FILE_AXE_SERVER_SERVER_TUNNEL_SESSIONS_RS = 181 [(name) = "axe-server/server/tunnel_sessions.rs"];
+  SOURCE_FILE_AXE_TUNNEL_TCP_RS = 182 [(name) = "axe/tunnel_tcp.rs"];
+  SOURCE_FILE_AXE_NODE_PTY_RS = 183 [(name) = "axe-node/pty.rs"];
+  SOURCE_FILE_AXE_TUNNEL_SHELL_RS = 184 [(name) = "axe/tunnel_shell.rs"];
+  SOURCE_FILE_AXE_CORE_PIN_RS = 185 [(name) = "axe-core/pin.rs"];
+  SOURCE_FILE_AXE_SERVICE_PIN_OPS_RS = 186 [(name) = "axe-service/pin_ops.rs"];
 }
 
 // A call from Axe (macOS)'s window to the app's core.
@@ -748,6 +761,12 @@ enum Channel {
   CHANNEL_SET_LAYOUTS = 151 [(name) = "set-layouts"];
   CHANNEL_RC_TOUR = 152 [(name) = "rc-tour"];
   CHANNEL_DOC_COMMENT = 153 [(name) = "doc-comment"];
+  CHANNEL_BLOB_TEXT = 154 [(name) = "blob-text"];
+  CHANNEL_KEEP_REPORT = 155 [(name) = "keep-report"];
+  CHANNEL_ISSUE_REPORT = 156 [(name) = "issue-report"];
+  CHANNEL_LINK_MENU = 157 [(name) = "link-menu"];
+  CHANNEL_TERMINAL = 158;
+  CHANNEL_TERMINAL_EVENT = 159 [(name) = "terminal-event"];
 }
 
 // What you did to the data the window shows.
@@ -1169,6 +1188,36 @@ enum Control {
   CONTROL_RC_QUESTION_DISMISS = 382 [(name) = "rc-question-dismiss"];
   CONTROL_RC_QUESTION_TEXT = 383 [(name) = "rc-question-text"];
   CONTROL_TOUR = 384;
+  CONTROL_RUN_DETAILS = 385 [(name) = "run-details"];
+  CONTROL_RUN_EARLIER = 386 [(name) = "run-earlier"];
+  CONTROL_RUN_FILTER = 387 [(name) = "run-filter"];
+  CONTROL_RUN_LATEST = 388 [(name) = "run-latest"];
+  CONTROL_RUN_NOTICE = 389 [(name) = "run-notice"];
+  CONTROL_RUN_PRESET = 390 [(name) = "run-preset"];
+  CONTROL_RUN_PROMPT = 391 [(name) = "run-prompt"];
+  CONTROL_RUN_PROMPT_CLOSE = 392 [(name) = "run-prompt-close"];
+  CONTROL_RUN_SCROLL = 393 [(name) = "run-scroll"];
+  CONTROL_RUN_START = 394 [(name) = "run-start"];
+  CONTROL_RUN_STATUS = 395 [(name) = "run-status"];
+  CONTROL_RUN_STEP = 396 [(name) = "run-step"];
+  CONTROL_RUN_VIEW = 397 [(name) = "run-view"];
+  CONTROL_BOT_RUN = 398 [(name) = "bot-run"];
+  CONTROL_RUN_ARROW = 399 [(name) = "run-arrow"];
+  CONTROL_REPORT_APART = 400 [(name) = "report-apart"];
+  CONTROL_REPORT_ISSUE = 401 [(name) = "report-issue"];
+  CONTROL_REPORT_OPENED = 402 [(name) = "report-opened"];
+  CONTROL_REPORT_SECURITY = 403 [(name) = "report-security"];
+  CONTROL_BROWSER_COPY_LINK = 404 [(name) = "browser-copy-link"];
+  CONTROL_BROWSER_REFUSED = 405 [(name) = "browser-refused"];
+  CONTROL_LINK_COPY = 406 [(name) = "link-copy"];
+  CONTROL_TERMINAL_LOCAL = 407 [(name) = "terminal-local"];
+  CONTROL_TERMINAL_PRESET = 408 [(name) = "terminal-preset"];
+  CONTROL_TERMINAL_RECONNECT = 409 [(name) = "terminal-reconnect"];
+  CONTROL_TERMINAL_CANCEL = 410 [(name) = "terminal-cancel"];
+  CONTROL_TERMINAL_NODE = 411 [(name) = "terminal-node"];
+  CONTROL_TERMINAL_OWNER = 412 [(name) = "terminal-owner"];
+  CONTROL_TERMINAL_SOURCE = 413 [(name) = "terminal-source"];
+  CONTROL_TERMINAL_SWITCH = 414 [(name) = "terminal-switch"];
 }
 
 // A key chord the app acts on. No other key is looked at.
@@ -1212,6 +1261,8 @@ enum Pane {
   PANE_GOALS = 13;
   PANE_PULSE = 14;
   PANE_CUSTOM = 15;
+  PANE_RUN = 16;
+  PANE_TERMINAL = 17;
 }
 
 // An HTTP method.
@@ -1303,6 +1354,7 @@ enum Program {
   PROGRAM_SPEECH = 9;
   PROGRAM_AXE = 10;
   PROGRAM_TOOL = 11;
+  PROGRAM_SHELL = 12;
 }
 
 // How bad a logged message was.

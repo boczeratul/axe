@@ -73,13 +73,7 @@ pub(crate) fn codex(v: &Value) -> Option<String> {
 pub(crate) fn opencode(v: &Value) -> Option<String> {
     let part = &v["part"];
     Some(match v.get("type")?.as_str()? {
-        "tool_use" => {
-            let name = part["tool"].as_str()?;
-            match tool_arg(&part["state"]["input"]) {
-                Some(arg) => format!("{name}: {arg}"),
-                None => name.to_string(),
-            }
-        }
+        "tool_use" => tool_text(part["tool"].as_str()?, &part["state"]["input"]),
         "text" => format!("says: {}", nonempty(&part["text"])?),
         "reasoning" => format!("thinking: {}", nonempty(&part["text"])?),
         "retry" => format!("retrying: {}", v["error"]["message"].as_str().unwrap_or("")),
@@ -91,13 +85,7 @@ pub(crate) fn opencode(v: &Value) -> Option<String> {
 /// pi --mode json
 pub(crate) fn pi(v: &Value) -> Option<String> {
     Some(match v.get("type")?.as_str()? {
-        "tool_execution_start" => {
-            let name = v["toolName"].as_str()?;
-            match tool_arg(&v["args"]) {
-                Some(arg) => format!("{name}: {arg}"),
-                None => name.to_string(),
-            }
-        }
+        "tool_execution_start" => tool_text(v["toolName"].as_str()?, &v["args"]),
         "message_end" if v["message"]["role"] == "assistant" => {
             let m = &v["message"];
             if m["stopReason"] == "error" {
@@ -131,10 +119,7 @@ pub(crate) fn antigravity(v: &Value) -> Option<String> {
                 "tool" if step["state"] == "ACTIVE" => {
                     let info = &step["tool_info"];
                     let name = info["name"].as_str().or(step["tool_name"].as_str())?;
-                    match tool_arg(&info["parameters"]) {
-                        Some(arg) => format!("{name}: {arg}"),
-                        None => name.to_string(),
-                    }
+                    tool_text(name, &info["parameters"])
                 }
                 "agent_response" => format!("says: {}", nonempty(&step["text_delta"])?),
                 _ => return None,
@@ -154,46 +139,49 @@ fn claude_message(msg: &Value) -> Option<String> {
         .iter()
         .rev()
         .find_map(|c| match c["type"].as_str()? {
-            "tool_use" => {
-                let name = c["name"].as_str()?;
-                Some(match tool_arg(&c["input"]) {
-                    Some(arg) => format!("{name}: {arg}"),
-                    None => name.to_string(),
-                })
-            }
+            "tool_use" => Some(tool_text(c["name"].as_str()?, &c["input"])),
             "text" => nonempty(&c["text"]).map(|t| format!("says: {t}")),
             "thinking" => nonempty(&c["thinking"]).map(|t| format!("thinking: {t}")),
             _ => None,
         })
 }
 
-/// The most descriptive string argument of a tool call.
-fn tool_arg(input: &Value) -> Option<String> {
-    const KEYS: [&str; 9] = [
-        "command",
-        "file_path",
-        "path",
-        "pattern",
-        "url",
-        "query",
-        "skill",
-        "description",
-        "prompt",
-    ];
-    KEYS.iter()
-        .find_map(|k| nonempty(&input[*k]))
+/// A tool call in words: the description its agent gave it, else its name
+/// and its most telling argument (a shell step's raw command).
+fn tool_text(name: &str, input: &Value) -> String {
+    const NAMED: [&str; 6] = ["file_path", "path", "pattern", "url", "query", "skill"];
+    let first = |keys: &[&str]| keys.iter().find_map(|k| nonempty(&input[*k]));
+    let command = first(&["command"]);
+    let named = first(&NAMED).filter(|_| command.is_none());
+    if let (None, Some(description)) = (&named, first(&["description"])) {
+        return description;
+    }
+    match command
+        .or(named)
+        .or_else(|| first(&["prompt"]))
         .or_else(|| input.as_object()?.values().find_map(nonempty))
+    {
+        Some(arg) => format!("{name}: {arg}"),
+        None => name.to_string(),
+    }
 }
 
-/// Nonfatal startup advisory Codex emits as `item.completed`
-/// (`item.type == "error"`) when axe passes `--dangerously-bypass-hook-trust`
-/// for its own bot hooks. Codex attaches no severity field, so match this exact
-/// advisory rather than suppressing `item.type == "error"` broadly.
-const CODEX_HOOK_TRUST_NOTICE: &str =
-    "`--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation.";
-
-fn is_codex_hook_trust_notice(msg: &str) -> bool {
-    msg.trim() == CODEX_HOOK_TRUST_NOTICE
+/// Whether a Codex `item.type == "error"` message is only an advisory about
+/// the user's config or flags. Codex reports those like a failed hook or an
+/// unreachable model, and the `severity: "warning"` it adds from 0.178 on does
+/// not tell them apart either, so go by Codex's own wording; any other text
+/// stays an error. `NOTICES` in packages/client-core/src/transcript-codex.ts
+/// is the same rule.
+fn is_codex_notice(msg: &str) -> bool {
+    let msg = msg.trim();
+    let deprecated = msg
+        .strip_prefix('`')
+        .and_then(|m| m.split_once('`'))
+        .is_some_and(|(name, rest)| !name.is_empty() && rest.starts_with(" is deprecated"));
+    deprecated
+        || msg.starts_with("Under-development features enabled: ")
+        || msg.starts_with("Ignored unsupported project-local config keys in ")
+        || msg == "`--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation."
 }
 
 fn codex_item(item: &Value) -> Option<String> {
@@ -221,7 +209,7 @@ fn codex_item(item: &Value) -> Option<String> {
         ),
         "error" => {
             let msg = item["message"].as_str().unwrap_or("");
-            if is_codex_hook_trust_notice(msg) {
+            if is_codex_notice(msg) {
                 return None;
             }
             format!("error: {msg}")

@@ -13,7 +13,9 @@ npm install --prefix /tmp/vite --no-save vite@8.4.1 &&   # tunnels through a rea
 CI (`.github/workflows/ci.yml`) runs these on pull requests, plus the `web`,
 `desktop` and `electron-e2e` jobs when `scripts/ci_scope.py` says the dashboard
 or Axe Desktop is affected (`electron-e2e`, Desktop against a real `axe`, also
-runs when the crates change); the release gate first builds the dashboard (`web/out`),
+runs when the crates change), and the `mobile` and `mobile-engine` jobs for the
+phone app (its builds for both phones run after the merge, in `mobile.yml`);
+the release gate first builds the dashboard (`web/out`),
 so the same checks run on the embedded dashboard. A pull request runs only the
 Rust tests it can affect, in up to three parallel jobs (`scripts/ci_rust.py`):
 those of the changed crates and every crate that depends on them, or of the
@@ -23,7 +25,8 @@ test and every sequence. A test that starts to read another repository file
 needs an entry in that script's `READERS`; `scripts/test_ci_rust.py` fails
 until it has one. The `rust` job is the result of all of them. Dashboard checks:
 [web/README.md](../../../web/README.md); Desktop checks:
-[desktop/README.md](../../../desktop/README.md).
+[desktop/README.md](../../../desktop/README.md); phone app checks:
+[mobile/README.md](../../../mobile/README.md).
 
 ## Many checkouts on one machine
 
@@ -39,9 +42,11 @@ cap plus one full build (about 9.5 GiB). Wait for the lock when another checkout
 is building (the script prints who holds it); `AXE_TARGET_DIR` overrides are
 refused so checkouts do not create per-task caches. A plain shared
 `CARGO_TARGET_DIR` would hand one checkout another's build; the script's
-header says why and how it prevents that. Copy `axe` out of the shared dir
-before running it outside the script, and point `AXE_BIN` at it for the
-Desktop tests.
+header says why and how it prevents that. Run tests inside
+`scripts/cargo_shared.sh`, and never copy the shared target dir or its set of
+test binaries out of it. When a step needs a single binary outside the script
+(such as `axe` for `AXE_BIN` in the Desktop tests), copy only that binary into
+the run's own temp folder and delete it in the same step or when the test ends.
 
 ## What a release keeps working
 
@@ -129,6 +134,36 @@ message says what to do.
 
 Over a budget, find the cause (a timer, a topic the view does not show, a
 query without an index) before you consider the number.
+
+## Shared packages
+
+`packages/client-core` (the server connection, drafts, refs, what a link opens,
+what search asks and lists, runs and their transcripts, and `WIDGETS`: each
+built-in widget once, as blocks a client draws with its own components) and
+`packages/data-hub` hold what every client shares, so they run on no particular
+platform: no Electron, Next, React Native or Node import, and no browser or
+Node global. The client passes in what its platform provides. The lint rule
+`packages/ui/lint/platform-free.mjs` fails on anything else
+(`npx eslint -c packages/eslint.config.mjs packages`).
+
+`packages/tokens` follows the same rule. `src/source.ts` is the one place the
+shared colors (dark and light), type, spacing, radii and motion are written,
+and `src/icons.ts` the shared icon shapes. After an edit to `source.ts` run
+`npm -w @axe-os/tokens run generate`: it writes the CSS Desktop and the portal
+load (`brand-tokens.css`, `accent-tokens.css` and `role-tokens.css` in
+`packages/ui/src/styles`, `chat-tokens.css` in `desktop/src/renderer/styles`)
+and `src/generated.ts`, the same values as plain numbers and hex colors for a
+client without CSS:
+
+```ts
+import { colors, kindIcons, space, text } from "@axe-os/tokens";
+
+const { textPrimary, bubbleOwn } = colors[dark ? "dark" : "light"];
+```
+
+CI runs `npm run check -w @axe-os/tokens`, which fails when a generated file
+differs from its source. Values one client alone uses (pane widths, the
+terminal's colors) stay in that client.
 
 ## Tagged release gate
 

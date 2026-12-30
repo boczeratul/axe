@@ -4,8 +4,8 @@
  */
 import { contextBridge, ipcRenderer } from "electron";
 import type { ViewPatch } from "@axe-os/data-hub";
-import type { BridgeEvent } from "../shared/frames";
-import { CH, blobUrl, type AppKeyEvent, type AxeApi, type ChatShortcutEvent, type CloseActivePaneCommand, type ConnState, type NewTabCommand, type SelectTabCommand, type SettingsSection, type WindowState } from "../shared/ipc";
+import type { BridgeEvent } from "@axe-os/client-core";
+import { CH, blobUrl, htmlFrameUrl, type AppKeyEvent, type AxeApi, type ChatShortcutEvent, type CloseActivePaneCommand, type ConnState, type NewTabCommand, type SelectTabCommand, type SettingsSection, type WindowState } from "../shared/ipc";
 import type { PairingRequest, ProfilesState } from "../shared/profiles";
 import type { UpdateState } from "../shared/updates";
 import type { BrowserEvent } from "../shared/browser";
@@ -22,6 +22,8 @@ const api: AxeApi = {
   widgetWindows: (profile) => ipcRenderer.invoke(CH.widgetWindows, profile),
   syncWidgetWindow: (...args) => ipcRenderer.send(CH.syncWidgetWindow, ...args),
   onWidgetRequest: (cb) => listen(CH.widgetRequest, cb),
+  terminal: (paneId, call) => ipcRenderer.send(CH.terminal, paneId, call),
+  onTerminal: (cb) => listen(CH.terminalEvent, cb),
   getState: () => ipcRenderer.invoke(CH.getState),
   onState: (cb) => listen<ConnState>(CH.state, cb),
   getWindowState: () => ipcRenderer.invoke(CH.getWindowState),
@@ -98,7 +100,10 @@ const api: AxeApi = {
   docComment: (write) => ipcRenderer.invoke(CH.docComment, write),
   openExternal: (url) => ipcRenderer.invoke(CH.openExternal, url),
   copyText: (text) => ipcRenderer.invoke(CH.copyText, text),
+  linkMenu: (link) => ipcRenderer.invoke(CH.linkMenu, link),
   blobUrl,
+  blobText: (sha256) => ipcRenderer.invoke(CH.blobText, sha256),
+  htmlFrameUrl,
   getProfiles: () => ipcRenderer.invoke(CH.getProfiles),
   onProfiles: (cb) => listen<ProfilesState>(CH.profiles, cb),
   createProfile: (p, activate) => ipcRenderer.invoke(CH.createProfile, p, activate),
@@ -165,10 +170,9 @@ const api: AxeApi = {
     sample: () => ipcRenderer.invoke(CH.privacySample),
     recorded: () => ipcRenderer.invoke(CH.privacyRecorded),
     open: (from) => ipcRenderer.invoke(CH.openReport, from),
-    finish: (report, send) => ipcRenderer.invoke(CH.finishReport, report, send),
-    retry: (code) => ipcRenderer.invoke(CH.retryReport, code),
+    keep: (report) => ipcRenderer.invoke(CH.keepReport, report),
+    issue: (report) => ipcRenderer.invoke(CH.issueReport, report),
     reports: () => ipcRenderer.invoke(CH.listReports),
-    report: (code) => ipcRenderer.invoke(CH.getReport, code),
     remove: (code) => ipcRenderer.invoke(CH.removeReport, code),
     error: (message) => ipcRenderer.send(CH.reportError, message),
     onReport: (cb) => listen<null>(CH.report, () => cb()),
@@ -178,7 +182,9 @@ const api: AxeApi = {
 const widgetApi: Partial<AxeApi> = {
   onWindowWidget: (cb) => listen(CH.windowWidget, cb),
   widgetRequest: (request) => ipcRenderer.send(CH.widgetRequest, request),
+  linkMenu: api.linkMenu,
   ...(!process.argv.includes("--store-widget") && { hubTouch: api.hubTouch }),
+  ...(!process.argv.includes("--store-widget") && { terminal: api.terminal, onTerminal: api.onTerminal }),
   hubSubscribe: api.hubSubscribe,
   hubUnsubscribe: api.hubUnsubscribe,
   hubSetPaused: api.hubSetPaused,

@@ -29,6 +29,7 @@
  * Esc cancels it, and a send clears it (a failed send keeps it).
  */
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { draftKey, sendKeyFor, type SendKey } from "@axe-os/client-core";
 import type { Chat } from "../../shared/api-types";
 import { MentionEditor, type MentionEditorHandle } from "./mention-editor";
 import type { SerializedComposer } from "./mention-schema";
@@ -41,7 +42,6 @@ import {
 } from "./slash-commands";
 import { newKey, unwrap, useAxe } from "../api";
 import {
-  draftContextKey,
   previewOf,
   releaseOwnedPreviews,
   useChatDraft,
@@ -91,6 +91,10 @@ function micError(e: unknown) {
 
 type Pending = PendingAttachment;
 
+/** An attachment's right-click menu (link-menu.ts), once the server has it. */
+const menuOf = (file: Pending, kind: "image" | "file") =>
+  file.status === "ready" && file.att?.sha256 ? { "data-item": kind, "data-link": `blob:${file.att.sha256}`, "data-name": file.name } : {};
+
 /** One attachment in the composer: an image pill opens its local preview; a long paste card can be moved back into the text field; other files show their name. */
 export function AttachmentChip({
   file,
@@ -111,7 +115,7 @@ export function AttachmentChip({
   if (file.pastedText) {
     const { title } = file.pastedText;
     return (
-      <li className={styles.file} data-status={file.status} data-kind="text">
+      <li className={styles.file} data-status={file.status} data-kind="text" {...menuOf(file, "file")}>
         <span className={styles.textIconBox} aria-hidden="true">
           <svg viewBox="0 0 16 16" className={styles.textIcon}>
             <path d="M5 2.5H3.5a1 1 0 0 0-1 1V5M11 2.5h1.5a1 1 0 0 1 1 1V5M5 13.5H3.5a1 1 0 0 1-1-1V11M11 13.5h1.5a1 1 0 0 0 1-1V11M5.5 6.5h5M5.5 9.5h3.5" />
@@ -180,7 +184,7 @@ export function AttachmentChip({
     </>
   );
   return (
-    <li className={styles.file} data-status={file.status} data-kind={isImage ? "image" : "file"}>
+    <li className={styles.file} data-status={file.status} data-kind={isImage ? "image" : "file"} {...menuOf(file, isImage ? "image" : "file")}>
       {onPreview && (isImage || (file.status === "ready" && !!file.att?.sha256)) ? (
         <button data-command="message.send"
           type="button"
@@ -246,7 +250,7 @@ export function Composer({
   const hud = useHudStore();
   const drafts = useDraftStore();
   const profileId = useProfileId();
-  const contextKey = chatId !== null ? draftContextKey(profileId, me, chatId) : null;
+  const contextKey = chatId !== null ? draftKey(profileId, me, chatId) : null;
   const shared = useChatDraft(contextKey);
   const cancelled = useHud((s) => s.cancelRecording);
   // A draft thread's composer takes focus as it opens (task 3826).
@@ -294,7 +298,7 @@ export function Composer({
   const touched = useRef(false);
   const sourceId = useRef(newKey());
   const lastAppliedRev = useRef(0);
-  const localKey = useRef<{ key: string; text: string; reply?: number; atts: string } | null>(null);
+  const localKey = useRef<SendKey | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const [wrappedMultiline, setWrappedMultiline] = useState(false);
   const editor = useRef<MentionEditorHandle>(null);
@@ -598,9 +602,7 @@ export function Composer({
       idempotencyKey = drafts.getState().getOrCreateSendKey(contextKey, sendText, replyTo, atts);
       drafts.getState().setSending(contextKey, true);
     } else {
-      if (!localKey.current || localKey.current.text !== sendText || localKey.current.reply !== replyTo || localKey.current.atts !== atts) {
-        localKey.current = { key: newKey(), text: sendText, reply: replyTo, atts };
-      }
+      localKey.current = sendKeyFor(localKey.current, sendText, replyTo, atts, newKey);
       idempotencyKey = localKey.current.key;
       setLocalSending(true);
     }

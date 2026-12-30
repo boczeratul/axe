@@ -3,6 +3,7 @@
  * Task 4003: Global task/doc/blob discovery in ⌘K, quiet empty-canvas ⌘K hint,
  * and split-to-⌘K placement intent lifecycle.
  */
+import { CMDK_DEBOUNCE_MS, parseResourceSearchQuery } from "@axe-os/client-core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +13,7 @@ import { botOf, chatOf, FakeMic, MockApi, withMockHub } from "../test/mock-api";
 import { composerValue, eventually } from "../test/render";
 import { App } from "./app";
 import { AxeContext } from "./api";
-import { CMDK_DEBOUNCE_MS, Cmdk, parseResourceSearchQuery, type CmdkItem } from "./components/cmdk";
+import { Cmdk, type CmdkItem } from "./components/cmdk";
 import { createHud } from "./hud-store";
 import { createWorkspaceStore } from "./workspace-store";
 
@@ -157,7 +158,7 @@ describe("⌘K global search for tasks, docs, and blobs", () => {
     const opts = screen.getAllByRole("option");
     expect(opts.map((o) => o.getAttribute("data-kind"))).toEqual(["task", "doc", "blob"]);
     expect(opts[0].textContent).toContain("Quantum telemetry rollout");
-    expect(opts[0].textContent).toContain("Task · #501 · in_progress");
+    expect(opts[0].textContent).toContain("Task · #501 · In progress");
     expect(opts[1].textContent).toContain("Quantum Manual");
     expect(opts[1].textContent).toContain("Doc · guides/quantum-manual.md");
     expect(opts[2].textContent).toContain("quantum-trace.log");

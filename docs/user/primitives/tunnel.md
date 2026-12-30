@@ -1,6 +1,6 @@
 ---
 title: "Tunnel"
-description: "A bot's or task's local web app, opened to you on its own host: private (your sign-in) or public."
+description: "A bot's or task's local web app, opened to you on its own host, private or public; a shell on a node; and SSH or any other TCP port of a node, forwarded to your machine."
 ---
 
 A tunnel gives a web app running on the node (a dev server, a dashboard, a
@@ -12,6 +12,11 @@ expires after 24 hours unless extended.
 
 Pages, form posts, downloads and uploads of any size, server-sent events and
 WebSockets (a Vite dev server's hot reload, for one) all pass through.
+
+For SSH, a database or anything else that is not a web page, `axe tunnel tcp`
+forwards a [TCP port](#ssh-and-other-tcp-ports) of a node to your machine
+instead, and `axe shell` opens a [shell](#a-shell-on-a-node) there. The rest of
+this page is about web tunnels.
 
 ## When to use it
 
@@ -42,6 +47,8 @@ digits (never a `-`).
 | `axe tunnel show ID` | One tunnel: visibility, owner, target, expiry, its events (add, extend, close, expire, with who did it), bytes in and out, and its recent requests |
 | `axe tunnel extend ID --ttl 3d` | Keep it open for that long from now |
 | `axe tunnel rm ID` | Close it now |
+| `axe shell --node ID` | Open a [shell](#a-shell-on-a-node) on a node (short for `axe tunnel shell`) |
+| `axe tunnel tcp PORT --node ID --listen 2222` | Forward a [TCP port](#ssh-and-other-tcp-ports) of a node (`--stdio` for SSH) |
 
 The owner is `--task N` or `$AXE_TASK`, else the bot `$AXE_BOT`, so an
 agent's tunnel belongs to the task or bot it runs for. A task's tunnels close
@@ -63,6 +70,97 @@ A [service](service.md) declares its own tunnel with `axe service set NAME
 --command CMD --tunnel PORT` (add `--public` for a public one): named `<bot>-<service>`, open while the service is on, with the same id (and
 address) across restarts, given to the service as `AXE_TUNNEL_URL`. A bot's
 counts toward the bot's open tunnels.
+
+## A shell on a node
+
+```sh
+axe shell --node devbox
+```
+
+opens a shell on the node in your terminal, through the axe server's normal
+address: the node needs no open port and no SSH server. It runs as the node's
+system user, and `axe shell` exits with its exit code.
+
+- **Only you.** It needs your own API key; a bot or a task run is refused, and
+  revoking the key closes the shells it opened.
+- **When it ends.** When you leave it, when the connection is lost (within 90
+  seconds) or after 30 minutes with nothing typed or shown. On Axe Cloud, a
+  session also ends after at most 24 hours and can end earlier during an
+  update. What ran in it ends too: run long work in `tmux` on the node.
+- **How many.** Four at once per node. A node with `shell = false` under
+  `[tunnels]` in its config takes none.
+- **The log** has who, which node, when and how many bytes, never what you type
+  or see.
+
+The shell gets no axe token. With `--owner`, `axe` commands in it act as you:
+
+```sh
+axe shell --node devbox --owner
+```
+
+The token is made for that one shell, stops working when the shell ends (after
+24 hours at the latest) and can do what you can, except create keys, sign-in
+links or bots, connect a bot's chat channel, download a backup, or change who
+has access. While
+the shell is open, bots on that node can usually read it, so leave `--owner`
+off when you do not need it.
+
+Without `--node` it uses the only connected node.
+
+## SSH and other TCP ports
+
+`axe tunnel tcp` reaches a TCP port of a node through the axe server, over its
+normal address: the node needs no open port and the server no `[server]
+domain`. To use SSH, with an SSH server running on the node:
+
+```sh
+ssh -o ProxyCommand='axe tunnel tcp 22 --node devbox --stdio' me@devbox
+```
+
+Or put it in `~/.ssh/config`, and `ssh devbox`, `scp`, `rsync` and editors
+that connect over SSH all use it:
+
+```text
+Host devbox
+  User me
+  ProxyCommand axe tunnel tcp 22 --node %n --stdio
+  HostKeyAlias axe-devbox
+  ServerAliveInterval 60
+```
+
+`%n` is the name after `Host`, here also the node's id in `axe node list`.
+`ServerAliveInterval` keeps a quiet session open: one that moves no byte for
+10 minutes is closed.
+
+SSH looks up the host key under the name after `me@` regardless of
+`ProxyCommand`. If that name already stands for another machine or port in
+`~/.ssh/known_hosts` (for example, a host whose VM runs the node), SSH stops
+with `REMOTE HOST IDENTIFICATION HAS CHANGED`. Give each node its own name
+with `-o HostKeyAlias=axe-devbox` (or `HostKeyAlias axe-devbox` in
+`~/.ssh/config`, or an existing entry such as `[devbox]:2223` if that node's
+key is already saved there), and check the fingerprint on the node with
+`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` before accepting it.
+
+For other programs, `--listen` opens a port on your machine's `127.0.0.1`
+and forwards each connection until you stop it:
+
+```sh
+axe tunnel tcp 5432 --node devbox --listen 5432
+```
+
+- **Only you.** It needs your own API key (`AXE_TOKEN` or the token file). A
+  bot or a task run is refused, and revoking the key closes what it opened.
+- **Which ports.** Any port on the node's loopback, and `HOST:PORT` elsewhere
+  only when the node allows it ([below](#what-a-tunnel-may-reach)). A node
+  with `tcp = false` under `[tunnels]` in its config takes none.
+- **When it ends.** When either side closes, when the connection is lost, or
+  after 10 minutes with no bytes moved. On Axe Cloud, a session lasts at most
+  24 hours and can end earlier during an update: run long work in `tmux` on the
+  node.
+- **How many.** Four connections at once per node, and 16 in all.
+- **The log** has who, which node, when and how many bytes, never the content.
+
+Without `--node` it uses the only connected node.
 
 ## In the web portal
 
@@ -136,8 +234,7 @@ streams the bodies through without holding them:
 Request bodies over 64 MiB get `413`, a tunnel takes 16 requests at once and
 all tunnels 64 (more get `503`), and a request that moves no byte for 60
 seconds, or a WebSocket for 10 minutes, is closed; see `[tunnels]` in the
-[configuration](../reference/config.md). The node needs an `http://` server
-address (`$AXE_SERVER`) for tunnels in this version.
+[configuration](../reference/config.md).
 
 ## What a tunnel may reach
 
@@ -147,7 +244,7 @@ lists it, for example `allow = ["devbox.lan:3000", "10.0.0.0/24"]`. Neither a
 bot nor the server can change that list. The target's name is looked up once
 and the node connects only to the addresses it checked, so a name cannot point
 somewhere else between the check and the connection. The server's own port
-is never a target. A refused target answers `403` with the reason; one that
+and cloud metadata addresses are never a target. A refused target answers `403` with the reason; one that
 is not listening answers `502`.
 
 ## Access log
@@ -158,7 +255,8 @@ who (`owner`: the portal sign-in; `public`: anyone, on a public tunnel) and
 the browser's address. A public tunnel's `add` event says `public`. `axe tunnel show`
 prints the latest 20 and the tunnel's total bytes; `--json` has them all as
 fields. `/metrics` counts tunnel requests under the route `/tunnel`, with
-`axe_tunnel_connections` (in flight) and `axe_tunnel_bytes_total`.
+`axe_tunnel_connections` (in flight) and `axe_tunnel_bytes_total` (by
+`direction` and `protocol`).
 
 ## Signing in
 

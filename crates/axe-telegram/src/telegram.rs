@@ -29,6 +29,7 @@ use crate::bot::{self, MessageWake, NewMessage};
 pub use crate::core::Axe;
 use crate::db::{Actor, Forbidden};
 use crate::notification;
+use crate::notification::notices::Delivery;
 use crate::routing::{self, Account, Routing};
 use crate::runtime_views::Clock;
 use crate::tg_board;
@@ -378,6 +379,26 @@ fn flat(rows: &[Vec<(String, String)>]) -> (Vec<(String, String)>, Vec<usize>) {
     (rows.concat(), rows.iter().map(Vec::len).collect())
 }
 
+/// The full name is in the message. Give a long name its own row, and
+/// prefer the address in "Claude team@example.com" to the tool prefix.
+fn account_button(a: &Account, mark: &str) -> String {
+    let name = a.display();
+    let limit = 16 - mark.len();
+    if name.chars().count() <= limit {
+        return format!("{name}{mark}");
+    }
+    let text = name
+        .split_whitespace()
+        .find(|w| w.contains('@'))
+        .unwrap_or(&name);
+    let mut short: String = text.chars().take(limit).collect();
+    if text.chars().count() > limit {
+        short.pop();
+        short.push('…');
+    }
+    format!("{short}{mark}")
+}
+
 /// The runtimes list (A1): one button per runtime (`!` when it needs the
 /// owner, three a row), Add runtime, Routing and Done; with no runtime, one
 /// login button per tool the node has installed, and Done. A node that does
@@ -405,13 +426,17 @@ fn runtimes_screen(r: &Routing, c: &Clock) -> Screen {
     }
     let mut rows: Vec<Vec<(String, String)>> = r
         .accounts
-        .chunks(3)
+        .chunks(if r.accounts.iter().any(|a| a.display_name.is_some()) {
+            1
+        } else {
+            3
+        })
         .map(|c| {
             c.iter()
                 .map(|a| {
                     let mark = if a.attention() { " !" } else { "" };
                     button(
-                        format!("{}{mark}", routing::display(&a.name)),
+                        account_button(a, mark),
                         format!("{ACCOUNT_BUTTON}{}", a.name),
                     )
                 })
@@ -524,7 +549,7 @@ fn add_screen(r: &Routing) -> Screen {
 /// never logged in is dropped) or Back. A harness with one login (Claude's
 /// `Other provider…`) lists every row it takes and goes Back to its login
 /// methods: a provider key replaces its login.
-fn provider_screen(name: &str, harness: &str, held: &[String], first: bool) -> Screen {
+fn provider_screen(r: &Routing, name: &str, harness: &str, held: &[String], first: bool) -> Screen {
     let h = crate::harness::get(harness);
     let single = h.is_some_and(|h| !h.accumulates());
     let offered: Vec<&crate::provider::Provider> = crate::provider::of_harness(harness)
@@ -544,14 +569,14 @@ fn provider_screen(name: &str, harness: &str, held: &[String], first: bool) -> S
         (false, false) => button("Back", format!("{ACCOUNT_BUTTON}{name}")),
     }]);
     (
-        crate::runtime_views::provider_text(name, harness, first),
+        crate::runtime_views::provider_text(&r.display(name), harness, first),
         fit(rows),
     )
 }
 
 /// Paste provider `id`'s key for runtime `name` of `harness` (O-b): the
 /// sealed form (`Other…`: its base URL and key), or Cancel.
-fn key_screen(name: &str, harness: &str, id: &str) -> Screen {
+fn key_screen(r: &Routing, name: &str, harness: &str, id: &str) -> Screen {
     let anthropic = crate::harness::get(harness).is_some_and(|h| !h.accumulates());
     let custom = crate::provider::get(id).is_some_and(|p| p.custom);
     let label = if custom {
@@ -560,7 +585,7 @@ fn key_screen(name: &str, harness: &str, id: &str) -> Screen {
         "Paste API key"
     };
     (
-        crate::runtime_views::key_text(name, id, anthropic),
+        crate::runtime_views::key_text(&r.display(name), id, anthropic),
         fit(vec![vec![
             button(label, format!("{LOGIN_BUTTON}{name}:api_key:{id}")),
             button("Cancel", format!("{LOGIN_CANCEL}{name}")),
@@ -570,10 +595,10 @@ fn key_screen(name: &str, harness: &str, id: &str) -> Screen {
 
 /// The first screen of a login of runtime `name` of `harness`: its
 /// providers when its logins accumulate (O-a), else its login methods (A4).
-fn first_login_screen(name: &str, harness: &str) -> Screen {
+fn first_login_screen(r: &Routing, name: &str, harness: &str) -> Screen {
     match crate::harness::get(harness).is_some_and(|h| h.accumulates()) {
-        true => provider_screen(name, harness, &[], true),
-        false => login_screen(name, harness),
+        true => provider_screen(r, name, harness, &[], true),
+        false => login_screen(r, name, harness),
     }
 }
 
@@ -592,7 +617,7 @@ fn method_label(method: &str, label: &str) -> String {
 
 /// Log in runtime `name` of `harness` (A4): its methods, `Other provider…`
 /// when it takes a provider-table row's key (C1), then Cancel.
-fn login_screen(name: &str, harness: &str) -> Screen {
+fn login_screen(r: &Routing, name: &str, harness: &str) -> Screen {
     let methods: Vec<(String, String)> = crate::runtime::login_methods(harness)
         .iter()
         .map(|(m, _, label)| button(method_label(m, label), format!("{LOGIN_BUTTON}{name}:{m}")))
@@ -606,7 +631,10 @@ fn login_screen(name: &str, harness: &str) -> Screen {
         rows.push(vec![button(label, format!("{PROVIDER_BUTTON}{name}"))]);
     }
     rows.push(vec![button("Cancel", format!("{LOGIN_CANCEL}{name}"))]);
-    (crate::runtime_views::login_text(name, harness), fit(rows))
+    (
+        crate::runtime_views::login_text(&r.display(name), harness),
+        fit(rows),
+    )
 }
 
 /// An install runs on the node (`/runtimes` Install or Add of a tool it
@@ -625,7 +653,11 @@ fn remove_screen(r: &Routing, a: &Account) -> Screen {
     let rows = vec![
         vec![button("Keep", format!("{ACCOUNT_BUTTON}{}", a.name))],
         vec![button(
-            format!("Remove {}", routing::display(&a.name)),
+            if a.display().chars().count() <= 9 {
+                format!("Remove {}", a.display())
+            } else {
+                "Remove".into()
+            },
             format!("{REMOVE_CONFIRM}{}", a.name),
         )],
     ];
@@ -694,12 +726,16 @@ fn bot_pick_screen(r: &Routing, me: &str, backup: bool, c: &Clock) -> Screen {
         .iter()
         .map(|a| {
             button(
-                routing::display(&a.name),
+                account_button(a, ""),
                 format!("{BOT_CONFIRM_PREFIX}{kind}:{}", a.name),
             )
         })
         .collect();
-    for pair in buttons.chunks(2) {
+    for pair in buttons.chunks(if candidates.iter().any(|a| a.display_name.is_some()) {
+        1
+    } else {
+        2
+    }) {
         rows.push(pair.to_vec());
     }
     if backup && r.bot(me).is_some_and(|b| b.backup.is_some()) {
@@ -780,14 +816,14 @@ fn validate_bot_recovery_target<'a>(
         return Err((
             format!(
                 "{} is no longer available on this node.",
-                routing::display(runtime)
+                r.display(runtime)
             ),
             bot_pick_screen(r, me, backup, c),
         ));
     };
     if !a.healthy {
         return Err((
-            format!("{} is not ready ({}).", routing::display(runtime), a.state),
+            format!("{} is not ready ({}).", r.display(runtime), a.state),
             bot_pick_screen(r, me, backup, c),
         ));
     }
@@ -795,26 +831,20 @@ fn validate_bot_recovery_target<'a>(
     if !backup {
         if b.primary == runtime || resolved_primary == Some(runtime) {
             return Err((
-                format!(
-                    "{me} already uses {} as primary.",
-                    routing::display(runtime)
-                ),
+                format!("{me} already uses {} as primary.", r.display(runtime)),
                 routing_screen(r, me, c),
             ));
         }
     } else {
         if b.primary == runtime || resolved_primary == Some(runtime) {
             return Err((
-                format!(
-                    "{} is already {me}'s primary runtime.",
-                    routing::display(runtime)
-                ),
+                format!("{} is already {me}'s primary runtime.", r.display(runtime)),
                 bot_pick_screen(r, me, backup, c),
             ));
         }
         if b.backup.as_deref() == Some(runtime) {
             return Err((
-                format!("{me} already uses {} as backup.", routing::display(runtime)),
+                format!("{me} already uses {} as backup.", r.display(runtime)),
                 routing_screen(r, me, c),
             ));
         }
@@ -1300,6 +1330,9 @@ pub struct Gateway {
     /// method), by runtime. That login's result card goes there instead of
     /// through the ops bot ([`Gateway::runtime_alert`]).
     logins: Mutex<HashMap<String, Login>>,
+    /// Serialize a card's creation and presses so simultaneous edits cannot
+    /// restore a stale keyboard after a dismissal on the other channel.
+    retros: Mutex<HashMap<String, Arc<Mutex<()>>>>,
 }
 
 /// What a `getUpdates` may take beyond its long poll.
@@ -1536,6 +1569,7 @@ impl Gateway {
             store: std::sync::OnceLock::new(),
             service: std::sync::OnceLock::new(),
             logins: Mutex::new(HashMap::new()),
+            retros: Mutex::default(),
         }
     }
 
@@ -1879,6 +1913,17 @@ impl Gateway {
         Ok(())
     }
 
+    // Only serialize actions on the same bot. An edit waiting on the
+    // Telegram API must not hold up a different bot's Desktop card.
+    fn retro_lock(&self, name: &str) -> Arc<Mutex<()>> {
+        self.retros
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(name.into())
+            .or_default()
+            .clone()
+    }
+
     /// Sends each bot's retro card at its own slots (`bots.retro`, read
     /// from the store on every tick), once per slot and bot: not when that
     /// bot's retro is off, not when its retro card already went out since
@@ -1888,10 +1933,17 @@ impl Gateway {
     fn retro_loop(&self, store: &dyn Axe) {
         let mut tried: HashMap<String, i64> = HashMap::new();
         while !store.stopping() {
-            for name in self.names() {
+            let schedules = store.retro_schedules().unwrap_or_else(|e| {
+                axe_core::warn!("retro schedules: {e:#}");
+                Vec::new()
+            });
+            for (name, cfg) in schedules {
+                if !cfg.on || (cfg.delivery == Delivery::Telegram && self.bot(&name).is_err()) {
+                    continue;
+                }
                 let mut t = tried.get(&name).copied();
                 job(Job::TelegramRetro, || {
-                    if let Err(e) = self.retro_tick(store, &name, &mut t) {
+                    if let Err(e) = self.retro_tick(store, &name, &cfg, &mut t) {
                         axe_core::warn!("telegram: bot {name}: retro: {e:#}");
                     }
                 });
@@ -1906,56 +1958,56 @@ impl Gateway {
         }
     }
 
-    fn retro_tick(&self, store: &dyn Axe, name: &str, tried: &mut Option<i64>) -> Result<()> {
-        // The bot exists once it was created; until then, try again.
-        let Some(bot_val) = self
-            .dispatch(
-                &axe_service::ops::bot::SHOW,
-                &[("name", name)],
-                &[],
-                json!({}),
-            )
-            .ok()
-        else {
-            return Ok(());
-        };
-        let cfg: ask::RetroConfig = serde_json::from_value(bot_val["retro"].clone())
-            .ok()
-            .unwrap_or_default();
-        if !cfg.on {
-            return Ok(());
-        }
+    fn retro_tick(
+        &self,
+        store: &dyn Axe,
+        name: &str,
+        cfg: &ask::RetroConfig,
+        tried: &mut Option<i64>,
+    ) -> Result<()> {
         let (at, every) = (cfg.offset(), cfg.period());
         let now = now();
         let Some(slot) = ask::retro_due(now, at, every, None, *tried) else {
             return Ok(());
         };
+        let lock = self.retro_lock(name);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         // The card before this slot, left open with ratings on it: its
         // bot gets the wake now, once per card. A failure here does not
         // hold up the new card.
         if let Err(e) = self.retro_wake_open(store, name, slot) {
             axe_core::warn!("telegram: bot {name}: retro wake: {e:#}");
         }
-        let last = store.last_retro(name)?;
-        if ask::retro_due(now, at, every, last, *tried).is_none() {
+        let opts = SendOpts {
+            chat: (cfg.delivery != Delivery::Desktop && self.reaches_owner(name))
+                .then(|| self.owner()),
+            ..Default::default()
+        };
+        if let Some(last) = store.previous_retro(name, None)?.filter(|m| m.sent >= slot) {
+            // A restart or send failure can fall between the two writes.
+            // Finish the missing copy from the original page and ratings.
+            let card = &last.flags["retro"];
+            if cfg.delivery == Delivery::Both
+                && last.chat.is_some()
+                && card["mirror"] == true
+                && card["dismissed"] != true
+                && store.desktop_retro(last.id)?.1.telegram.is_none()
+            {
+                let items: Vec<ask::RetroItem> = serde_json::from_value(card["items"].clone())?;
+                let r = ask::render_retro(
+                    &items,
+                    card["more"].as_u64().unwrap_or(0) as usize,
+                    &serde_json::from_value(card["ratings"].clone())?,
+                    card["page"].as_u64().unwrap_or(0) as usize,
+                    Some(name),
+                    ask::card_every(card),
+                );
+                self.send_retro_page(store, name, &opts, &r, json!({"desktop":last.id}))?;
+            }
             *tried = Some(slot);
             return Ok(());
         }
-        // The owner's private chat when the bot may write there.
-        let chat = self
-            .bot(name)?
-            .chats()
-            .contains(&self.owner())
-            .then_some(self.owner());
-        let v = self.send_retro(
-            store,
-            name,
-            &SendOpts {
-                chat,
-                ..SendOpts::default()
-            },
-            None,
-        )?;
+        let v = self.deliver_retro(store, name, &opts, None, cfg)?;
         *tried = Some(slot);
         if v["sent"] == true {
             axe_core::info!(
@@ -2802,6 +2854,7 @@ impl Gateway {
                 }
             }
         };
+        let r = store.routing(node)?;
         let mut retried = false;
         let deferred_answer = matches!(
             press,
@@ -2813,7 +2866,7 @@ impl Gateway {
             RuntimePress::Check(name) => Some(match store.runtime_check(name) {
                 Ok(()) => {
                     self.login_started(name, &b.name(), chat);
-                    format!("Checking {}…", routing::display(name))
+                    format!("Checking {}…", r.display(name))
                 }
                 Err(e) => format!("The check did not start: {e:#}")
                     .chars()
@@ -2825,7 +2878,7 @@ impl Gateway {
                     retried = true;
                     format!(
                         "{} is ok again; woke {} held task(s)",
-                        routing::display(name),
+                        r.display(name),
                         woken.len()
                     )
                 }
@@ -2841,7 +2894,6 @@ impl Gateway {
         }
         let me = b.name();
         let clock = Clock::new(&store.bot_timezone(&me).unwrap_or_default(), now());
-        let r = store.routing(node)?;
         let raw = |name: &str| -> Option<Value> {
             store.runtimes(node)["runtimes"]
                 .as_array()
@@ -2903,16 +2955,17 @@ impl Gateway {
                                 let fresh = store.routing(node)?;
                                 let toast_msg = match (backup, target) {
                                     (false, Some(rt)) => {
-                                        format!("Primary set to {}.", routing::display(rt))
+                                        format!("Primary set to {}.", fresh.display(rt))
                                     }
                                     (true, Some(rt)) => {
-                                        format!("Backup set to {}.", routing::display(rt))
+                                        format!("Backup set to {}.", fresh.display(rt))
                                     }
                                     (true, None) => "Backup cleared.".into(),
                                     (false, None) => "Updated.".into(),
                                 };
                                 answer(Some(&toast_msg));
                                 let head = crate::runtime_views::bot_switched_text(
+                                    &fresh,
                                     &me,
                                     backup,
                                     target,
@@ -2951,7 +3004,7 @@ impl Gateway {
                     self.login_started(&name, &me, chat);
                     match r.not_installed.iter().any(|h| h == harness) {
                         true => installing_screen(harness),
-                        false => first_login_screen(&name, harness),
+                        false => first_login_screen(&r, &name, harness),
                     }
                 }
                 Err(e) => {
@@ -2974,7 +3027,7 @@ impl Gateway {
                 let harness = raw(name)
                     .and_then(|r| r["harness"].as_str().map(String::from))
                     .unwrap_or_default();
-                first_login_screen(name, &harness)
+                first_login_screen(&r, name, &harness)
             }
             RuntimePress::Providers(name) => match raw(name) {
                 Some(rt) => {
@@ -2985,7 +3038,7 @@ impl Gateway {
                         .flatten()
                         .filter_map(|p| p["id"].as_str().map(String::from))
                         .collect();
-                    provider_screen(name, harness, &held, rt["pending"] == true)
+                    provider_screen(&r, name, harness, &held, rt["pending"] == true)
                 }
                 None => runtimes_screen(&r, &clock),
             },
@@ -2993,7 +3046,7 @@ impl Gateway {
                 let harness = raw(name)
                     .and_then(|r| r["harness"].as_str().map(String::from))
                     .unwrap_or_default();
-                key_screen(name, &harness, provider)
+                key_screen(&r, name, &harness, provider)
             }
             RuntimePress::Login(name, method, provider) => {
                 let text = match store.runtime_login(&me, name, method, provider) {
@@ -3001,10 +3054,7 @@ impl Gateway {
                         self.login_started(name, &me, chat);
                         text
                     }
-                    Err(e) => format!(
-                        "The login of {} did not start: {e:#}",
-                        routing::display(name)
-                    ),
+                    Err(e) => format!("The login of {} did not start: {e:#}", r.display(name)),
                 };
                 (text, vec![vec![button("Back", RUNTIMES_BUTTON)]])
             }
@@ -3030,10 +3080,11 @@ impl Gateway {
                 let primaries = r.primary_of(name).len();
                 match store.runtime_remove(name) {
                     Ok(_) => {
+                        let label = r.display(name);
                         let mut r = r.clone();
                         r.accounts.retain(|a| a.name != name);
                         let (text, rows) = runtimes_screen(&r, &clock);
-                        let head = crate::runtime_views::removed_text(name, primaries);
+                        let head = crate::runtime_views::removed_text(&label, primaries);
                         (format!("{head}\n\n{text}"), rows)
                     }
                     Err(e) => {
@@ -3511,107 +3562,137 @@ impl Gateway {
         data: &str,
         query: Option<&str>,
     ) -> Result<bool> {
-        let Some(stored) = store.message_at(&b.name(), chat, tg_msg)? else {
+        let name = b.name();
+        let Some(stored) = store.message_at(&name, chat, tg_msg)? else {
             return Ok(false);
         };
         if !stored.flags["retro"].is_object() {
             return Ok(false);
         }
-        let items: Vec<ask::RetroItem> =
-            serde_json::from_value(stored.flags["retro"]["items"].clone()).unwrap_or_default();
-        let more = stored.flags["retro"]["more"].as_u64().unwrap_or(0) as usize;
-        let every = ask::card_every(&stored.flags["retro"]);
-        let ids: Vec<String> = items.iter().map(|i| i.ask.clone()).collect();
-        let press = ask::Press::parse(data);
-        if stored.flags["dismissed"] == true {
-            self.toast(b, query, "This retro was dismissed");
-            return Ok(true);
-        }
-        if press == Some(ask::Press::Dismiss) {
-            // Closes the card: no keyboard, so it is not open, and the inbox
-            // pass unpins it if it was pinned. Its asks stay as they are.
-            let rated = store.ratings(&ids)?;
-            let text = ask::dismissed_retro(&items, &rated, Some(&b.name()), every);
-            if let Err(e) = self.edit(store, &b.name(), stored.id, Some(&text), false, None, &[]) {
-                axe_core::warn!("telegram: bot {}: retro card: {e:#}", b.name());
+        let lock = self.retro_lock(&name);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let card = if let Some(id) = stored.flags["retro"]["desktop"].as_i64() {
+            store.desktop_retro(id)?.1
+        } else {
+            ask::SentRetro {
+                id: stored.id,
+                sent: bot::epoch_of(&stored.at).unwrap_or_else(now),
+                chat: None,
+                telegram: Some(stored.id),
+                flags: stored.flags,
             }
-            store.set_flag(stored.id, "$.dismissed", json!(true))?;
-            retro_closed(
-                self.service()?,
-                &b.name(),
-                &stored,
-                every,
-                rated.len(),
-                false,
-            )?;
-            self.toast(b, query, "Dismissed; unrated asks stay unrated");
-            return Ok(true);
+        };
+        let toast = self
+            .apply_retro(store, &name, actor, card, data)
+            .unwrap_or_else(|e| format!("Not rated: {e:#}"));
+        self.toast(b, query, &toast);
+        Ok(true)
+    }
+
+    /// The chat service has verified the owner and message. Reload under
+    /// the same lock as Telegram callbacks before touching its ratings.
+    pub fn desktop_press(
+        &self,
+        store: &dyn Axe,
+        name: &str,
+        id: i64,
+        data: &str,
+        actor: &Actor,
+    ) -> Result<()> {
+        let lock = self.retro_lock(name);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let (sender, card) = store.desktop_retro(id)?;
+        anyhow::ensure!(name == sender, "retro sender changed");
+        self.apply_retro(store, name, actor, card, data)?;
+        Ok(())
+    }
+
+    fn apply_retro(
+        &self,
+        store: &dyn Axe,
+        name: &str,
+        actor: &Actor,
+        card: ask::SentRetro,
+        data: &str,
+    ) -> Result<String> {
+        let mut retro = card.flags["retro"].clone();
+        if card.flags["dismissed"] == true || retro["dismissed"] == true {
+            return Ok("This retro was dismissed".into());
         }
+        let items: Vec<ask::RetroItem> = serde_json::from_value(retro["items"].clone())?;
+        let more = retro["more"].as_u64().unwrap_or(0) as usize;
+        let every = ask::card_every(&retro);
+        let ids: Vec<String> = items.iter().map(|i| i.ask.clone()).collect();
+        let pages = items.len().div_ceil(ask::RETRO_PAGE);
+        let press = ask::Press::parse(data);
+        let dismissed = press == Some(ask::Press::Dismiss);
         let (toast, page) = match press {
+            Some(ask::Press::Dismiss) => ("Dismissed; unrated asks stay unrated".into(), 0),
             Some(ask::Press::Item(a, rating)) if ids.contains(&a) => {
-                match self.dispatch(
+                self.dispatch(
                     &axe_service::ops::ask::RATE,
                     &[("id", &a)],
                     &[],
-                    actor_body(actor, json!({"rating": rating})),
-                ) {
-                    Ok(_) => (format!("Rated: {rating}"), Some(ask::page_of(&items, &a))),
-                    // An ask gone since the card was sent (a card its bot
-                    // settled): nothing to rate.
-                    Err(e) => (format!("Not rated: {e:#}"), None),
-                }
+                    actor_body(actor, json!({"rating":rating})),
+                )?;
+                (format!("Rated: {rating}"), ask::page_of(&items, &a))
             }
-            Some(ask::Press::Page(p)) => (format!("Page {}", p + 1), Some(p)),
-            // Accept the shown recommendations of the page's unrated asks.
-            Some(ask::Press::Accept(p)) => {
-                let ask_ids: Vec<String> = ask::page_items(&items, p)
-                    .iter()
-                    .map(|i| i.ask.clone())
-                    .collect();
+            Some(ask::Press::Page(p)) if p < pages => (format!("Page {}", p + 1), p),
+            Some(ask::Press::Accept(p)) if p < pages => {
+                let ask_ids: Vec<_> = ask::page_items(&items, p).iter().map(|i| &i.ask).collect();
                 let out = self.dispatch(
                     &axe_service::ops::ask::ACCEPT,
                     &[],
                     &[],
-                    actor_body(actor, json!({"asks": ask_ids})),
+                    actor_body(actor, json!({"asks":ask_ids})),
                 )?;
-                let n = out["accepted"].as_u64().unwrap_or(0) as usize;
-                let toast = match n {
+                let toast = match out["accepted"].as_u64().unwrap_or(0) {
                     0 => "Nothing left to accept on this page".to_string(),
                     1 => "Accepted 1 rec".to_string(),
                     n => format!("Accepted {n} recs"),
                 };
-                (toast, Some(p))
+                (toast, p)
             }
-            _ => ("Not an item on this card".to_string(), None),
+            _ => return Ok("Not an item on this card".into()),
         };
-        if let Some(page) = page {
-            let rated = store.ratings(&ids)?;
-            // The last item rated closes the card: its bot reads the ratings.
-            if !items.is_empty() && items.iter().all(|i| rated.contains_key(&i.ask)) {
-                retro_closed(
-                    self.service()?,
-                    &b.name(),
-                    &stored,
-                    every,
-                    rated.len(),
-                    false,
-                )?;
+        let rated = store.ratings(&ids)?;
+        let mut r = ask::render_retro(&items, more, &rated, page, Some(name), every);
+        if dismissed {
+            r.text = ask::dismissed_retro(&items, &rated, Some(name), every);
+            r.rows.clear();
+        }
+        if let Some(chat) = card.chat {
+            retro["ratings"] = json!(rated);
+            retro["page"] = json!(page);
+            retro["dismissed"] = json!(dismissed);
+            store.update_retro(
+                self.service()?.chat_sink().as_ref(),
+                chat,
+                card.id,
+                &r.text,
+                &retro,
+            )?;
+        }
+        if let Some(id) = card.telegram {
+            if dismissed {
+                store.set_flag(id, "$.dismissed", json!(true))?;
             }
-            let r = ask::render_retro(&items, more, &rated, page, Some(&b.name()), every);
             if let Err(e) = self.edit(
                 store,
-                &b.name(),
-                stored.id,
+                name,
+                id,
                 Some(&r.text),
                 false,
-                Some(&r.buttons),
+                (!dismissed).then_some(r.buttons.as_slice()),
                 &r.rows,
             ) {
-                axe_core::warn!("telegram: bot {}: retro card: {e:#}", b.name());
+                axe_core::warn!("telegram: bot {name}: retro card: {e:#}");
             }
         }
-        self.toast(b, query, &toast);
-        Ok(true)
+        if dismissed || rated.len() == items.len() {
+            retro_closed(self.service()?, name, &card, every, rated.len(), false)?;
+        }
+        Ok(toast)
     }
 
     /// Answers callback query `query` (if any) with a short toast. Best
@@ -3632,21 +3713,21 @@ impl Gateway {
     /// if the owner rated some of it but never closed it, wakes the bot
     /// (once per card, the same wake a close queues).
     fn retro_wake_open(&self, store: &dyn Axe, name: &str, slot: i64) -> Result<()> {
-        let Some((id, _, items, dismissed)) = store.previous_retro(name, slot)? else {
+        let Some(card) = store.previous_retro(name, Some(slot))? else {
             return Ok(());
         };
-        if dismissed {
+        let retro = &card.flags["retro"];
+        if card.flags["dismissed"] == true || retro["dismissed"] == true {
             return Ok(());
         }
-        let ids: Vec<String> = items.iter().map(|i| i.ask.clone()).collect();
+        let items: Vec<ask::RetroItem> = serde_json::from_value(retro["items"].clone())?;
+        let ids: Vec<_> = items.iter().map(|i| i.ask.clone()).collect();
         let rated = store.ratings(&ids)?.len();
-        let stored = store.message(name, id)?;
-        let every = ask::card_every(&stored.flags["retro"]);
         retro_closed(
             self.service()?,
             name,
-            &stored,
-            every,
+            &card,
+            ask::card_every(retro),
             rated,
             rated < items.len(),
         )
@@ -3679,36 +3760,80 @@ impl Gateway {
         o: &SendOpts,
         limit: Option<usize>,
     ) -> Result<Value> {
-        self.bot(name)?;
-        let every = self
-            .dispatch(
-                &axe_service::ops::bot::SHOW,
-                &[("name", name)],
-                &[],
-                json!({}),
-            )
-            .ok()
-            .and_then(|v| serde_json::from_value::<ask::RetroConfig>(v["retro"].clone()).ok())
-            .unwrap_or_default()
-            .period();
+        let lock = self.retro_lock(name);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let bot = self.dispatch(
+            &axe_service::ops::bot::SHOW,
+            &[("name", name)],
+            &[],
+            json!({}),
+        )?;
+        let cfg = serde_json::from_value(bot["retro"].clone())?;
+        self.deliver_retro(store, name, o, limit, &cfg)
+    }
+
+    fn deliver_retro(
+        &self,
+        store: &dyn Axe,
+        name: &str,
+        o: &SendOpts,
+        limit: Option<usize>,
+        cfg: &ask::RetroConfig,
+    ) -> Result<Value> {
+        if cfg.delivery == Delivery::Telegram {
+            self.bot(name)?;
+        }
         let r = self.retro_of(store, name, limit)?;
         if r.items.is_empty() {
             return Ok(json!({"sent": false, "text": r.text}));
         }
+        let mut card = json!({"items":r.items,"more":r.more,"every":cfg.period()});
+        let telegram = cfg.delivery == Delivery::Telegram
+            || (cfg.delivery == Delivery::Both && self.bot(name).is_ok());
+        let desktop = if cfg.delivery != Delivery::Telegram {
+            card["mirror"] = json!(telegram);
+            card["page"] = json!(0);
+            card["page_size"] = json!(ask::RETRO_PAGE);
+            card["ratings"] = json!({});
+            Some(store.post_retro(
+                self.service()?.chat_sink().as_ref(),
+                name,
+                &r.text,
+                card.clone(),
+            )?)
+        } else {
+            None
+        };
+        let id = if telegram {
+            let flags = desktop.map_or(card, |id| json!({"desktop": id}));
+            let sent = self.send_retro_page(store, name, o, &r, flags)?;
+            desktop.unwrap_or(sent)
+        } else {
+            desktop.context("retro card was not recorded")?
+        };
+        Ok(json!({"sent": true, "id": id, "items": r.items.len(), "more": r.more}))
+    }
+
+    fn send_retro_page(
+        &self,
+        store: &dyn Axe,
+        name: &str,
+        opts: &SendOpts,
+        page: &ask::Retro,
+        flags: Value,
+    ) -> Result<i64> {
         let opts = SendOpts {
-            buttons: r.buttons.clone(),
-            rows: r.rows.clone(),
+            buttons: page.buttons.clone(),
+            rows: page.rows.clone(),
             html: false,
             task: None,
-            retro: Some(json!({"items": r.items, "more": r.more, "every": every})),
-            ..o.clone()
+            retro: Some(flags),
+            ..opts.clone()
         };
-        let out = self.send(store, name, &r.text, &opts)?;
-        let id = out
-            .first()
+        self.send(store, name, &page.text, &opts)?
+            .last()
             .and_then(|m| m["id"].as_i64())
-            .context("retro card was not recorded")?;
-        Ok(json!({"sent": true, "id": id, "items": r.items.len(), "more": r.more}))
+            .context("retro card was not recorded")
     }
 
     /// Replaces the pressed message's keyboard with the chosen label:
@@ -4855,7 +4980,7 @@ fn skip_refused(b: &TgBot, store: &dyn Axe, step: &str, msg: i64, e: ApiError) -
 fn retro_closed(
     service: &dyn axe_service::Host,
     name: &str,
-    card: &StoredMessage,
+    card: &ask::SentRetro,
     every: i64,
     rated: usize,
     open: bool,
@@ -4863,14 +4988,17 @@ fn retro_closed(
     if rated == 0 {
         return Ok(());
     }
-    let t = now();
-    let sent = bot::epoch_of(&card.at).unwrap_or(t);
+    let sent = card.sent;
     let body = actor_body(
-        &Actor::new("telegram"),
+        &Actor::new(if card.chat.is_some() {
+            "axe_chat"
+        } else {
+            "telegram"
+        }),
         json!({
             "now": true,
             "note": ask::retro_wake(card.id, name, sent, every, rated, open),
-            "key": ask::retro_wake_key(card.id),
+            "key": card.wake_key(),
         }),
     );
     service_dispatch(
@@ -4995,25 +5123,23 @@ fn close_runtime_card(
 ) -> Result<()> {
     // The card is edited to its outcome, in place of its old text (A7).
     let node = m.flags["node"].as_str();
+    let label = store.routing(node)?.display(runtime);
     let (reason, text) = match why {
         Closed::Ok => (
             format!("runtime {runtime} is ok"),
-            crate::runtime_views::closed_text(runtime, node, "ok"),
+            crate::runtime_views::closed_text(&label, node, "ok"),
         ),
         Closed::Removed => (
             format!("runtime {runtime} was removed"),
-            crate::runtime_views::closed_text(runtime, node, "removed"),
+            crate::runtime_views::closed_text(&label, node, "removed"),
         ),
         Closed::Reset => (
             format!("runtime {runtime}'s quota window reset"),
-            crate::runtime_views::closed_text(runtime, node, "reset"),
+            crate::runtime_views::closed_text(&label, node, "reset"),
         ),
     };
     let text = match m.flags["model"].as_str() {
-        Some(model) => format!(
-            "{} · {model} quota notice closed.",
-            crate::routing::display(runtime)
-        ),
+        Some(model) => format!("{} · {model} quota notice closed.", label),
         None => text,
     };
     let fits = utf16_len(&text) <= TEXT_LIMIT && m.flags["html"] != true;
@@ -5862,6 +5988,28 @@ mod tests {
         }
 
         #[test]
+        fn runtime_labels_are_plain_text_and_buttons_still_target_ids() {
+            let mut r = live("ok", 0.2);
+            for label in [
+                "Claude someone@example.com",
+                &"名".repeat(80),
+                "<team> & @example.com",
+            ] {
+                r.accounts[0].display_name = Some(label.into());
+                let screen = runtimes_screen(&r, &clock());
+                assert!(check(&screen).contains(label));
+                assert_eq!(screen.1[0][0].1, format!("{ACCOUNT_BUTTON}claude-1"));
+                if label.starts_with("Claude ") {
+                    assert!(screen.1[0][0].0.contains("someone"));
+                }
+                assert!(check(&remove_screen(&r, &r.accounts[0])).contains(label));
+                assert!(check(&login_screen(&r, "claude-1", "claude-code")).contains(label));
+                assert!(check(&routing_screen(&r, "tn-cos", &clock())).contains(label));
+                assert!(check(&bot_pick_screen(&r, "tn-cos", false, &clock())).contains(label));
+            }
+        }
+
+        #[test]
         fn a1_runtimes_list() {
             let c = clock();
             let s = runtimes_screen(&live("ok", 0.2), &c);
@@ -5997,7 +6145,7 @@ mod tests {
                 "Remove Codex 1?\n· Its login is deleted from your node."
             );
             assert_eq!(
-                crate::runtime_views::removed_text("claude-1", 6),
+                crate::runtime_views::removed_text("Claude 1", 6),
                 "Removed Claude 1. 6 bots have no primary: tell me which runtime they should use."
             );
         }
@@ -6285,10 +6433,10 @@ mod tests {
             );
             // Claude and Codex go straight to their login methods.
             assert_eq!(
-                first_login_screen("claude-2", "claude-code"),
-                login_screen("claude-2", "claude-code")
+                first_login_screen(&Routing::default(), "claude-2", "claude-code"),
+                login_screen(&Routing::default(), "claude-2", "claude-code")
             );
-            let s = login_screen("claude-2", "claude-code");
+            let s = login_screen(&Routing::default(), "claude-2", "claude-code");
             assert_eq!(
                 check(&s),
                 "Log in Claude 2\nPick how. A token or key goes through a sealed form that \
@@ -6313,7 +6461,7 @@ mod tests {
                     "rtx:claude-2"
                 ]
             );
-            let s = login_screen("codex-2", "codex");
+            let s = login_screen(&Routing::default(), "codex-2", "codex");
             assert_eq!(
                 labels(&s.1),
                 [vec!["Device code", "Paste API key"], vec!["Cancel"]]
@@ -6503,7 +6651,7 @@ mod tests {
             assert_eq!(labels(&s.1), [vec!["Retry now", "Runtimes"]]);
             // Closed: edited to the outcome.
             assert_eq!(
-                crate::runtime_views::closed_text("claude-1", None, "ok"),
+                crate::runtime_views::closed_text("Claude 1", None, "ok"),
                 "Claude 1 works again."
             );
         }
@@ -6570,7 +6718,7 @@ mod tests {
         /// Pi-only screen.
         #[test]
         fn pi_sets_up_like_opencode() {
-            let s = first_login_screen("pi-1", "pi");
+            let s = first_login_screen(&Routing::default(), "pi-1", "pi");
             assert_eq!(
                 check(&s),
                 "Set up Pi 1\nPi runs models from many providers. Pick the first; \
@@ -6597,7 +6745,7 @@ mod tests {
                     "rtx:pi-1"
                 ]
             );
-            let s = key_screen("pi-1", "pi", "openrouter");
+            let s = key_screen(&Routing::default(), "pi-1", "pi", "openrouter");
             assert!(check(&s).starts_with("Pi 1 · OpenRouter\n"), "{}", s.0);
             assert_eq!(data(&s.1), ["rtlogin:pi-1:api_key:openrouter", "rtx:pi-1"]);
         }
@@ -6606,7 +6754,7 @@ mod tests {
         /// msg #6704): one sign-in button, no key, no other provider.
         #[test]
         fn antigravity_signs_in_with_google() {
-            let s = first_login_screen("antigravity-1", "antigravity");
+            let s = first_login_screen(&Routing::default(), "antigravity-1", "antigravity");
             assert_eq!(
                 check(&s),
                 "Log in Antigravity 1\nPick how. A token or key goes through a sealed form \
@@ -6628,7 +6776,8 @@ mod tests {
         #[test]
         fn claude_other_provider_step_reuses_provider_screens() {
             for held in [vec![], vec!["deepseek".to_string()]] {
-                let s = provider_screen("claude-2", "claude-code", &held, true);
+                let s =
+                    provider_screen(&Routing::default(), "claude-2", "claude-code", &held, true);
                 assert_eq!(
                     check(&s),
                     "Log in Claude 2 with another provider\nClaude runs on that provider's \
@@ -6659,7 +6808,7 @@ mod tests {
                 RuntimePress::parse("rtprov:claude-2"),
                 Some(RuntimePress::Providers("claude-2"))
             );
-            let s = key_screen("claude-2", "claude-code", "openrouter");
+            let s = key_screen(&Routing::default(), "claude-2", "claude-code", "openrouter");
             assert_eq!(
                 check(&s),
                 "Claude 2 · OpenRouter\nPaste a OpenRouter API key. It goes through a sealed \
@@ -6678,7 +6827,7 @@ mod tests {
                 ))
             );
             // Other…: a base URL and a key in one sealed form.
-            let s = key_screen("claude-2", "claude-code", "other");
+            let s = key_screen(&Routing::default(), "claude-2", "claude-code", "other");
             assert_eq!(
                 check(&s),
                 "Claude 2 · Other provider\nAny server with an Anthropic-compatible API \
@@ -6692,9 +6841,11 @@ mod tests {
                 ["rtlogin:claude-2:api_key:other", "rtx:claude-2"]
             );
             // Codex takes no provider row: no Other provider….
-            assert!(!labels(&login_screen("codex-2", "codex").1)
-                .concat()
-                .contains(&"Other provider…"));
+            assert!(
+                !labels(&login_screen(&Routing::default(), "codex-2", "codex").1)
+                    .concat()
+                    .contains(&"Other provider…")
+            );
         }
 
         /// OpenCode (store doc harvis/research/20261201-open-harness-runtimes.md,
@@ -6704,7 +6855,7 @@ mod tests {
         #[test]
         fn opencode_provider_step_key_form_and_add_provider() {
             let c = clock();
-            let s = first_login_screen("opencode-1", "opencode");
+            let s = first_login_screen(&Routing::default(), "opencode-1", "opencode");
             assert_eq!(
                 check(&s),
                 "Set up OpenCode 1\nOpenCode runs models from many providers. Pick the first; \
@@ -6721,13 +6872,13 @@ mod tests {
             );
             assert_eq!(data(&s.1)[0], "rtkey:opencode-1:deepseek");
             assert_eq!(data(&s.1)[5], "rtkey:opencode-1:other");
-            let s = key_screen("opencode-1", "opencode", "other");
+            let s = key_screen(&Routing::default(), "opencode-1", "opencode", "other");
             assert!(
                 check(&s).contains("Any server with an OpenAI-compatible API that lists"),
                 "{}",
                 s.0
             );
-            let s = key_screen("opencode-1", "opencode", "deepseek");
+            let s = key_screen(&Routing::default(), "opencode-1", "opencode", "deepseek");
             assert_eq!(
                 check(&s),
                 "OpenCode 1 · DeepSeek\nPaste a DeepSeek API key. It goes through a sealed form \
@@ -6782,7 +6933,13 @@ mod tests {
                 [vec!["Add provider"], vec!["Remove…"], vec!["Back", "Done"]]
             );
             assert_eq!(data(&s.1)[0], "rtprov:opencode-1");
-            let s = provider_screen("opencode-1", "opencode", &["deepseek".into()], false);
+            let s = provider_screen(
+                &Routing::default(),
+                "opencode-1",
+                "opencode",
+                &["deepseek".into()],
+                false,
+            );
             assert_eq!(
                 check(&s),
                 "Add a provider to OpenCode 1\nPick one. You pay the provider per use."

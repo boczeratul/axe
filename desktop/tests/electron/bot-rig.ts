@@ -10,7 +10,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
-import { NODE_PROTOCOL } from "../../src/shared/protocol";
+import { NODE_PROTOCOL } from "@axe-os/client-core";
 import { axeBinary } from "./axe-server";
 
 export type BotRun = { run: number; fence: number; token: string; rcClients: unknown };
@@ -43,7 +43,7 @@ export class BotRig {
     });
     this.url = `http://127.0.0.1:${port}`;
     this.mono = spawn(axeBinary(), ["mono", "--listen", `127.0.0.1:${port}`, "--auth"], {
-      env: { HOME: home, PATH: "/usr/bin:/bin", TMPDIR: tmpdir(), AXE_SERVER: this.url },
+      env: { HOME: home, PATH: "/usr/bin:/bin", TMPDIR: tmpdir(), AXE_SERVER: this.url, DO_NOT_TRACK: "1" },
       stdio: "ignore",
     });
     await expect
@@ -105,6 +105,8 @@ export class BotRig {
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     return { status: res.status, json };
   };
+
+  apiBlob = async (sha256: string) => new Uint8Array(await (await fetch(`${this.url}/api/blobs/${sha256}`, { headers: { authorization: `Bearer ${this.ownerToken}` } })).arrayBuffer());
 
   private env(token: string, actor: string | null): Record<string, string> {
     return { HOME: join(this.dir, "home"), PATH: "/usr/bin:/bin", AXE_SERVER: this.url, AXE_TOKEN: token, AXE_RETRY_SECS: "0", ...(actor ? { AXE_ACTOR: actor } : {}) };

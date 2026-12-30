@@ -2,29 +2,29 @@ import { metrics as k } from "../../tokens";
 import { SymbolView } from "expo-symbols";
 import { Pressable, TextInput, View } from "react-native";
 import type { TaskSummary } from "@axe-os/api-types";
-import { stateCounts } from "../../../../desktop/src/renderer/canvas/presets/tasks-model";
+import { stateCounts } from "@axe-os/client-core";
 import {
   contextLabel,
   OUTCOME_LABEL,
   runCounts,
   runOutcome,
-} from "../../../../desktop/src/renderer/canvas/presets/runs-model";
+} from "./runs-model";
 import {
   attentionQueue,
   categoryLabel,
   URGENT,
   ownerName,
-} from "../../../../desktop/src/renderer/canvas/presets/attention-model";
+} from "./attention-model";
 import {
   decodeCost,
   usd,
   day,
   topRows,
   sharePct,
-} from "../../../../desktop/src/renderer/canvas/presets/cost-model";
-import { relTime } from "../../../../packages/ui/src/components/ref-view";
-import { duration } from "../../../../packages/ui/src/lib/run-meta";
-import { formatTaskStateLabel } from "../../../../packages/ui/src/lib/task-status";
+} from "./cost-model";
+import { relTime } from "@axe-os/client-core";
+import { duration } from "@axe-os/client-core";
+import { formatTaskStateLabel } from "@axe-os/client-core";
 import { useView } from "../../session";
 import { Label, Hint, styles as s, useColors } from "../../ui";
 import { Card } from "../common";

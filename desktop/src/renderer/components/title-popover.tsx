@@ -7,22 +7,18 @@
  *    backed by `useHubChatThreads` (`GET /api/chats?parent_chat_id=<id>&kind=thread`),
  *    with debounced search, `Include archived` toggle, and keyboard navigation.
  */
+import { ago, botState, chatTitle, displayThreadTitle, noThreads, THREAD_PAGE_SIZE } from "@axe-os/client-core";
+import { kindIcons } from "@axe-os/tokens";
+import { IconShapes } from "@axe-os/ui";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { botsOf, isReadOnly, isThread, type BotSummary, type Chat } from "../../shared/api-types";
+import { botsOf, isReadOnly, isThread, renameableBot, type BotSummary, type Chat } from "../../shared/api-types";
 import { useHubChatThreads } from "../hub-client";
-import { botState, WorkingGlyph } from "./bot-status";
+import { itemMenu, type ItemActions } from "../link-menu";
+import { WorkingGlyph } from "./bot-status";
 import { BotMonogram } from "./bot-monogram";
-import { chatTitle } from "./chat-surface";
-import { ago, cleanDisplayTitle } from "./cmdk";
 import styles from "./title-popover.module.css";
 
-const THREAD_PAGE_SIZE = 50;
 const NEAR_END_PX = 120;
-
-export function displayThreadTitle(t: Pick<Chat, "id" | "title">): string {
-  const cleaned = t.title ? cleanDisplayTitle(t.title) : "";
-  return cleaned || `Thread #${t.id}`;
-}
 
 /** Shared outside-click dismiss hook (ignores clicks inside `containerRef` or `anchorRef`). */
 function useOutsideDismiss(
@@ -46,7 +42,7 @@ function useOutsideDismiss(
 }
 
 type LocalRow =
-  | { kind: "chat"; id: string; chatId: number; label: string; readOnly: boolean; working: boolean; unread: number; at: string | null }
+  | { kind: "chat"; id: string; chatId: number; label: string; renames: string | null; readOnly: boolean; working: boolean; unread: number; at: string | null }
   | { kind: "bot"; id: string; bot: string; label: string; working: boolean }
   | { kind: "thread"; id: string; thread: Chat; label: string; working: boolean; unread: number; at: string | null };
 
@@ -61,7 +57,7 @@ export function LocalChatSwitcher({
   onSelectBot,
   onSelectThread,
   onOpenCmdk,
-  onRename,
+  onRenameBot,
   onClose,
 }: {
   chats: Chat[];
@@ -74,8 +70,8 @@ export function LocalChatSwitcher({
   onSelectBot: (botName: string) => void;
   onSelectThread: (thread: Chat) => void;
   onOpenCmdk: () => void;
-  /** Renames the active chat's bot (absent: it has none to rename). */
-  onRename?: () => void;
+  /** Asks for a new name for a chat's bot. */
+  onRenameBot: (bot: string) => void;
   onClose: () => void;
 }) {
   const [q, setQ] = useState("");
@@ -105,6 +101,7 @@ export function LocalChatSwitcher({
           id: `c${c.id}`,
           chatId: c.id,
           label,
+          renames: null,
           readOnly: true,
           working: botState(c.status) === "working",
           unread: 0,
@@ -116,6 +113,7 @@ export function LocalChatSwitcher({
           id: `c${c.id}`,
           chatId: c.id,
           label,
+          renames: renameableBot(c, me),
           readOnly: false,
           working: botState(c.status) === "working",
           unread: c.unread + (c.thread_summary?.unread ?? 0),
@@ -200,10 +198,9 @@ export function LocalChatSwitcher({
     }
   };
 
-  const activeChatName = useMemo(() => {
-    const c = chats.find((x) => x.id === activeChatId);
-    return c ? chatTitle(c, me) : "";
-  }, [chats, activeChatId, me]);
+  const activeChat = useMemo(() => chats.find((x) => x.id === activeChatId), [chats, activeChatId]);
+  const activeChatName = activeChat ? chatTitle(activeChat, me) : "";
+  const renames = activeChat ? renameableBot(activeChat, me) : null;
 
   const renderRow = (row: LocalRow, idx: number) => {
     const highlighted = idx === activeIndex;
@@ -211,8 +208,11 @@ export function LocalChatSwitcher({
       (row.kind === "chat" && row.chatId === activeChatId && !activeThread) ||
       (row.kind === "thread" && activeThread?.id === row.thread.id);
     const time = row.kind === "bot" ? "" : ago(row.at);
+    const actions: ItemActions = { open: () => activate(row) };
+    const bot = row.kind === "chat" ? row.renames : null;
+    if (bot !== null) actions.renameBot = () => onRenameBot(bot);
     return (
-      <li key={row.id} role="option" aria-selected={highlighted} className={styles.rowWrap}>
+      <li key={row.id} ref={itemMenu(actions)} role="option" aria-selected={highlighted} className={styles.rowWrap}>
         <button data-command="chat.open"
           data-control="chat-switcher-item"
           type="button"
@@ -221,7 +221,7 @@ export function LocalChatSwitcher({
           data-current={isCurrent || undefined}
           title={row.label}
           onMouseEnter={() => setSel(idx)}
-          onClick={() => activate(row)}
+          onClick={() => actions.open?.()}
         >
           <span className={styles.rowMain}>
             {row.kind === "thread" ? (
@@ -229,8 +229,7 @@ export function LocalChatSwitcher({
             ) : row.kind === "chat" && row.readOnly ? (
               <span className={styles.roGlyph} aria-hidden="true">
                 <svg viewBox="0 0 16 16" className={styles.svgIcon}>
-                  <path d="M2.5 8s2.25-3.5 5.5-3.5S13.5 8 13.5 8s-2.25 3.5-5.5 3.5S2.5 8 2.5 8Z" />
-                  <circle cx="8" cy="8" r="1.5" />
+                  <IconShapes icon={kindIcons.readonly} />
                 </svg>
               </span>
             ) : (
@@ -321,8 +320,8 @@ export function LocalChatSwitcher({
           <span>Global search…</span>
           <kbd className={styles.kbd}>⌘K</kbd>
         </button>
-        {onRename && (
-          <button data-command="chat.rename" type="button" className={styles.footerAction} data-fit data-control="rename-bot" onClick={onRename}>
+        {renames !== null && (
+          <button data-command="chat.rename" type="button" className={styles.footerAction} data-fit data-control="rename-bot" onClick={() => onRenameBot(renames)}>
             Rename…
           </button>
         )}
@@ -446,8 +445,9 @@ export function ScopedThreadPopover({
     const title = displayThreadTitle(t);
     const time = ago(t.updated_at);
     const working = botState(t.status) === "working";
+    const open = () => onSelectThread(t);
     return (
-      <li key={t.id} role="option" aria-selected={highlighted} className={styles.rowWrap}>
+      <li key={t.id} ref={itemMenu({ open })} role="option" aria-selected={highlighted} className={styles.rowWrap}>
         <button data-command="chat.open"
           data-control="thread-switcher-item"
           type="button"
@@ -457,7 +457,7 @@ export function ScopedThreadPopover({
           data-archived={t.archived_at ? "" : undefined}
           title={t.archived_at ? `${title} · Archived` : title}
           onMouseEnter={() => setSel(idx)}
-          onClick={() => onSelectThread(t)}
+          onClick={open}
         >
           <span className={styles.rowMain}>
             <span className={styles.threadDot} data-active={isCurrent || undefined} data-unread={t.unread > 0 || undefined} aria-hidden="true" />
@@ -523,7 +523,7 @@ export function ScopedThreadPopover({
           </div>
         ) : allThreads.length === 0 ? (
           <div className={styles.empty} data-testid="scoped-threads-empty">
-            {q.trim() ? `No threads matching "${q.trim()}"` : "No threads yet"}
+            {noThreads(q)}
           </div>
         ) : (
           <>

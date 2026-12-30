@@ -1,5 +1,5 @@
 import { metrics } from "../tokens";
-import { isStoreWidgetId } from "../../../desktop/src/shared/canvas/store-widgets";
+import { isStoreWidgetId } from "@axe-os/client-core";
 import { overviews } from "./catalog";
 import { computePixelLayout } from "../../../desktop/src/renderer/canvas/canvas-layout";
 import { clampRatio } from "../../../desktop/src/shared/canvas/split-tree";

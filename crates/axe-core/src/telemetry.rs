@@ -2,7 +2,7 @@
 //! `axe server`, `axe node` and `axe mono` did, how long it took and what
 //! failed, as counts. It stays in files on this machine. What of it may be
 //! sent, and only when the user was asked, is the list in `telemetry/` at the
-//! top of the repository; [`send`] does it, and no build has a destination.
+//! top of the repository; [`send`] does it.
 //!
 //! It is recorded at the few places everything passes through, so a new
 //! operation, route or warning is covered without code of its own:
@@ -385,9 +385,12 @@ fn child_ended(program: Program, took: Duration, outcome: Outcome, exit: u32) {
             critical(Problem::NoAgentRun, 0);
         }
         let key = Key::new(Event::ChildExit, &[program.name(), outcome.name()]);
-        // Git and version probes answer questions with their exit code: a
-        // non-zero one is no error by itself.
-        let asked = matches!(program, Program::Git | Program::Axe | Program::Harness);
+        // Git and version probes answer questions with their exit code, and a
+        // shell ends with its last command's: a non-zero one is no error by itself.
+        let asked = matches!(
+            program,
+            Program::Git | Program::Axe | Program::Harness | Program::Shell
+        );
         let error = outcome.is_error() && !(asked && outcome == Outcome::Failed);
         r.see(
             Seen {

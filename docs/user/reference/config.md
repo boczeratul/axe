@@ -230,7 +230,7 @@ The server's limits: `max_per_owner` (5) and `max_open` (50) open tunnels per
 owner (a bot or a task) and in all; `max_connections_per_tunnel` (16) and
 `max_connections` (64) requests or WebSockets in flight per tunnel and in
 all (more get `503`). Raise both for busy sites: each connection costs
-the node two threads while it lasts;
+the node a thread while it lasts;
 `http_idle_seconds` (60) and `websocket_idle_seconds`
 (600), how long a tunnelled request or WebSocket may move no byte before it
 is closed (separate from the API's 30 s socket timeout); `max_body_bytes`
@@ -239,7 +239,14 @@ it). `allow` is the node's own (its config file, never the server's or a
 bot's): targets besides loopback its tunnels may reach, each `<host>`,
 `<ip>` or `<ip>/<prefix>` with an optional `:<port>` (`[<v6>]:<port>`). A
 target's name is resolved once and only the addresses checked are dialled;
-the server's port is never a target.
+the server's port and cloud metadata addresses (such as `169.254.169.254`)
+are never a target, listed or not.
+
+TCP and shell sessions ([API](api.md#tcp-and-shell-sessions)) need no
+`[server] domain`. On the node, `tcp = false` or `shell = false` turns that
+kind off there (both are on by default), and `max_shell_sessions` (16) limits
+its shells. On the server, `tcp_idle_seconds` (600) and `shell_idle_seconds`
+(1800) close a session that moves no byte for that long.
 
 ```toml
 [tunnels]
@@ -252,7 +259,10 @@ max_connections = 64
 http_idle_seconds = 60
 websocket_idle_seconds = 600
 max_body_bytes = 67108864
+tcp_idle_seconds = 600
+shell_idle_seconds = 1800
 # node: allow = ["devbox.lan:3000", "10.0.0.0/24"]
+# node: tcp = false, shell = false, max_shell_sessions = 16
 ```
 
 `[node]` (node): whether the node replaces itself with its server's build
@@ -377,7 +387,8 @@ limits (7 days, 50 MB), which are fixed. `send` is the most that may be sent,
 anything but `usage` also refuses the Usage of its nodes and connected apps,
 and is the most its users can turn on in Axe (macOS).
 `endpoint` is where it goes, an `https://` address (or `http://` on this
-machine). Empty means the build's own, and no build has one, so nothing is sent.
+machine). Empty means the build's own: `https://telemetry.axe-os.io` in a release, none
+in a debug build, which then sends nothing.
 
 ```toml
 [telemetry]

@@ -12,11 +12,12 @@
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { defaultUrlTransform, type Components } from "react-markdown";
 import { CodeBlock as SharedCodeBlock, Markdown as SharedMarkdown, type MarkdownAllow } from "@axe-os/ui";
-import { REF_KINDS, refWords } from "../../shared/refs";
+import { REF_KINDS, refWords } from "@axe-os/client-core";
 import { useAxe } from "../api";
 import { useLinkDispatch } from "../canvas/link-context";
 import { isSafeAxeRefUrl } from "../canvas/markdown-media";
 import type { LinkModifiers } from "../../shared/canvas/contract";
+import { itemMenu } from "../link-menu";
 import { linkOptions } from "../link-router";
 import styles from "./markdown.module.css";
 
@@ -41,7 +42,7 @@ function CodeBlock({ children, ...props }: ComponentProps<"pre">) {
     if (r?.ok) timer.current = setTimeout(() => setCopied(false), 1500);
   };
   return (
-    <div className={styles.code}>
+    <div ref={itemMenu({ code: copy })} className={styles.code}>
       <button data-command="clipboard.copy" data-control="code-copy" type="button" className={styles.copy} onClick={copy}>
         {copied ? "Copied" : "Copy"}
       </button>
@@ -106,11 +107,12 @@ type Handlers = { activate: Activate; renderRef?: (ref: string) => ReactNode };
 const HandlersContext = createContext<Handlers | null>(null);
 
 const components: Omit<Components, "pre" | "code" | "blockquote"> = {
-  a: function MarkdownLink({ href, download, children }) {
+  a: function MarkdownLink({ href, download, children, ...rest }) {
     const h = useContext(HandlersContext);
     return (
       <a data-command="link.open"
         data-control="link"
+        data-link={(rest as { "data-link"?: string })["data-link"]}
         href={href}
         onClick={(e) => {
           e.preventDefault();

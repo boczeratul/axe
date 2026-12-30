@@ -1,5 +1,5 @@
 import { validateManifest } from "../../../desktop/src/shared/canvas/contract";
-import { isStoreWidgetId } from "../../../desktop/src/shared/canvas/store-widgets";
+import { isStoreWidgetId } from "@axe-os/client-core";
 
 export const overviews = {
   tasks: "Tasks",

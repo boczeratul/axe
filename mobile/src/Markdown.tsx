@@ -3,7 +3,7 @@ import { Attachment } from "./canvas/FilePane";
 import { telegramHtml } from "./telegramHtml";
 import { memo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { refWords } from "../../desktop/src/shared/refs";
+import { refWords } from "@axe-os/client-core";
 import { chipText, type References } from "./references";
 import { marked, type Token } from "marked";
 import { setStringAsync } from "expo-clipboard";

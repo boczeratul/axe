@@ -2,12 +2,9 @@ import { metrics as k } from "../../tokens";
 import { useMemo } from "react";
 import { View } from "react-native";
 import type { NodeSummary, RoutineSummary, ServiceSummary } from "@axe-os/api-types";
-import {
-  useNodeRuntimes,
-  GROUP_NOTE,
-  type NodeRuntimes,
-} from "../../../../desktop/src/renderer/canvas/presets/node-runtimes";
-import { useNodeMetrics } from "../../../../desktop/src/renderer/canvas/presets/pulse-data";
+import { useNodeRuntimes } from "./node-runtimes";
+import { GROUP_NOTE, type NodeRuntimes } from "@axe-os/client-core";
+import { useNodeMetrics } from "./pulse-data";
 import {
   nodeStatus,
   nodeTitle,
@@ -15,8 +12,8 @@ import {
   nodeRuns,
   runtimeStatus,
   pctText,
-} from "../../../../desktop/src/renderer/canvas/presets/fleet-model";
-import { modelLimits } from "../../../../desktop/src/renderer/canvas/presets/runtime-limits";
+} from "@axe-os/client-core";
+import { modelLimits } from "./runtime-limits";
 import { plural } from "../../../../desktop/src/renderer/canvas/presets/pulse-model";
 import {
   serviceNodeLabel,
@@ -25,7 +22,7 @@ import {
   serviceDetail,
   serviceTone,
   stateWord,
-} from "../../../../desktop/src/renderer/canvas/presets/services-model";
+} from "@axe-os/client-core";
 import {
   OPEN,
   goalCounts,
@@ -33,8 +30,8 @@ import {
   budgetText,
   overBudget,
   goalStateWord,
-} from "../../../../desktop/src/renderer/canvas/presets/goals-model";
-import { relTime } from "../../../../packages/ui/src/components/ref-view";
+} from "./goals-model";
+import { relTime } from "@axe-os/client-core";
 import { useView } from "../../session";
 import { Label, Hint, styles as s, useColors } from "../../ui";
 import { Card } from "../common";

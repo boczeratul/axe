@@ -16,7 +16,6 @@
 //! [`Reply`] with the batch's id; anything else and the client keeps the
 //! batch. 400, 413, 415 and 422 say the batch itself is bad: it is dropped.
 //! `Retry-After` (seconds) says when to come back.
-pub mod report;
 pub mod spec;
 mod wire;
 
@@ -57,6 +56,11 @@ pub static SAMPLES: &[(&str, &[u8])] = &[
         include_bytes!("../samples/v0.18-desktop-usage.batch"),
     ),
 ];
+
+/// `report.json`: what a line of the local log can hold, for problem reports.
+/// Here and not in axe-core, whose published package cannot read outside
+/// its own folder.
+pub const REPORT_LISTS: &str = include_str!("../report.json");
 
 const HOUR: u64 = 3600;
 const DAY: u64 = 86_400;

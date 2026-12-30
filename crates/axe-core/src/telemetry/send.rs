@@ -1,7 +1,7 @@
 //! Sends what the user allowed of the local log (`telemetry/` at the top of
 //! the repository says what that can be). Nothing leaves without a
-//! destination and the user's answers ([`allowed`]), and no build has a
-//! destination yet.
+//! destination, which only release builds have, and the user's answers
+//! ([`allowed`]).
 //!
 //! One thread does everything here. It makes batches from the log
 //! ([`batches`]), keeps them on disk ([`outbox`]) until the other side says
@@ -19,7 +19,7 @@
 //! `store`); another one at the same time only records.
 pub mod allowed;
 mod batches;
-pub(super) mod carrier;
+mod carrier;
 mod outbox;
 
 use std::collections::HashSet;

@@ -68,13 +68,34 @@ pub const RUN: &str = "run";
 /// A Desktop pairing code (task 3715): the owner's one-time code that
 /// [`redeem_pairing`] trades for an API key. Never a bearer.
 pub const PAIRING: &str = "pairing";
-pub const KINDS: [&str; 5] = [API_KEY, SESSION, LOGIN_LINK, RUN, PAIRING];
+/// The owner's token in one `axe shell --owner` session (`tunnel_session.rs`):
+/// it works while that session and the key that opened it live, and
+/// [`shell_may`] says what it may not do.
+pub const SHELL: &str = "shell";
+pub const KINDS: [&str; 6] = [API_KEY, SESSION, LOGIN_LINK, RUN, PAIRING, SHELL];
 
 /// How long a pairing code lives: 10 minutes.
 pub const PAIRING_TTL: i64 = 600;
 
 /// A run token outlives no run, and no run lives past this anyway.
 pub const RUN_TTL: i64 = 7 * 86_400;
+
+/// The longest a [`SHELL`] token lives, however long its session.
+pub const SHELL_TTL: i64 = 86_400;
+
+/// Attaching and detaching docs in a scope outside the caller's own bot, and
+/// changing a skill or bundle attached there. Its resource is that scope
+/// (`global`, `label:<name>`, `owner:<name>`, `repo:<name>`) or [`POLICY`],
+/// never `*`. No bot role holds it; only the owner grants it.
+pub const DOC_ATTACH: &str = "doc.attach";
+
+/// The [`DOC_ATTACH`] resource for the docs under `policy/`.
+pub const POLICY: &str = "policy";
+
+/// Opening a TCP or a shell session on a node (`GET /api/tunnels/dial`): the
+/// owner's alone, in no other role.
+pub const TUNNEL_TCP: &str = "tunnel.tcp";
+pub const TUNNEL_SHELL: &str = "tunnel.shell";
 
 /// Every permission a route may need ([`ROLES`]; the server's route table
 /// maps each route to one).
@@ -87,6 +108,7 @@ pub const PERMS: &[&str] = &[
     "dispatcher.report",
     "task.rw",
     "doc.rw",
+    DOC_ATTACH,
     "blob.rw",
     "bot.read",
     "bot.self",
@@ -103,9 +125,12 @@ pub const PERMS: &[&str] = &[
     "form.rw",
     "ask.rw",
     "tunnel.rw",
+    TUNNEL_TCP,
+    TUNNEL_SHELL,
     "admission.manage",
     "label.rename",
     "setup.rw",
+    "pin.rw",
     "owner.identity",
     "stats.read",
     "usage.rw",
@@ -118,7 +143,7 @@ pub const PERMS: &[&str] = &[
 /// config (store doc harvis/docs/decisions/axe-principal-isolation.md §2,
 /// §3.5): the IAM, node and owner-identity routes, login links (an owner
 /// link is an owner session), backups (the whole database), runtimes,
-/// admission, the repo registry and setup are the human's; bots read them
+/// admission, the repo registry, setup and pins are the human's; bots read them
 /// (`stats.read`). `rule.rw` reaches only a bot's own rules: the server's
 /// owned-work gate refuses any other (task 3422). `bot.self` reaches only the
 /// bot's own resources ([`effective_perm`]): no `bot.reach` or
@@ -180,8 +205,8 @@ pub fn role_perms(role: &str) -> Option<&'static [&'static str]> {
     ROLES.iter().find(|(r, _)| *r == role).map(|(_, p)| *p)
 }
 
-/// One grant: a role or a single permission on a resource (`*` or
-/// `bot:<name>`).
+/// One grant: a role or a single permission on a resource (`*`,
+/// `bot:<name>` or, for [`DOC_ATTACH`], a doc scope).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Grant {
     pub role: bool,
@@ -220,6 +245,18 @@ pub fn effective_perm<'a>(own: Option<&str>, perm: &'a str, resource: &str) -> &
         "bot.self" if is_bot && !mine => "bot.control",
         "bot.reach" if mine => "bot.self",
         p => p,
+    }
+}
+
+/// Whether a [`SHELL`] token may use `perm`, to `read` or to write: what
+/// would outlive the session (keys, sign-ins, a node's own work, whose runs
+/// have tokens, the whole database) or change access is not for it. The service layer allows a
+/// few of these writes by name (`axe_service`).
+pub fn shell_may(perm: &str, read: bool) -> bool {
+    match perm {
+        "login_link.create" | "dispatcher.claim" | "dispatcher.report" | "backup" => false,
+        "iam.admin" | "node.manage" | "owner.identity" => read,
+        _ => true,
     }
 }
 
@@ -328,7 +365,8 @@ pub fn rename_access(conn: &Connection, from: &str, to: &str) -> Result<Vec<Stri
         .collect();
     let mut stmt = conn.prepare(
         "SELECT principal || ' holds ' || grant_name || ' on ' || resource FROM iam_bindings
-         WHERE resource=?2 OR (resource=?1 AND principal!=?1
+         WHERE resource IN (?2, 'owner:' || ?2)
+           OR (resource IN (?1, 'owner:' || ?1) AND principal!=?1
            AND NOT (principal=?3 AND grant_name='bot.reach'))
          ORDER BY id",
     )?;
@@ -358,8 +396,9 @@ pub fn actor_ok(principal: &str, actor: Option<&str>) -> bool {
 }
 
 /// Adds a binding: `principal` gets role or permission `name` on
-/// `resource`. Requires `iam.admin`. Only the owner can grant `bot.runtime`,
-/// including through a wildcard. Audits the change and returns whether it was new.
+/// `resource`. Requires `iam.admin`. Only the owner can grant `bot.runtime`
+/// and [`DOC_ATTACH`], including through a wildcard. Audits the change and
+/// returns whether it was new.
 #[allow(clippy::too_many_arguments)]
 pub fn grant(
     conn: &Connection,
@@ -379,10 +418,10 @@ pub fn grant(
         ))
         .into());
     }
-    // Even a delegated IAM administrator cannot grant runtime selection
-    // directly or via an all-permissions binding.
-    if caller.principal != OWNER && matches!(name, "bot.runtime" | "*" | ROLE_OWNER) {
-        return Err(crate::db::Forbidden("only the owner may grant bot.runtime".into()).into());
+    // Even a delegated IAM administrator cannot grant these directly or via
+    // an all-permissions binding.
+    if caller.principal != OWNER && matches!(name, "bot.runtime" | DOC_ATTACH | "*" | ROLE_OWNER) {
+        return Err(crate::db::Forbidden(format!("only the owner may grant {name}")).into());
     }
     if role && role_perms(name).is_none() {
         bail!("unknown role {name:?}");
@@ -390,7 +429,14 @@ pub fn grant(
     if !role && name != "*" && !PERMS.contains(&name) {
         bail!("unknown permission {name:?}");
     }
-    if resource != "*" && !resource.starts_with("bot:") {
+    if !role && name == DOC_ATTACH {
+        if resource != POLICY && crate::doc::Scope::parse(resource).is_err() {
+            bail!(
+                "{DOC_ATTACH} applies to one named scope: global, label:<name>, owner:<name>, \
+                 repo:<name> or {POLICY}, not {resource:?}"
+            );
+        }
+    } else if resource != "*" && !resource.starts_with("bot:") {
         bail!("a resource is * or bot:<name>, not {resource:?}");
     }
     bindable(principal)?;
@@ -506,12 +552,12 @@ pub fn acts_as(conn: &Connection, ctx: &Ctx) -> Result<Option<String>> {
     Ok(owner.filter(|o| o.starts_with("bot:")))
 }
 
-/// Whether `ctx` may use `perm` on `resource` (`*` or `bot:<name>`): the
-/// principal's bindings grant it ([`effective_perm`]: on another bot,
-/// `bot.self` needs `bot.control`) and, when the credential carries a role
+/// Whether `ctx` may use `perm` on `resource` (`*`, `bot:<name>` or, for
+/// [`DOC_ATTACH`], a doc scope): the principal's bindings grant it
+/// ([`effective_perm`]: on another bot, `bot.self` needs `bot.control`) and, when the credential carries a role
 /// override, that role has it too (an override only ever narrows).
 pub fn check(conn: &Connection, ctx: &Ctx, perm: &str, resource: &str) -> Result<bool> {
-    let own = if resource.starts_with("bot:") {
+    let own = if resource.starts_with("bot:") || perm == DOC_ATTACH {
         acts_as(conn, ctx)?
     } else {
         None
@@ -834,7 +880,7 @@ pub fn hash(secret: &str) -> String {
     d.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// A new secret: `axe_<k|s|l|r>_` and 32 random bytes, so a leaked one is
+/// A new secret: `axe_<k|s|l|p|t|r>_` and 32 random bytes, so a leaked one is
 /// recognisable (and its kind with it).
 pub fn new_secret(kind: &str) -> String {
     let mut raw = [0u8; 32];
@@ -844,6 +890,7 @@ pub fn new_secret(kind: &str) -> String {
         SESSION => "s",
         LOGIN_LINK => "l",
         PAIRING => "p",
+        SHELL => "t",
         _ => "r",
     };
     format!("axe_{tag}_{}", B64.encode(raw))
@@ -1016,7 +1063,8 @@ fn run_live(conn: &Connection, run: i64, context: Option<&str>) -> Result<bool> 
 }
 
 /// The live token `secret` names: not revoked, not expired, and for a run
-/// token its run not finished. Login links and pairing codes never
+/// token its run not finished, for a [`SHELL`] token its opening key still
+/// good (its session is the server's to know). Login links and pairing codes never
 /// authenticate a request (they are redeemed, [`redeem_login`],
 /// [`redeem_pairing`]).
 pub fn resolve(conn: &Connection, secret: &str, now: i64) -> Result<Option<Resolved>> {
@@ -1055,7 +1103,22 @@ pub fn resolve(conn: &Connection, secret: &str, now: i64) -> Result<Option<Resol
             return Ok(None);
         }
     }
+    if t.kind == SHELL && !opener_live(conn, t.id, now)? {
+        return Ok(None);
+    }
     Ok(Some(t))
+}
+
+/// Whether the API key that opened [`SHELL`] token `id`'s session is live.
+fn opener_live(conn: &Connection, id: i64, now: i64) -> Result<bool> {
+    let by: Option<i64> =
+        conn.query_row("SELECT created_by FROM tokens WHERE id=?1", [id], |r| {
+            r.get(0)
+        })?;
+    Ok(match by {
+        Some(key) => resolve_key(conn, key, now)?.is_some(),
+        None => false,
+    })
 }
 
 /// The live API key row `id` as [`resolve`] returns one: what a node's
@@ -1081,6 +1144,21 @@ pub fn resolve_key(conn: &Connection, id: i64, now: i64) -> Result<Option<Resolv
             },
         )
         .optional()?)
+}
+
+/// Whether token `id` is live and of a kind that opens tunnel sessions: an
+/// API key, or a [`SHELL`] token (never another `--owner` session).
+pub fn opens_sessions(conn: &Connection, id: i64, now: i64) -> Result<bool> {
+    if resolve_key(conn, id, now)?.is_some() {
+        return Ok(true);
+    }
+    let shell: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM tokens WHERE id=?1 AND kind=?3 AND revoked_at IS NULL
+          AND expires_at > ?2)",
+        params![id, now, SHELL],
+        |r| r.get(0),
+    )?;
+    Ok(shell && opener_live(conn, id, now)?)
 }
 
 /// How stale `last_used_at` may get before a use writes it again.
@@ -1161,6 +1239,39 @@ pub fn mint_pairing(conn: &Connection, by: &By, now: i64) -> Result<(Token, Stri
         by,
         now,
     )
+}
+
+/// Whether `secret` is a pairing code [`redeem_pairing`] would take.
+pub fn pairing_open(conn: &Connection, secret: &str, now: i64) -> Result<bool> {
+    if !looks_like_token(secret) {
+        return Ok(false);
+    }
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM tokens WHERE hash=?1 AND kind='pairing'
+          AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?2))",
+        params![hash(secret), now],
+        |r| r.get(0),
+    )?)
+}
+
+/// Most `pair_refuse` rows kept in `iam_events`: the newest.
+const PAIR_REFUSALS: i64 = 1000;
+
+/// Audits a refused pairing code (`pair_refuse`). Anyone who reaches the
+/// server can cause one, so only the newest [`PAIR_REFUSALS`] stay.
+pub fn record_pair_refusal(conn: &Connection, now: i64) -> Result<()> {
+    let by = By {
+        token_id: None,
+        actor: "pairing".into(),
+    };
+    let none = serde_json::json!({});
+    record(conn, &by, "pair_refuse", "token:*", &none, None, now)?;
+    conn.execute(
+        "DELETE FROM iam_events WHERE kind='pair_refuse' AND id NOT IN
+          (SELECT id FROM iam_events WHERE kind='pair_refuse' ORDER BY id DESC LIMIT ?1)",
+        [PAIR_REFUSALS],
+    )?;
+    Ok(())
 }
 
 /// Redeems a pairing code once: revokes it and mints an API key for the
@@ -1496,6 +1607,7 @@ mod tests {
             "admission.manage",
             "repo.rw",
             "setup.rw",
+            "pin.rw",
             "owner.identity",
         ] {
             assert!(!BOT_PERMS.contains(&p), "bots hold {p}");
@@ -1739,6 +1851,20 @@ mod tests {
         // Unknown, or a key of another kind.
         assert!(redeem_pairing(&conn, &k, None, now).unwrap().is_none());
         assert!(redeem_pairing(&conn, "nope", None, now).unwrap().is_none());
+        // Refusals are audited, only the newest kept; other rows stay.
+        let count = |refused: bool| -> i64 {
+            conn.query_row(
+                "SELECT count(*) FROM iam_events WHERE (kind='pair_refuse')=?1",
+                [refused],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        let others = count(false);
+        for i in 0..PAIR_REFUSALS + 5 {
+            record_pair_refusal(&conn, now + i).unwrap();
+        }
+        assert_eq!((count(true), count(false)), (PAIR_REFUSALS, others));
     }
 
     #[test]

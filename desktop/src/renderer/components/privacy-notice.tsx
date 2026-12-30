@@ -4,6 +4,7 @@
  * who never saw that, the same line with the question about Usage in one
  * dialog, once. The question waits for a quiet moment after a bot's answer.
  */
+import { botState } from "@axe-os/client-core";
 import { Button, Dialog, layerOpen } from "@axe-os/ui";
 import { useEffect, useRef, useState } from "react";
 import { NOTICE, WORDINGS, type PrivacyState, type SampleRow } from "../../shared/privacy";
@@ -14,7 +15,6 @@ import { useHud } from "../hud-store";
 import { usePrivacy, usePrivacyActions } from "../privacy";
 import { useConnection } from "../use-connection";
 import banners from "./activation-banner.module.css";
-import { botState } from "./bot-status";
 import styles from "./privacy.module.css";
 
 /** Under the last button of the setup. Shown is told: Main notes when. */
@@ -190,7 +190,7 @@ export function PrivacyNotice({ driven }: { driven: boolean }) {
   const [state, reload] = usePrivacy(status);
   const [on, setOn] = useState(false);
   // Most of the time there is nothing to say, and nothing here reads the chats.
-  if (!on && status === "connected" && state && (state.notice || state.question || (state.crashed && state.canSend))) setOn(true);
+  if (!on && status === "connected" && state && (state.notice || state.question || state.crashed)) setOn(true);
   return on && state ? <Due state={state} reload={reload} driven={driven} /> : null;
 }
 
@@ -248,9 +248,9 @@ function Due({ state, reload, driven }: { state: PrivacyState; reload: (s?: Priv
         </button>
       </Card>
     );
-  if (state.crashed && state.canSend && crash)
+  if (state.crashed && crash)
     return (
-      <Card testId="crash-report" title="Axe closed unexpectedly" text="A report helps us find out why. You see all of it before it is sent.">
+      <Card testId="crash-report" title="Axe closed unexpectedly" text="A report helps us find out why. You see all of it before it goes to GitHub.">
         <button data-control="crash-dismiss" type="button" className={banners.action} onClick={closeCrash}>
           Not now
         </button>

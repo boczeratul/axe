@@ -31,7 +31,7 @@ lines it writes for you, with what needs your decision first. Heavy work it hand
 | `axe bot wake NAME --now --note TEXT --use codex:gpt-5:high` / `axe bot schedule set SCHEDULE --bot NAME --use … --why …` | Run that wake (or each firing) on a harness, model and effort; its entries go first for that run, and the bot's rule entries follow as fallbacks (`--no-use` on `set` clears it) |
 | `axe bot subscribe NAME --why …` / `axe bot watch ID --bot NAME --why …` | Wake on task, service or routine events, or on one task: `--label L` follows the tasks, routines and services carrying label `L` (default: the bot's first label), `--all` everything, `--service NAME` / `--routine ID` one (`--all-services`, `--all-routines`) |
 | `axe subscription list --principal bot:NAME` (and `set`, `rm`) | The same subscriptions through the principal-keyed API the owner's notifications use ([Subscriptions and notifications](../concepts/notifications.md)) |
-| `axe bot show NAME` / `axe bot log NAME` / `axe bot show NAME --notes` | State, history, notebook |
+| `axe bot show NAME` / `axe bot log NAME` / `axe bot show NAME --notes` | State, history, notebook; in a log, a line starting with `  \| ` continues the entry above it |
 | `axe bot board show` | What the owner should see (`--bot NAME`) |
 | `axe bot set NAME --notes-file F --notes-rev N --why …` | Replace its notebook via unified `bot.set` (`PATCH /api/bots/{name}`; 12 KiB cap; over it is refused; `--notes-file -` reads stdin); with `--notes-rev`, refused when another run wrote it since revision N (`axe bot show` prints the revision) |
 | `axe bot notes append --bot NAME --text T` | Add lines to the end of its notebook without a revision (`--file F`) |
@@ -87,7 +87,7 @@ for how to grant access to all bots or revoke a grant.
 Nobody tags a task for a bot's board. When a task event (a subscribed or
 followed wake, or a `new` or `done` ride-along) reaches a bot, the wake marks
 it with the bot's open board lines whose ref the task cites, for example
-`#2992 axe-os new: Build P1b -> board item 436 (doc:harvis/docs/x.md)`;
+`#2992 axe-os new: Build P1b -> board item 436 (doc:docs/x.md)`;
 ride-alongs list these as `board:` lines. A task cites its own id, the tasks
 it is blocked by, its goal, and the task numbers, goal and doc paths or page
 links in its title and spec. The bot updates the marked lines in the same run.
@@ -100,7 +100,8 @@ watch on the task (`axe bot watch`), then a label subscription (owned events
 included, `--owned-wake`), then `--all`. An event the watch does not wake on
 falls through to the label rules. The wake lands in the matching
 subscription's context, so a task watched from a chat reports back to that
-chat only. An escalation with no card yet also wakes the bot to post one;
+chat only. An escalation with no card yet also wakes a bot that has a
+pinned Telegram board to post one;
 for a watched task, that nudge goes to the watch's context too, due with its
 pending task-event batch, so one run there handles both and the owner gets
 one card. See `fan_out` in `crates/axe-core/src/subscription.rs` and
@@ -176,15 +177,16 @@ Every run and every wake belongs to exactly one context.
 (e.g. `Owner Telegram chat`, `Background`, `Bot chat with <bot>`, a group
 chat's title; `label` in `bot_context.rs`). Bot runs (`GET /api/bot-runs`) and
 wakes (`GET /api/bots/<name>/wakes`) carry their `context` key, and
-`?context=<key>` returns one context's only. The portal's bot page filters
+`?context=<key>` returns one context's only; runs also take a time range and
+pages ([Run lists](../reference/api.md#run-lists)). The portal's bot page filters
 its Runs and Wakes tabs this way
 ([Bots from the portal](../guides/bots-from-the-portal.md#a-bots-wakes-and-runs-tabs)).
 
 ## Notes and fresh sessions
 
 A bot's notes are its working memory: open threads and judgment, capped at
-12 KiB. A run that ends with 120k tokens of context or more retires the
-session, and the next wake starts fresh with the notes in its first prompt.
+12 KiB. A run that exits cleanly with 120k tokens of context or more
+retires the session (not on Codex, which compacts by itself), and the next wake starts fresh with the notes in its first prompt.
 `axe bot set NAME --shrink-at 200k`
 overrides that threshold per bot, and `axe bot show NAME` prints the `rotation` in
 effect. Done history goes to the bot's notes archive with
@@ -264,7 +266,8 @@ there: one silent bot message, edited in place, with one word, "Thinking…"
 first, then another every few seconds. With the channel option
 `thinking_activity` on (off by default) it adds a second, italic line
 with what the run is doing now, as on the portal's bots list (for example
-"Bash: cargo test", cut to 60 characters with "…"), and a turning braille
+"Run the unit tests", or "Bash: cargo test" for a step its agent did not
+describe, cut to 60 characters with "…"), and a turning braille
 spinner before the word ("⠋ Thinking…", a frame every second; it stops
 turning if Telegram rate-limits the chat). A message sent while a run is
 live goes through at once, and the line says "Queued for
@@ -287,12 +290,48 @@ only. See `TgBot::accepted` and `typing_loop` in
 The bot protocol (runs, wakes, memory, authority, Telegram) is built in;
 bundles in the [store](store.md) only add opinions. It mentions only what the
 bot has: the Telegram sections when the bot has an active Telegram channel,
-retro feedback when its retro is also on, portal, doc, blob and sign-in links
+retro feedback when the card is on and can reach you, portal, doc, blob and sign-in links
 when the server has `[server] domain`, and tunnels when they are on. The node
 learns the server's side when it registers, and the bot's Telegram channel on
 each run's claim. The system prompt ends the protocol with an environment
 line, `Portal links: on (<portal URL>)` or `Portal links: off (no domain)`;
 a task's `AGENTS.md` carries the same line.
+
+## Weekly retro
+
+Choose where each bot asks you to rate its decisions. Telegram is the
+default, including for bots created before this setting existed.
+
+```sh
+axe bot set atlas --retro-delivery desktop --why "Review asks in Axe Desktop"
+axe bot show atlas
+axe ask retro --bot atlas --dry
+```
+
+- `desktop` posts one card in your direct chat with the bot in Axe Desktop.
+  It works without a Telegram channel. Unread chat notifications for the
+  card never forward to Telegram.
+- `telegram` sends the card through the bot's paired Telegram channel.
+- `both` posts in Desktop and sends a linked copy when Telegram is connected.
+  A rating, page change or dismissal on either copy updates the other.
+
+The default schedule is Monday at 01:00 UTC, with up to five unrated asks
+from the last seven days. Change it with `--retro-at`, `--retro-every` and
+`--retro-size` on `axe bot set`. Cards show ten asks per page. The server
+skips an empty card. Use `--retro off` to stop scheduled cards.
+`axe ask retro --bot atlas` sends a card now to the configured destinations,
+even with the schedule off. Add `--dry` to preview it.
+
+Only the owner can rate an ask. Choose **Needed** if the bot was right to
+ask, **Decide** if it could have decided, or **Drop** if the ask should
+never have come up. You can accept the suggestions on a page or change a
+rating. **Dismiss** leaves skipped asks unrated. Rating the last ask or
+dismissing a partially rated card wakes the bot once to review the feedback.
+If you leave a partially rated card open, the bot gets that wake at its next
+slot. Dismissing an unrated card sends no wake.
+
+An older Desktop shows the card as text. A server without Desktop retro
+support keeps its existing Telegram delivery.
 
 ## Driving a client
 

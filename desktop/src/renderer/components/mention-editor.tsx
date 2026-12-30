@@ -18,6 +18,7 @@ import {
   joinForward,
   splitBlock,
 } from "prosemirror-commands";
+import { actionIcons, refIcons } from "@axe-os/tokens";
 import { closeHistory, history, redo, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
 import type { Node as PMNode } from "prosemirror-model";
@@ -35,17 +36,17 @@ import {
   useState,
 } from "react";
 import type { ResolvedRef, SearchKind } from "../../shared/api-types";
-import { matchesStoreWidget } from "../../shared/canvas/store-widgets";
-import { useStoreWidgets } from "../canvas/store-widgets";
 import {
   CLIPBOARD_MIME,
   decodeDraftWire,
   encodeDraftWire,
   isValidMentionRef,
+  matchesStoreWidget,
   MENTION_CAP,
-  sanitizeCanonicalDraft,
   type MentionItem,
-} from "../../shared/draft";
+  sanitizeCanonicalDraft,
+} from "@axe-os/client-core";
+import { useStoreWidgets } from "../canvas/store-widgets";
 import { useAxe } from "../api";
 import { useLinkDispatch } from "../canvas/link-context";
 import type { LinkModifiers } from "../../shared/canvas/contract";
@@ -125,9 +126,9 @@ function createKindSvg(kind: string): SVGSVGElement {
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("class", styles.pillIcon);
 
-  const add = (tag: string, attrs: Record<string, string>) => {
+  const add = (tag: string, attrs: Record<string, string | number>) => {
     const el = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
     svg.appendChild(el);
   };
 
@@ -135,16 +136,12 @@ function createKindSvg(kind: string): SVGSVGElement {
     add("rect", { x: "3", y: "4.5", width: "10", height: "8", rx: "2" });
     add("path", { d: "M8 2.5v2M6 8.5h.01M10 8.5h.01" });
   } else if (kind === "task") {
-    add("rect", { x: "2.5", y: "2.5", width: "11", height: "11", rx: "2.5" });
-    add("path", { d: "M5.5 8.2l1.8 1.8 3.4-3.8" });
+    for (const [tag, attrs] of refIcons.task) add(tag, attrs);
   } else if (kind === "doc") {
     add("path", { d: "M4 2.5h5.5L12.5 5.5v8H4z" });
     add("path", { d: "M9.5 2.5v3h3" });
   } else if (kind === "widget") {
-    add("rect", { x: "2.5", y: "2.5", width: "4.5", height: "4.5", rx: "1.25" });
-    add("rect", { x: "9", y: "2.5", width: "4.5", height: "4.5", rx: "1.25" });
-    add("rect", { x: "2.5", y: "9", width: "4.5", height: "4.5", rx: "1.25" });
-    add("rect", { x: "9", y: "9", width: "4.5", height: "4.5", rx: "2.25" });
+    for (const [tag, attrs] of refIcons.widget) add(tag, attrs);
   } else {
     add("path", { d: "M4 2.5h5.5L12.5 5.5v8H4z" });
     add("circle", { cx: "8", cy: "9.5", r: "1.6" });
@@ -152,7 +149,7 @@ function createKindSvg(kind: string): SVGSVGElement {
   return svg;
 }
 
-function createSlashIconSvg(icon: SlashCommandIcon = "command"): SVGSVGElement {
+function createSlashIconSvg(icon: SlashCommandIcon): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("fill", "none");
@@ -163,19 +160,14 @@ function createSlashIconSvg(icon: SlashCommandIcon = "command"): SVGSVGElement {
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("class", styles.slashPillIcon);
 
-  const add = (tag: string, attrs: Record<string, string>) => {
+  const add = (tag: string, attrs: Record<string, string | number>) => {
     const el = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
     svg.appendChild(el);
   };
 
   if (icon === "thread") {
-    add("path", {
-      d: "M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5v-2.5h-.5a1 1 0 0 1-1-1z",
-    });
-    add("path", { d: "M5.5 5.5h5M5.5 8h3" });
-  } else {
-    add("path", { d: "M9.8 3.2L6.2 12.8" });
+    for (const [tag, attrs] of actionIcons.thread) add(tag, attrs);
   }
   return svg;
 }
@@ -444,11 +436,13 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
           setCaretRect(null);
           return;
         }
+        // The lists sit clear of the whole message box, not only of the caret's line.
+        const row = host.closest<HTMLElement>("[data-composer-row]")?.getBoundingClientRect() ?? coords;
         setCaretRect({
           left: coords.left,
           right: coords.right,
-          top: coords.top,
-          bottom: coords.bottom,
+          top: row.top,
+          bottom: row.bottom,
         });
         const paneEl = host.closest<HTMLElement>("[data-pane]") ?? host.closest<HTMLElement>("[data-composer-pane]");
         if (paneEl) {
@@ -731,6 +725,7 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
           "data-composer": variant,
           "data-composer-input": "true",
           "data-no-drag": "true",
+          spellcheck: "true",
           "data-placeholder": placeholder,
           "aria-placeholder": placeholder,
         },
@@ -747,7 +742,7 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
               dom.setAttribute("title", `/${name} — ${descriptor.description}`);
             }
 
-            dom.appendChild(createSlashIconSvg(descriptor?.icon));
+            if (descriptor?.icon) dom.appendChild(createSlashIconSvg(descriptor.icon));
             const labelEl = document.createElement("span");
             labelEl.className = styles.slashPillText;
             labelEl.textContent = `/${name}`;

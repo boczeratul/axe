@@ -1,12 +1,10 @@
 /** The `axe.pulse` overview's sections under the live graph: nodes and runtimes, stats, tasks, services and routines. */
+import { GROUP_NOTE, nodeLoad, nodeTitle, runtimeStatus, type NodeRuntimes } from "@axe-os/client-core";
 import { memo, useMemo, useState, type ReactNode } from "react";
 import type { NodeSeries, NodeSummary, RoutineSummary, RuntimeReport, ServiceSummary, TaskSummary } from "@axe-os/api-types";
 import { serviceFailing, serviceState, type NodeMetricsSnapshot, type RoutinesListSnapshot, type ServicesListSnapshot } from "@axe-os/data-hub";
 import { TaskDot } from "@axe-os/ui";
 import type { LinkModifiers } from "../../../shared/canvas/contract";
-import { nodeLoad, nodeTitle, runtimeStatus } from "./fleet-preset";
-import { clock, modelLimits, span } from "./runtime-limits";
-import { GROUP_NOTE, type NodeRuntimes } from "./node-runtimes";
 import { loadOf, type PulseData } from "./pulse-data";
 import { age, cronWords, nodeName, openDeps, ownerKey, placeOf, plural, serviceNode, serviceOwner, since, type Finished } from "./pulse-model";
 import { count, Empty, Heatmap, hourLabel, hourTotals, Meter, MoreList, shortDay, StackedDays, usd } from "./pulse-parts";
@@ -28,6 +26,15 @@ function build(v: string | null | undefined): { version: string; sha: string } {
 // ---- Nodes and runtimes ----------------------------------------------------
 
 const rate = (b: number | null) => (b === null ? "–" : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB/s` : `${Math.round(b / 1024)} KB/s`);
+/** `3d 4h`, `2h 5m`, `12m`. */
+function span(seconds: number): string {
+  if (!(seconds > 0)) return "now";
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${Math.max(1, m)}m`;
+}
+
 /** The server's build and whether every node runs it. */
 export function ServerLine({ data }: { data: PulseData }) {
   const series = data.nodeList.flatMap((n) => data.metrics[n.name]?.series ?? []);
@@ -193,16 +200,16 @@ function RuntimeRows({ group, list, on, now }: { group: NodeRuntimes; list: read
       {list.map(({ r, status }) => {
         const failure = r.last_failure?.message;
         return (
-          <div key={r.name} className={styles.runtime} title={failure ? (on ? `${r.name} on ${on}: ${failure}` : failure) : undefined}>
+          <div key={r.name} className={styles.runtime} title={failure ? (on ? `${r.display_name ?? r.name} on ${on}: ${failure}` : failure) : undefined}>
             <div className={styles.runtimeHead}>
               <span className={styles.dot} data-tone={status.tone} aria-hidden="true" />
-              <span className={styles.runtimeName}>{r.name}</span>
+              <span className={styles.runtimeName}>{r.display_name ?? r.name}</span>
               <span className={styles.runtimeHarness}>{group.harnesses[r.harness] || r.harness}</span>
               <span className={styles.runtimeState} data-tone={status.tone}>
                 {status.word}
               </span>
             </div>
-            <RuntimeUse r={r} name={on ? `${r.name} on ${on}` : r.name} now={now / 1000} />
+            <RuntimeUse r={r} name={on ? `${r.display_name ?? r.name} on ${on}` : r.display_name ?? r.name} now={now / 1000} />
           </div>
         );
       })}
@@ -215,10 +222,16 @@ function RuntimeUse({ r, name, now }: { r: RuntimeReport; name: string; now: num
   return (
     <>
       <AccountUse r={r} name={name} now={now} />
-      {modelLimits(r, now).map(({ model, pct, detail }) => pct == null
-        ? <div key={model} className={styles.runtimeNote}>{detail}</div>
-        : <Meter key={model} name={`${name} ${model} quota used`} pct={pct} detail={detail} />
-      )}
+      {r.model_limits?.map((l) => {
+        const reset = l.resets_at;
+        const when = reset && l.held && reset > now
+          ? `out until ${clock(reset * 1000)}`
+          : reset ? `resets in ${span(reset - now)}` : "";
+        const detail = joined([l.model, when]);
+        return l.utilization == null
+          ? <div key={l.model} className={styles.runtimeNote}>{detail}</div>
+          : <Meter key={l.model} name={`${name} ${l.model} quota used`} pct={l.utilization * 100} detail={detail} />;
+      })}
     </>
   );
 }
@@ -409,13 +422,13 @@ const TaskRow = memo(function TaskRow({ task, age: when, shown, onOpen }: { task
     <div className={styles.row} data-selected={shown || undefined}>
       <TaskDot state={task.state} className={waits ? styles.waitDot : styles.taskDot} />
       <span className={styles.id}>#{task.id}</span>
-      <button data-command="link.open" type="button" className={styles.rowOpen} title={task.title} aria-current={shown ? "true" : undefined} onClick={(e) => onOpen(task.id, e)}>
+      <button data-command="link.open" type="button" className={styles.rowOpen} data-link={`task:${task.id}`} title={task.title} aria-current={shown ? "true" : undefined} onClick={(e) => onOpen(task.id, e)}>
         {task.title}
       </button>
       {first && (
         <span className={styles.deps}>
           <span>{waitsOn.length > 0 ? "Waits on" : "Unblocks"}</span>
-          <button data-command="link.open" type="button" title={tip(first)} onClick={(e) => onOpen(first.id, e)}>
+          <button data-command="link.open" type="button" data-link={`task:${first.id}`} title={tip(first)} onClick={(e) => onOpen(first.id, e)}>
             #{first.id}
           </button>
           {rest.length > 0 && <span title={rest.map(tip).join("\n")}>+{rest.length}</span>}
@@ -445,6 +458,7 @@ const until = (at: number, now: number) => {
   const s = (at - now) / 1000;
   return !(at > 0) ? "" : s <= 0 ? "due now" : s < 60 ? "in <1m" : `in ${age(s)}`;
 };
+const clock = (at: number) => (at > 0 ? new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 const time = (iso: string | undefined) => Date.parse(iso ?? "");
 
 function serviceRow(s: ServiceSummary, nodes: readonly NodeSummary[], nodesReady: boolean, now: number): AutoRow & { rank: number } {
@@ -526,7 +540,7 @@ function routineRow(r: RoutineSummary, now: number, onOpen: OpenTask): AutoRow &
       [
         "Last task",
         r.latest_task ? (
-          <button data-command="link.open" type="button" onClick={(e) => onOpen(r.latest_task!, e)}>
+          <button data-command="link.open" type="button" data-link={`task:${r.latest_task}`} onClick={(e) => onOpen(r.latest_task!, e)}>
             #{r.latest_task}
           </button>
         ) : (

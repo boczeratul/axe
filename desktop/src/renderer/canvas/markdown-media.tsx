@@ -15,10 +15,10 @@
  *   when a blob is missing, denied, or unsupported.
  */
 import { useState } from "react";
-import { defaultUrlTransform } from "react-markdown";
+import { defaultUrlTransform, type Components } from "react-markdown";
 import type { MarkdownAllow } from "@axe-os/ui";
 import { canonicalOrigin, isActiveServerBlobOrigin } from "../../shared/browser";
-import { parseRef, REF_KINDS } from "../../shared/refs";
+import { parseRef, REF_KINDS } from "@axe-os/client-core";
 import { useAxe } from "../api";
 import { useProfileId } from "../draft-store";
 import { useConnection } from "../use-connection";
@@ -235,6 +235,8 @@ export function CanvasMarkdownImage({
         alt={alt ?? ""}
         data-blob-image="ready"
         data-sha256={resolved.sha256}
+        data-link={links ? `blob:${resolved.sha256}` : undefined}
+        data-item="image"
         onError={() => setFailedKey(instanceKey)}
         onClick={(e) => {
           if (!links || e.currentTarget.closest("a")) return;
@@ -257,3 +259,9 @@ export function CanvasMarkdownImage({
     />
   );
 }
+
+/** The presets' Markdown `img`, one element type for good: made on each render
+ * it would load every image again whenever the doc or task is read again. */
+export const canvasMarkdownImg: NonNullable<Components["img"]> = ({ src, alt }) => (
+  <CanvasMarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} />
+);

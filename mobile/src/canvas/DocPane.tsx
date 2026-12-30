@@ -2,7 +2,7 @@ import { metrics as k } from "../tokens";
 import { useRef } from "react";
 import { Image, ScrollView, View } from "react-native";
 import { marked } from "marked";
-import { docKind, imageSrc } from "../../../packages/ui/src/lib/doc-render";
+import { docKind, imageSrc } from "@axe-os/client-core";
 import { useView } from "../session";
 import { Hint, Label, styles as s } from "../ui";
 import { Markdown } from "../Markdown";

@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { NodeMetricsSnapshot, NodesListSnapshot, RuntimesListSnapshot, ViewSpec } from "@axe-os/data-hub";
 import type { NodeSample, NodeSeries, RuntimeReport } from "@axe-os/api-types";
 import { mountOverview } from "../../../test/overview-host";
-import { FleetPreset, nodeLoad, nodeRuns, nodeStatus, nodeTitle, runtimeStatus } from "./fleet-preset";
+import { fleet, nodeLoad, nodeRuns, nodeStatus, nodeTitle, runtimeStatus } from "@axe-os/client-core";
+import { DescribedWidget } from "../described-widget";
 
 afterEach(cleanup);
 
@@ -51,11 +52,11 @@ const RUNTIMES = [
 ];
 
 /** `macbook` signs in on its own: a runtime of the same name, in another state. */
-const MACBOOK = [runtime("claude-1", { state: "limited" }), runtime("codex-1", { harness: "codex" })];
+const MACBOOK = [runtime("claude-1", { display_name: "Claude team@example.com", state: "limited" }), runtime("codex-1", { harness: "codex" })];
 const UUID = NODES[0]!.name;
 
 function setup(opts: { nodesError?: string; nodes?: typeof NODES; failing?: string } = {}) {
-  return mountOverview("axe.fleet", FleetPreset, (spec: ViewSpec) => {
+  return mountOverview("axe.fleet", (p) => <DescribedWidget entry={fleet} {...p} />, (spec: ViewSpec) => {
     if (spec.kind === "nodes.list") {
       const snap: NodesListSnapshot = opts.nodesError
         ? { kind: "nodes.list", status: "error", nodes: [], error: opts.nodesError }
@@ -125,6 +126,8 @@ describe("axe.fleet preset", () => {
     const { specs } = setup();
     expect(screen.getByTestId(`fleet-runtime-${UUID}-claude-1`).textContent).toContain("Ready");
     expect(screen.getByTestId("fleet-runtime-macbook-claude-1").textContent).toContain("Rate limited");
+    expect(screen.getByTestId("fleet-runtime-macbook-claude-1").textContent).toContain("Claude team@example.com");
+    expect(screen.getByTestId(`fleet-runtime-${UUID}-claude-1`).textContent).toContain("claude-1");
     expect(screen.getByRole("list", { name: "Runtimes on workshop" }).children).toHaveLength(3);
     expect(screen.getByRole("list", { name: "Runtimes on macbook" }).children).toHaveLength(2);
     expect(screen.getByTestId("fleet-runtimes-on-old-box").textContent).toBe("old-boxOffline");

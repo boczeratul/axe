@@ -162,6 +162,45 @@ fn form_spec(form: &Value) -> axe::sealed::Spec {
 }
 
 #[test]
+fn owner_names_a_runtime_from_cli_and_portal() {
+    let dir = tempfile::tempdir().unwrap();
+    let (srv, _node) = rig(dir.path());
+    let p = Portal {
+        cookie: session_cookie(&srv),
+        srv: &srv,
+    };
+    srv.ok(&["runtimes", "add", "codex"]);
+    wait_for("codex-1", 30, || runtime(&srv, "codex-1").is_object());
+    let label = "Claude someone@example.com";
+    srv.ok(&["runtimes", "name", "codex-1", label]);
+    wait_for("CLI display name", 30, || {
+        runtime(&srv, "codex-1")["display_name"] == label
+    });
+    assert!(srv
+        .ok(&["runtimes", "list"])
+        .contains(&format!("{label} [codex-1]")));
+    let path = "/api/runtimes/codex-1/name";
+    for body in [
+        json!({}),
+        json!({"display_name":null}),
+        json!({"display_name":"a\nb"}),
+    ] {
+        assert_eq!(p.write("POST", path, body).0, 400);
+    }
+    let (status, reply) = p.write("POST", path, json!({"display_name":"Team <A> & B"}));
+    assert_eq!(status, 200, "{reply}");
+    assert_eq!(reply["runtime"], "codex-1");
+    wait_for("portal display name", 30, || {
+        runtime(&srv, "codex-1")["display_name"] == "Team <A> & B"
+    });
+    srv.ok(&["runtimes", "name", "codex-1", "--clear"]);
+    wait_for("clear", 30, || {
+        runtime(&srv, "codex-1").get("display_name").is_none()
+    });
+    assert!(dir.path().join("runtimes/codex-1/runtime.toml").exists());
+}
+
+#[test]
 fn a_portal_session_manages_runtimes_with_no_telegram() {
     let dir = tempfile::tempdir().unwrap();
     let (srv, _node) = rig(dir.path());
@@ -248,6 +287,15 @@ fn a_portal_session_manages_runtimes_with_no_telegram() {
         json!({"sealed": reply.text()}),
     );
     assert_eq!(status, 401, "a sealed reply from another site is refused");
+    // A login is the owner's to answer, not a bot's.
+    common::seed_bot(&srv.db, "helper");
+    let r = ureq::post(&format!("{}{submit}", srv.url))
+        .set(
+            "Authorization",
+            &format!("Bearer {}", common::key_for(&srv.db, "bot:helper")),
+        )
+        .send_json(json!({"sealed": reply.text()}));
+    assert!(matches!(r, Err(ureq::Error::Status(403, _))), "{r:?}");
     let (status, v) = p.write("POST", &submit, json!({"sealed": reply.text()}));
     assert_eq!(status, 200, "{v}");
     wait_for("codex-1 ok", 30, || {
@@ -298,6 +346,31 @@ fn a_portal_session_manages_runtimes_with_no_telegram() {
             .unwrap()
             .starts_with("A sign-in of runtime codex-1 is already running"),
         "{again}"
+    );
+
+    // Under a request id: the reply kept for a retry has no link or code.
+    let with_id = || {
+        let r = ureq::post(&format!("{}/api/runtimes/codex-1/login", srv.url))
+            .set("Authorization", &format!("Bearer {TOKEN}"))
+            .set("X-Axe-Request-Id", "device-login")
+            .send_json(json!({"method": "device", "via": "web"}));
+        match r {
+            Ok(r) => (r.status(), r.into_json::<Value>().unwrap()),
+            Err(ureq::Error::Status(c, r)) => (c, r.into_json().unwrap()),
+            Err(e) => panic!("{e}"),
+        }
+    };
+    let (status, first) = with_id();
+    assert_eq!(status, 200, "{first}");
+    assert_eq!(first["device"]["code"], "WXYZ-12AB3", "{first}");
+    common::assert_not_stored(&srv.db, "WXYZ-12AB3");
+    let (status, retry) = with_id();
+    assert_eq!(status, 409, "{retry}");
+    let why = retry["error"].as_str().unwrap();
+    assert!(
+        why.contains("already done")
+            && why.contains("axe runtimes login codex-1 --method device --bot BOT"),
+        "{why}"
     );
 
     // Retry and Remove.

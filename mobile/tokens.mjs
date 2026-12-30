@@ -4,6 +4,8 @@ const files = [
   "../packages/ui/src/styles/brand-tokens.css",
   "../packages/ui/src/styles/accent-tokens.css",
   "../packages/ui/src/styles/app-tokens.css",
+  "../packages/ui/src/styles/role-tokens.css",
+  "../desktop/src/renderer/styles/chat-tokens.css",
   "../desktop/src/renderer/styles/desktop-tokens.css",
 ];
 const base = {},
@@ -14,7 +16,7 @@ for (const file of files) {
     [":root {", base],
     [':root[data-theme="light"] {', light],
   ]) {
-    const block = css.split(selector)[1].split("}")[0];
+    const block = css.split(selector)[1]?.split("}")[0] ?? "";
     for (const [, name, value] of block.matchAll(/--([\w-]+):\s*([^;]+);/g)) target[name] = value;
   }
 }

@@ -14,7 +14,7 @@ import {
   attentionQueue,
   categoryLabel,
   ownerName,
-} from "../../desktop/src/renderer/canvas/presets/attention-model";
+} from "./canvas/overview/attention-model";
 
 export type Decision = Pick<BoardLine, "id" | "ref" | "task" | "text" | "since"> & { bot: string };
 export type Todo = {

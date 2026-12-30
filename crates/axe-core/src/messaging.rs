@@ -1806,7 +1806,7 @@ fn check_buttons(b: &[(String, String)]) -> Result<()> {
 ///
 /// A message a guard kept from waking a bot is stored with
 /// `flags.throttled` (why) and `flags.suppressed` (whom); `flags.woke` lists
-/// the bots a message woke. The owner is never limited or throttled.
+/// the bots a message woke, `flags.run` is the bot run that posted it. The owner is never limited or throttled.
 /// A retry with the same `idempotency_key` returns the first message.
 /// The hop chain is [`Chain::Latest`]; the server passes the caller's
 /// ([`post_from`]).
@@ -1879,6 +1879,55 @@ pub fn post_form(
         "text",
         json!({"form": card}),
     )
+}
+
+/// Keep the rendered page as plain text for older clients. Only the server
+/// can attach a retro, and its controls are never normal chat buttons.
+pub fn post_retro(
+    conn: &mut Connection,
+    sink: &dyn EventSink,
+    bot: &str,
+    text: &str,
+    card: Value,
+    now_ms: i64,
+) -> Result<ChatMessage> {
+    let chat = pair(conn, sink, iam::OWNER, bot, now_ms / 1000)?;
+    let p = Post {
+        text: text.into(),
+        client: "axe_retro".into(),
+        ..Default::default()
+    };
+    post_kind(
+        conn,
+        sink,
+        &format!("bot:{bot}"),
+        chat.id,
+        &p,
+        now_ms,
+        Chain::Fresh,
+        "text",
+        json!({"retro":card}),
+    )
+}
+
+pub fn update_retro(
+    conn: &Connection,
+    sink: &dyn EventSink,
+    chat: i64,
+    id: i64,
+    text: &str,
+    card: &Value,
+) -> Result<()> {
+    let n = conn.execute(
+        "UPDATE chat_messages SET text=?3, flags=json_set(flags,'$.retro',json(?4))
+         WHERE chat_id=?1 AND id=?2 AND json_type(flags,'$.retro')='object'
+           AND json_extract(flags,'$.deleted') IS NOT 1",
+        params![chat, id, text, card.to_string()],
+    )?;
+    if n > 0 {
+        sink.emit(CoreEvent::MessageUpdated { chat, id });
+    }
+    Ok(())
 }
 
 /// Sets the state of the form card message `id` of chat `chat` carries
@@ -1989,8 +2038,8 @@ fn post_kind(
     let mut wake: Vec<(i64, String)> = Vec::new();
     let mut suppressed: Vec<String> = Vec::new();
     let mut throttled: Option<&str> = None;
-    // A form card is for the person who fills it in: it wakes no bot.
-    let card = extra.get("form").is_some();
+    // Forms and retro cards are for the owner and wake no bot.
+    let card = extra.get("form").is_some() || extra.get("retro").is_some();
     if hops < MAX_HOPS && !card {
         for m in &c.members {
             let Some(name) = bot_name(&m.principal) else {
@@ -2034,6 +2083,9 @@ fn post_kind(
     }
     if let Some(k) = &p.idempotency_key {
         flags["idempotency_key"] = json!(k);
+    }
+    if let Chain::Run(run) = chain {
+        flags["run"] = json!(run);
     }
     if !wake.is_empty() {
         flags["woke"] = json!(wake.iter().map(|(_, p)| p).collect::<Vec<_>>());
@@ -2271,6 +2323,9 @@ pub fn post_and_thread_from(
     }
     if let Some(k) = &p.idempotency_key {
         flags["idempotency_key"] = json!(k);
+    }
+    if let Chain::Run(run) = chain {
+        flags["run"] = json!(run);
     }
     if !wake.is_empty() {
         flags["woke"] = json!(wake.iter().map(|(_, p)| p).collect::<Vec<_>>());

@@ -26,8 +26,10 @@
 import { appendFileSync, existsSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { BrowserWindow, Notification, app, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, protocol, safeStorage, screen, session, shell, systemPreferences } from "electron";
+import { BrowserWindow, ClipboardItem, Menu, Notification, app, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, protocol, safeStorage, screen, session, shell, systemPreferences } from "electron";
 import WebSocket from "ws";
+import { frameCsp } from "@axe-os/client-core";
+import { frameShell } from "@axe-os/ui/html-frame";
 import appIcon from "../../build/icons/512x512.png?asset";
 import axeDark from "../../build/app-icons/axe-dark.png?asset";
 import axeLight from "../../build/app-icons/axe-light.png?asset";
@@ -35,7 +37,7 @@ import edgeDark from "../../build/app-icons/edge-dark.png?asset";
 import edgeLight from "../../build/app-icons/edge-light.png?asset";
 import { AxeDataHub, type HubEvent } from "@axe-os/data-hub";
 import { matchBrowserZoomShortcut, type BrowserEvent } from "../shared/browser";
-import { BLOB_SCHEME, CH, type AppKeyEvent, type ChatShortcutEvent, type CloseActivePaneCommand, type NewTabCommand, type SelectTabCommand, type SettingsSection } from "../shared/ipc";
+import { BLOB_SCHEME, CH, HTML_FRAME_SCHEME, type AppKeyEvent, type ChatShortcutEvent, type CloseActivePaneCommand, type NewTabCommand, type SelectTabCommand, type SettingsSection } from "../shared/ipc";
 import type { ShortcutName } from "../shared/telemetry-note";
 import { matchChatShortcut, matchTabNumberShortcut, type ChatShortcutCommand, type TabNumber } from "../shared/shortcuts";
 import { EDGE, STABLE, appIdentity, resolveUserDataPath, runRootsDir, stableAxeCandidates } from "./app-identity";
@@ -56,9 +58,18 @@ import { DraftStore } from "./drafts";
 import { MAX_UI_STATE_BYTES, ProfileStateStore } from "./profile-state-store";
 import { CardsView } from "./cards-view";
 import { BrowserViewManager } from "./browser-views";
+import { PageClicks, chooser, overSelection, pageMedia, pressSelected, textItems } from "./context-menu";
+import { Originals } from "./originals";
+import { pictureToPng } from "./picture-png";
 import { registerPaneSeal } from "./pane-seal";
 import { WidgetWindows } from "./widget-windows";
 import { closeFocusedWidget } from "./widget-window-state";
+import { isAppKeyInTerminal } from "../shared/terminal";
+import { machineId } from "./machine-id";
+import { registerTerminalIpc } from "./terminal/terminal-ipc";
+import { TerminalManager } from "./terminal/terminal-manager";
+import { nodeTransport } from "./terminal/node-transport";
+import { failedTransport, localTransport } from "./terminal/transport";
 import { WidgetViewManager, type WidgetViewManagerDeps } from "./widget-views";
 import { applyNativeTheme, attachWindowChrome, computeWindowState, windowChromeOptions, type WindowChromeHandle } from "./window-chrome";
 import { profilesState, registerIpc } from "./ipc";
@@ -76,7 +87,7 @@ import { filePointers } from "./profile/pointers";
 import { ProfileActivator, type DrainAction, type DrainQuestion } from "./profile/profile-activator";
 import { ProfileStore } from "./profile/profile-store";
 import { memoryBox, safeStorageBox } from "./profile/secrets";
-import { WEB_PREFERENCES, csp, isAppUrl } from "./security";
+import { SPELLCHECK, WEB_PREFERENCES, csp, externalRefusal, htmlFrameNonce, isAppUrl } from "./security";
 import { ServerController, healthy } from "./server/server-controller";
 import { AppSettingsStore } from "./settings";
 import { coreVersion, type BaseEnv } from "./supervisor/daemon-files";
@@ -86,6 +97,7 @@ import { NotificationCenter } from "./notify/notification-center";
 import { OpenTargets } from "./notify/open-target";
 import { enableDefaults, muteUntil, notificationOffer } from "./notify/offer";
 import { Telemetry } from "./telemetry";
+import { DESTINATION } from "./telemetry/config";
 import { AppTray } from "./tray/app-tray";
 import { trayUnreadCount } from "./tray/tray-menu";
 import { readBuildInfo, updateMode } from "./updater/build-info";
@@ -104,6 +116,8 @@ import { pairingLink, type PairingRequest } from "../shared/profiles";
 protocol.registerSchemesAsPrivileged([
   { scheme: BLOB_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
   { scheme: "axe-widget", privileges: { standard: true, secure: true } },
+  // Not `secure`: a page may show http: pictures, as on the web.
+  { scheme: HTML_FRAME_SCHEME, privileges: { standard: true } },
 ]);
 
 // Axe or Axe Edge (app-identity.ts): side by side, nothing shared.
@@ -131,6 +145,7 @@ const telemetry = new Telemetry({
   info: { version: app.getVersion(), commit: build.commit, edge: id.kind === "edge", released: app.isPackaged && id.kind !== "edge" },
   env: process.env,
   home: homedir(),
+  destination: app.isPackaged ? DESTINATION : "",
   shellDoNotTrack: () => loginShellAnswer("DO_NOT_TRACK"),
   relay: (batch) => bridge.relayTelemetry(batch),
   privacy: {
@@ -153,6 +168,11 @@ const telemetry = new Telemetry({
       const image = await win.webContents.capturePage();
       const { width } = image.getSize();
       return width ? (width > 1600 ? image.resize({ width: 1600 }) : image).toJPEG(80) : null;
+    },
+    openUrl: (url) => shell.openExternal(url),
+    openFolder: async (path) => {
+      const failed = await shell.openPath(path);
+      if (failed) throw new Error(failed);
     },
     osVersion: () => process.getSystemVersion(),
   },
@@ -202,7 +222,7 @@ const appGate: AppGate = { kind: id.kind, version: app.isPackaged || process.env
 // The client starts with no server: the active profile configures it.
 const bridge = new ClientBridge(
   { serverUrl: "" },
-  { fetch: fetcher, openWs: (url, headers) => new WebSocket(url, { headers }) as unknown as WsLike, clientVersion: app.getVersion(), app: appGate },
+  { fetch: fetcher, openWs: (url, headers) => new WebSocket(url, { headers }) as unknown as WsLike, clientVersion: app.getVersion(), app: appGate, machineId: machineId() },
 );
 // Development and tests: the IPC trace, one JSON line per reply and push.
 const traceFile = process.env.AXE_DESKTOP_IPC_TRACE;
@@ -214,6 +234,9 @@ let layouts: ProfileStateStore;
 let browserViews: BrowserViewManager;
 let widgetWindows: WidgetWindows;
 let widgetViews: WidgetViewManager;
+let terminals: TerminalManager | undefined;
+/** A key for the shell that has the keyboard in this window. */
+const shellKey = (sender: number, input: BeforeInputLike) => !!terminals?.hasKeyboard(sender) && !isAppKeyInTerminal(input, process.platform === "darwin");
 let activator: ProfileActivator;
 let hub: AxeDataHub;
 let hubBridge: HubIpcBridge;
@@ -266,6 +289,47 @@ type Hooks = { drainAnswer?: StopHow | "cancel"; asked: DrainQuestion[]; appMenu
 const hooks: Hooks | null = process.env.AXE_DESKTOP_TEST_HOOKS === "1" ? { asked: [] } : null;
 if (hooks) (globalThis as { __axeDesktop?: Hooks }).__axeDesktop = hooks;
 
+/** A system menu at the pointer, or at a point of the window (asked for with the keyboard). */
+function popup(template: Electron.MenuItemConstructorOptions[], closed?: () => void, at?: [x: number, y: number]) {
+  const window = BrowserWindow.getFocusedWindow() ?? win;
+  if (window) Menu.buildFromTemplate(template).popup({ window, callback: closed, ...(at && { x: at[0], y: at[1], sourceType: "keyboard" as const }) });
+  else closed?.();
+}
+/** Copy image and Save as (originals.ts). */
+const originals = new Originals({
+  blob: (sha256, range) => bridge.blob(sha256, range),
+  blobMeta: (sha256) => bridge.getBlobMeta(sha256),
+  doc: (path, version) => bridge.getDoc(path, version),
+  toPng: pictureToPng,
+  writeImage: (png) => clipboard.write([new ClipboardItem({ "image/png": new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" }) })]),
+  pickFile: async (name) => {
+    const window = BrowserWindow.getFocusedWindow() ?? win;
+    const r = window ? await dialog.showSaveDialog(window, { defaultPath: name }) : await dialog.showSaveDialog({ defaultPath: name });
+    return r.canceled || !r.filePath ? null : r.filePath;
+  },
+});
+const pageClicks = new PageClicks();
+const mac = process.platform === "darwin";
+// Right-click, in every page the app shows (context-menu.ts).
+app.on("web-contents-created", (_e, wc) =>
+  wc.on("context-menu", (_event, p) => {
+    // The app's own links ask for their menu (`linkMenu`): these are a web page's, or a store widget's.
+    const pane = browserViews?.isPaneContents(wc);
+    // A stored HTML page: its frame asks for the menu of a picture, with the link around it.
+    if (!pane && p.mediaType !== "none" && p.frame && htmlFrameNonce(p.frame.url)) return pageClicks.put(wc.id, pageMedia(p));
+    const items = pane
+      ? browserViews.pageItems(wc, p)
+      : /^https?:/i.test(p.linkURL)
+        ? [{ id: "copy", label: "Copy link", click: () => clipboard.writeText(p.linkURL) }]
+        : [];
+    // Text selected elsewhere is not what a picture's menu is about.
+    const about = p.mediaType === "none" || p.isEditable || overSelection(p);
+    const text = about && !(pane && pressSelected(p, mac)) ? textItems(wc, p, { mac, shell: !!terminals?.hasKeyboard(wc.id) }) : [];
+    if (items.length && text.length) text.push({ type: "separator" });
+    if (items.length || text.length) popup([...text, ...items]);
+  }),
+);
+
 function showWindow() {
   if (!win) createWindow();
   else {
@@ -314,7 +378,7 @@ function createWindow() {
     // switcher); macOS from the bundle's icon.icns (scripts/make_icons.mjs).
     ...(process.platform === "darwin" ? {} : { icon: appIcon }),
     ...windowChromeOptions(process.platform, nativeTheme.shouldUseDarkColors),
-    webPreferences: { ...WEB_PREFERENCES, preload: join(import.meta.dirname, "../preload/index.cjs") },
+    webPreferences: { ...WEB_PREFERENCES, spellcheck: SPELLCHECK, preload: join(import.meta.dirname, "../preload/index.cjs") },
   });
   telemetry.watchWindow(win);
   windowChrome = attachWindowChrome(win, {
@@ -343,8 +407,13 @@ function createWindow() {
   contents.on("will-navigate", (e, url) => {
     if (!isAppUrl(url, appRef)) e.preventDefault();
   });
+  // The only frames are stored HTML pages (canvas/html-host.ts), and they stay there.
+  contents.on("will-frame-navigate", (e) => {
+    if (!e.isMainFrame && !htmlFrameNonce(e.url)) e.preventDefault();
+  });
   contents.on("will-attach-webview", (e) => e.preventDefault());
   const onWindowKey = (e: Electron.Event, input: Electron.Input) => {
+    if (shellKey(contents.id, input)) return;
     if (isClosePaneShortcut(input)) {
       e.preventDefault();
       if (!input.isAutoRepeat) onCloseActivePaneShortcut?.();
@@ -793,6 +862,7 @@ app.whenReady().then(async () => {
     updates.serverChanged();
   });
   session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
+    if (htmlFrameNonce(details.url)) return cb({}); // its own CSP
     cb({ responseHeaders: { ...details.responseHeaders, "Content-Security-Policy": [csp(devServer)] } });
   });
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb, details) => {
@@ -812,6 +882,16 @@ app.whenReady().then(async () => {
     } catch {
       return new Response("unreachable", { status: 502 });
     }
+  });
+  // The empty page a stored HTML page is written into (@axe-os/ui HtmlFrame),
+  // with its own CSP in place of the renderer's: only the frame's scripts run,
+  // in an opaque origin.
+  protocol.handle(HTML_FRAME_SCHEME, (req) => {
+    const nonce = htmlFrameNonce(req.url);
+    if (!nonce) return new Response("Not Found", { status: 404 });
+    return new Response(frameShell(nonce), {
+      headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": `${frameCsp(nonce)}; sandbox allow-scripts` },
+    });
   });
   const installer = new CliInstaller({
     bundled,
@@ -952,6 +1032,15 @@ app.whenReady().then(async () => {
     requestControlPlaneSession: () => bridge.createBrowserSession(),
     revokeControlPlaneSession: (cookieHeader, serverUrl) => bridge.endBrowserSession(cookieHeader, serverUrl),
     emit: (event) => send(CH.browserEvent, event),
+    openExternal: async (url) => {
+      const no = externalRefusal(url, bridge.serverUrl);
+      if (no) return { ok: false, status: 403, error: no };
+      await shell.openExternal(url);
+      return { ok: true, value: null };
+    },
+    copy: (t) => clipboard.writeText(t),
+    originals,
+    fetch: (partition, url, init) => session.fromPartition(partition).fetch(url, init),
     onCloseActivePane: (paneId) => dispatchCloseActivePane("child-view", paneId),
     onNewTab: () => dispatchNewTab("child-view"),
     onChatShortcut: (command) => dispatchChatShortcut(command, "child-view"),
@@ -986,7 +1075,7 @@ app.whenReady().then(async () => {
   widgetWindows = new WidgetWindows({
     userData, app: appRef, hub: hubBridge, views: viewDeps,
     profile: () => bridge.state.status === "unauthorized" ? null : activator.state.activeId,
-    showMain: showWindow,
+    showMain: showWindow, shellKey,
     dispatch: (profile, paneId, request) => send(CH.widgetRequest, { profile, paneId, request }),
   });
   widgetViews = new WidgetViewManager({
@@ -1003,6 +1092,22 @@ app.whenReady().then(async () => {
     hooks.browserViews = browserViews;
     hooks.widgetViews = widgetViews;
   }
+  const manager = new TerminalManager((source, owner, size, on) => {
+    if (source.source === "local") return axe ? localTransport(axe, size, on) : failedTransport(on);
+    // Only a node this profile's server lists, and never this computer through the server and back.
+    const node = hub.getNodes().find((n) => n.name === source.nodeId);
+    if (!node) return failedTransport(on, "Axe does not see that node on its server now.");
+    if (node.here) return failedTransport(on, "That node is this computer. Choose Local.");
+    return nodeTransport(() => bridge.dialShell({ node: source.nodeId, ...size, owner }), owner, on);
+  });
+  terminals = manager;
+  registerTerminalIpc(ipcMain, {
+    app: appRef,
+    manager,
+    mainSender: () => win?.webContents.id,
+    profile: () => activator.state.activeId,
+    widgetWindow: (sender) => widgetWindows.entries.get(sender),
+  });
   const firstRun = new FirstRun({ store, activator, uiStates, notify });
   registerIpc(ipcMain, {
     mainSender: () => win?.webContents.id,
@@ -1012,6 +1117,7 @@ app.whenReady().then(async () => {
     hub: hubBridge,
     browserViews,
     widgetViews,
+    terminals: manager,
     cardsView: { place: (frame, bounds) => cardsView?.place(frame, bounds) },
     focusHost: focusMainIfActive,
     rc: {
@@ -1032,6 +1138,10 @@ app.whenReady().then(async () => {
     uiStates,
     layouts,
     copy: (t) => clipboard.writeText(t),
+    menu: chooser(popup),
+    originals,
+    clicks: pageClicks,
+    fetchShown: (url) => session.defaultSession.fetch(url, { credentials: "omit" }),
     cli: { installer, profilesRoot: join(userData, "profiles"), copy: (t) => clipboard.writeText(t) },
     updates,
     transcriber: new Transcriber({ axe, model: () => localStt!.voiceModel() }),
@@ -1212,6 +1322,7 @@ app.whenReady().then(async () => {
 app.on("before-quit", () => {
   quitting = true;
   widgetWindows?.switchProfile(null);
+  terminals?.closeAll();
   // A download in progress stops cleanly (no partial files).
   localStt?.stop();
   drafts?.flush();

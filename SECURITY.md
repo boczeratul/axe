@@ -2,10 +2,10 @@
 
 ## Reporting a vulnerability
 
-Please do not open a public issue for a security problem. Report it privately
-through GitHub's "Report a vulnerability" button on this repository's
-Security tab (private vulnerability reporting). Include the affected version
-or commit, the impact, and steps to reproduce.
+Please do not open a public issue for a security problem. Report it with
+GitHub's [private form](https://github.com/popodidi/axe/security/advisories/new)
+(**Report a vulnerability** on this repository's Security tab). Include the
+affected version or commit, the impact, and steps to reproduce.
 
 You should get an acknowledgement within a week. Fixes are released as a new
 version; the advisory is published once a fixed release is available.
@@ -19,8 +19,10 @@ Only the latest release receives security fixes.
 - Unless started with `--no-auth`, every `axe server` request needs a
   credential (an API key, a run token, the ops token for login links) or a
   browser session (`allowed` in `crates/axe-server/src/server.rs`), on any
-  listen address; only `/healthz`, `/metrics` and signed `/b/` links are
-  open. There is no shared instance token. A session (one-time `axe web
+  listen address; only `/healthz`, `/metrics`, `/login`, the static
+  sealed-form page, routes whose one-time code is the credential (node join,
+  Desktop pairing), signed `/b/` links and `--public` tunnels are open.
+  There is no shared instance token. A session (one-time `axe web
   login-link` codes or an owner API key on `/login`) lasts 30 days and is
   revoked with `axe token revoke`. Plain HTTP carries the cookie and keys in
   the clear, so keep the server on a trusted network.

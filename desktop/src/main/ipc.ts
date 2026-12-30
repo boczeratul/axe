@@ -6,31 +6,34 @@
  * across the boundary.
  */
 import { validateInstall } from "../shared/cli";
-import { CH, InvalidPayload, validate, type OpenTarget, type Result, type WindowState } from "../shared/ipc";
+import { CH, InvalidPayload, validate, type ItemAction, type LinkMenuPick, type MenuLink, type OpenTarget, type Result, type WindowState } from "../shared/ipc";
 import { validateProfile, type PairingRequest, type ProbeResult, type ProfilesState } from "../shared/profiles";
-import { parseRef, portalPath } from "../shared/refs";
+import { draftKey, parseRef, portalPath } from "@axe-os/client-core";
 import { CliError, type CliInstaller } from "./cli/cli-installer";
 import { PairingError } from "./client/pairing";
 import { logPlace } from "./daemon-log";
 import { shellEnv } from "./cli/shell-env";
 import type { BridgeConfig, ClientBridge } from "./client/client-bridge";
 import type { DraftStore } from "./drafts";
-import { draftKey } from "./drafts";
 import type { ProfileStateStore } from "./profile-state-store";
 import type { BrowserViewManager } from "./browser-views";
 import { isTouchScopeAuthorized } from "../shared/widget-sandbox";
 import { storeManifestDocPath } from "../shared/canvas/contract";
 import type { WidgetWindows } from "./widget-windows";
+import { actionEntries, hasPortalPage, linkItems, mediaLink, type ChooseMenu, type PageClicks, type PageMedia } from "./context-menu";
+import type { Original, Originals } from "./originals";
 import { allowsWidgetIpc } from "./widget-window-state";
 import type { WindowWidget, WidgetRequest } from "../shared/widget-window";
 import type { WidgetViewManager } from "./widget-views";
+import { TERMINAL_WIDGET } from "../shared/terminal";
+import type { TerminalManager } from "./terminal/terminal-manager";
 import type { CardsView } from "./cards-view";
 import type { HubIpcBridge, WebContentsLike } from "./hub/hub-ipc-bridge";
 import type { ProfileActivator } from "./profile/profile-activator";
 import { ProfileStoreError, serverUrlOf, type Profile, type ProfileStore } from "./profile/profile-store";
 import { FirstRun } from "./profile/first-run";
 import { KeyStoreUnavailable } from "./profile/secrets";
-import { allowedExternal, validSender } from "./security";
+import { externalRefusal, validSender } from "./security";
 import type { AppSettingsStore } from "./settings";
 import type { Telemetry } from "./telemetry";
 import type { Privacy } from "./telemetry/privacy";
@@ -98,6 +101,8 @@ export type IpcDeps = {
   browserViews?: BrowserViewManager;
   /** Main-managed isolated WebContentsView manager for Tier-2 generated widgets. */
   widgetViews?: WidgetViewManager;
+  /** The shells of the Terminal panes (their calls: `terminal/terminal-ipc.ts`). */
+  terminals?: Pick<TerminalManager, "reconcile">;
   /** The native view of the cards at the top of the window. */
   cardsView?: Pick<CardsView, "place">;
   profiles: ProfileDeps;
@@ -113,6 +118,13 @@ export type IpcDeps = {
   openExternal: (url: string) => Promise<void>;
   /** The system clipboard (Electron's `clipboard.writeText`); absent: `copyText` answers 404. */
   copy?: (text: string) => void;
+  /** Shows a system menu; the id of what was picked. Absent: `linkMenu` answers 404. */
+  menu?: ChooseMenu;
+  /** Copy image and Save as (`originals.ts`), and what was clicked in stored HTML pages. */
+  originals?: Pick<Originals, "copyImage" | "save">;
+  clicks?: PageClicks;
+  /** How a stored HTML page asks for its pictures. */
+  fetchShown?: (url: string) => Promise<Response>;
   /** Moves native keyboard focus back to the host window (e.g. opening chat from a child WebContentsView). */
   focusHost?: () => void;
   /** The owner's notifications on this Mac; absent: the calls answer 404. */
@@ -229,7 +241,7 @@ export function registerIpc(ipc: IpcMainLike, d: IpcDeps) {
         // subscribes exclusively through WidgetViewManager's capability gate.
         const authorized = entry.store
           ? path && ((spec.kind === "doc.detail" && spec.path === path) || (spec.kind === "docs.list" && spec.prefix === path))
-          : manifest.requestedCapabilities.some((c) => c.view === spec.kind) || (manifest.id === "axe.runs" && spec.kind === "refs.batch");
+          : manifest.requestedCapabilities.some((c) => c.view === spec.kind);
         if (!authorized) return refused(403, "view unavailable to this widget");
       }
       return d.hub.subscribe(e.sender, spec);
@@ -290,8 +302,9 @@ export function registerIpc(ipc: IpcMainLike, d: IpcDeps) {
       const [clean] = validate.workspaceState(state);
       d.workspaces.set(P.activator.state.activeId ?? "none", clean);
       d.telemetry?.layout(clean, false);
-      if (d.browserViews || d.widgetViews) {
+      if (d.browserViews || d.widgetViews || d.terminals) {
         const active = new Set<string>();
+        const terminals = new Set<string>();
         let activeTabPanes: Set<string> | null = null;
         if (clean && typeof clean === "object" && !Array.isArray(clean)) {
           const obj = clean as { panes?: unknown; tabs?: unknown; activeTabId?: unknown };
@@ -303,8 +316,9 @@ export function registerIpc(ipc: IpcMainLike, d: IpcDeps) {
                 const tp = tabObj.panes;
                 if (tp && typeof tp === "object" && !Array.isArray(tp)) {
                   const isActiveTab = typeof obj.activeTabId === "string" && tabObj.id === obj.activeTabId;
-                  for (const id of Object.keys(tp as Record<string, unknown>)) {
+                  for (const [id, pane] of Object.entries(tp as Record<string, { widgetId?: unknown } | null>)) {
                     active.add(id);
+                    if (pane?.widgetId === TERMINAL_WIDGET) terminals.add(id);
                     if (isActiveTab) activeTabPanes.add(id);
                   }
                 }
@@ -316,6 +330,7 @@ export function registerIpc(ipc: IpcMainLike, d: IpcDeps) {
         }
         d.browserViews?.reconcilePanes(active);
         d.widgetViews?.reconcilePanes(active);
+        d.terminals?.reconcile(P.activator.state.activeId ?? "none", terminals);
         if (activeTabPanes) {
           d.browserViews?.hideInactivePanes(activeTabPanes);
           d.widgetViews?.hideInactivePanes(activeTabPanes);
@@ -509,6 +524,7 @@ export function registerIpc(ipc: IpcMainLike, d: IpcDeps) {
   handle(CH.openThread, guard((c: unknown, m: unknown) => b.openThread(...validate.chatMsg(c, m))));
   handle(CH.pressButton, guard((c: unknown, m: unknown, data: unknown, k: unknown) => b.pressButton(...validate.pressButton(c, m, data, k))));
   handle(CH.markRead, guard((c: unknown, s: unknown) => b.markRead(...validate.markRead(c, s))));
+  handle(CH.blobText, guard((sha: unknown) => b.blobText(...validate.sha256(sha))));
   handle(CH.uploadBlob, guard((f: unknown) => b.uploadBlob(...validate.uploadBlob(f, b.state.maxBlobBytes ?? 1 << 30))));
   handle(CH.getDraft, guard((c: unknown) => d.drafts.get(key(...validate.chatId(c)))));
   handle(
@@ -657,25 +673,30 @@ export function registerIpc(ipc: IpcMainLike, d: IpcDeps) {
   handle(CH.setNotificationSink, guard((c: unknown) => b.setSink(...validate.sink(c))));
   handle(CH.openNotificationSettings, guard(() => (d.notify ? d.notify.openSettings() : noNotify())));
   const open = async (url: string): Promise<Result<null>> => {
-    if (!allowedExternal(url, b.serverUrl)) return refused(403, "that link may not open outside the app");
+    const no = externalRefusal(url, b.serverUrl);
+    if (no) return refused(403, no);
     await d.openExternal(url);
     return { ok: true, value: null };
   };
   handle(CH.resolveRefs, guard((r: unknown) => b.resolveRefs(...validate.refs(r))));
+  /** The Portal address of a ref (or of its home). */
+  const portalAddress = async (r: string | undefined): Promise<Result<string>> => {
+    const blob = r === undefined ? null : parseRef(r);
+    if (blob?.kind === "blob") {
+      // A blob opens only through a signed link, never `/b/<sha>` bare.
+      if (!SHA256.test(blob.id)) return refused(400, `no blob for ${r}`);
+      const link = await b.blobLink(blob.id);
+      return link.ok ? { ok: true, value: b.serverUrl + link.value } : link;
+    }
+    const path = r === undefined ? "/" : portalPath(r);
+    if (path === null) return refused(400, `no Portal page for ${r}`);
+    return { ok: true, value: b.serverUrl + path };
+  };
   handle(
     CH.openPortal,
     guard(async (ref: unknown) => {
-      const [r] = validate.ref(ref);
-      const blob = r === undefined ? null : parseRef(r);
-      if (blob?.kind === "blob") {
-        // A blob opens only through a signed link, never `/b/<sha>` bare.
-        if (!SHA256.test(blob.id)) return refused(400, `no blob for ${r}`);
-        const link = await b.blobLink(blob.id);
-        return link.ok ? open(b.serverUrl + link.value) : link;
-      }
-      const path = r === undefined ? "/" : portalPath(r);
-      if (path === null) return refused(400, `no Portal page for ${r}`);
-      return open(b.serverUrl + path);
+      const at = await portalAddress(...validate.ref(ref));
+      return at.ok ? open(at.value) : at;
     }),
   );
   handle(CH.openExternal, guard((u: unknown) => open(...validate.url(u))));
@@ -687,6 +708,50 @@ export function registerIpc(ipc: IpcMainLike, d: IpcDeps) {
       d.copy(text);
       return { ok: true, value: null };
     }),
+  );
+
+  const originalOf = (link: MenuLink, media: PageMedia | null): Original | null => {
+    if (link.item) {
+      const { source, name } = link.item;
+      if (source.startsWith("blob:")) return { from: "blob", sha256: source.slice(5), name };
+      const u = new URL(source, "http://axe.invalid");
+      const version = u.searchParams.get("version") ?? undefined;
+      return { from: "doc", path: u.pathname.slice(3).split("/").map(decodeURIComponent).join("/"), version };
+    }
+    return media && d.fetchShown ? { from: "page", url: media.url, fetch: d.fetchShown } : null;
+  };
+  handle(CH.linkMenu, (e, ...args) =>
+    guard(async (l: unknown): Promise<Result<LinkMenuPick | null>> => {
+      const [link] = validate.menuLink(l);
+      const { menu, copy, originals } = d;
+      if (!menu || !copy) return refused(404, "No menu in this build");
+      if (link.does) {
+        const act = link.does.length ? ((await menu(actionEntries(link.does), link.at)) as ItemAction | null) : null;
+        return { ok: true, value: act && { act } };
+      }
+      const media = link.clicked && e.sender ? ((await d.clicks?.take(e.sender.id)) ?? null) : null;
+      const url = link.url ?? (link.ref === undefined ? mediaLink(media) : undefined);
+      const entries = linkItems(link, media);
+      if (!entries.length) return { ok: true, value: null };
+      const act = await menu(entries, link.at);
+      if (act === null) return { ok: true, value: null };
+      if (act === "selected") {
+        copy(link.selected ?? "");
+        return { ok: true, value: null };
+      }
+      if (act === "open" || act === "pane") return { ok: true, value: { act, ...(link.clicked && url !== undefined ? { url } : {}) } };
+      if (act === "image" || act === "save") {
+        const from = originalOf(link, media);
+        if (!from || !originals) return refused(404, "Nothing to copy or save");
+        const done = await (act === "image" ? originals.copyImage(from) : originals.save(from, link.item?.kind ?? media?.kind ?? "file"));
+        return { ok: true, value: { act, ...(done.ok ? {} : { error: done.error }) } };
+      }
+      // A chat has no Portal page: its ref is copied.
+      const at: Result<string> = url !== undefined ? { ok: true, value: url } : hasPortalPage(link.ref!) ? await portalAddress(link.ref) : { ok: true, value: link.ref! };
+      if (at.ok && act === "copy") copy(at.value);
+      const done = at.ok && act === "browser" ? await open(at.value) : at;
+      return { ok: true, value: { act, ...(done.ok ? {} : { error: done.error }) } };
+    })(e, ...args),
   );
 
   // ---- profiles ----------------------------------------------------------
@@ -783,6 +848,7 @@ export function registerIpc(ipc: IpcMainLike, d: IpcDeps) {
         await d.browserViews.clearProfileSession(pid, { serverUrl: removedServerUrl, revoke: true }).catch(() => {});
       }
       P.store.remove(pid);
+      d.terminals?.reconcile(pid, new Set());
       P.notify();
       return ok(null);
     }),

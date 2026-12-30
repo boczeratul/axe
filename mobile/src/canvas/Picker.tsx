@@ -7,7 +7,7 @@ import {
   matchesStoreWidget,
   storeWidgetIdFromPath,
   storeWidgetManifestPath,
-} from "../../../desktop/src/shared/canvas/store-widgets";
+} from "@axe-os/client-core";
 import { useSession, useView } from "../session";
 import { Filter } from "../Rail";
 import { Bar, Icon, Label, Hint, useColors, styles as s } from "../ui";

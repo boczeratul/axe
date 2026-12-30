@@ -17,6 +17,9 @@ import type {
   Member as WireMember,
   NodeSample as WireNodeSample,
   NodeSeries as WireNodeSeries,
+  Pin as WirePin,
+  PinList as WirePinList,
+  PinSize as WirePinSize,
   Run as WireRun,
   SearchFacet as WireSearchFacet,
   SearchItem as WireSearchItem,
@@ -177,6 +180,22 @@ export type MessageFlags = {
   press?: { message: number; data: string; label?: string };
   /** A sealed form's card (`axe form ask --channel chat`): the server keeps `state` current. */
   form?: FormCard;
+  retro?: RetroCard;
+  /** The bot run that posted it (`BotRun.id`): absent from older servers, on messages from people, and for a reader who may not read runs. */
+  run?: number;
+  /** The key its sender's client gave it, so a retry is not a second message. */
+  idempotency_key?: string;
+};
+
+export type RetroItem = { ask: string; line: string; detail?: string; rec?: string; why?: string };
+export type RetroCard = {
+  items: RetroItem[];
+  every: number;
+  page: number;
+  page_size: number;
+  more: number;
+  ratings: Record<string, string>;
+  dismissed?: boolean;
 };
 
 /** The sealed form a chat message carries (`flags.form`, `form::Form::card`). */
@@ -209,12 +228,25 @@ export function flagsOf(m: Pick<ChatMessage, "flags">): MessageFlags {
   }
   if (f.hop_capped === true) out.hop_capped = true;
   if (typeof f.throttled === "string") out.throttled = f.throttled;
+  if (typeof f.run === "number" && Number.isSafeInteger(f.run) && f.run > 0) out.run = f.run;
+  if (typeof f.idempotency_key === "string") out.idempotency_key = f.idempotency_key;
   if (isObject(f.press) && typeof f.press.message === "number" && typeof f.press.data === "string")
     out.press = {
       message: f.press.message,
       data: f.press.data,
       ...(typeof f.press.label === "string" ? { label: f.press.label } : {}),
     };
+  // Leave incomplete or unknown cards as their readable message text.
+  const r = f.retro;
+  if (isObject(r) && Array.isArray(r.items) && r.items.length &&
+      r.items.every((i) => isObject(i) && typeof i.ask === "string" && typeof i.line === "string" &&
+        [i.detail, i.rec, i.why].every((v) => v === undefined || typeof v === "string")) &&
+      typeof r.page === "number" && Number.isInteger(r.page) && r.page >= 0 &&
+      typeof r.page_size === "number" && Number.isInteger(r.page_size) && r.page_size > 0 &&
+      r.page * r.page_size < r.items.length && typeof r.every === "number" && typeof r.more === "number" &&
+      isObject(r.ratings) && Object.values(r.ratings).every((v) => typeof v === "string")) {
+    out.retro = r as RetroCard;
+  }
   if (isObject(f.form)) {
     const c = f.form;
     if (typeof c.id === "string" && /^[0-9a-f]{32}$/.test(c.id) && typeof c.link === "string")
@@ -278,6 +310,12 @@ export const isThread = (chat: Pick<Chat, "kind">) => chat.kind === "thread";
 export const botsOf = (chat: Pick<Chat, "members">) =>
   chat.members.map((m) => m.principal).filter((p) => p.startsWith("bot:")).map((p) => p.slice(4));
 
+/** The bot a chat is renamed by: a chat with one bot has its name, and only a member renames it. */
+export const renameableBot = (chat: Pick<Chat, "kind" | "members">, principal = OWNER): string | null => {
+  const [bot, ...more] = botsOf(chat);
+  return bot !== undefined && !more.length && !isReadOnly(chat, principal) ? bot : null;
+};
+
 /** The owner's primary chat with `bot`, if one is listed. */
 export const chatWith = (chats: Chat[], bot: string, principal = OWNER) =>
   chats.find((c) => c.kind === "direct" && !c.archived_at && !isReadOnly(c, principal) && botsOf(c).includes(bot)) ?? null;
@@ -296,17 +334,35 @@ export function isVoice(a: Attachment): boolean {
 
 /** An enrolled node as `GET /api/nodes` lists it (the fields Desktop reads). */
 /** `host`: its host name from its last register, when the server holds one. */
-export type NodeSummary = { name: string; state: string; connected: boolean; host?: string };
+export type NodeSummary = {
+  name: string;
+  state: string;
+  connected: boolean;
+  host?: string;
+  /** It is the computer that asked. */
+  here?: true;
+  /** Whether it takes a shell; null: it is too old to say. Absent from a server without node shells. */
+  shell?: boolean | null;
+};
 
 /** The well-formed, not removed nodes of a `GET /api/nodes` reply. */
-export function nodesFrom(v: unknown): NodeSummary[] {
+/** `machineId`: the asking computer's (`node_identity.rs` `machine_id`). */
+export function nodesFrom(v: unknown, machineId: string | null = null): NodeSummary[] {
   if (!Array.isArray(v)) return [];
   const out: NodeSummary[] = [];
   for (const n of v) {
     if (!isObject(n) || typeof n.name !== "string") continue;
     const state = typeof n.state === "string" ? n.state : "";
     if (state === "removed") continue;
-    out.push({ name: n.name, state, connected: n.connected === true, ...(typeof n.host === "string" && n.host ? { host: n.host } : {}) });
+    const { sessions } = n;
+    out.push({
+      name: n.name,
+      state,
+      connected: n.connected === true,
+      ...(typeof n.host === "string" && n.host ? { host: n.host } : {}),
+      ...(machineId && n.machine_id === machineId ? { here: true as const } : {}),
+      ...(sessions === undefined ? {} : { shell: isObject(sessions) ? sessions.shell === true : null }),
+    });
   }
   return out;
 }
@@ -318,6 +374,7 @@ export type LoginProvider = { id: string; label: string; custom: boolean };
 
 /** One runtime as the node reports it (`GET /api/runtimes` `runtimes[]`). */
 export type RuntimeReport = {
+  display_name?: string;
   name: string;
   harness: string;
   state: string;
@@ -394,6 +451,7 @@ export function runtimesFrom(v: unknown): RuntimesView {
     const f = isObject(x.last_failure) ? x.last_failure : null;
     runtimes.push({
       name: x.name,
+      ...(typeof x.display_name === "string" && x.display_name.trim() ? { display_name: x.display_name } : {}),
       harness: typeof x.harness === "string" ? x.harness : "",
       state: typeof x.state === "string" ? x.state : "",
       pending: x.pending === true,
@@ -689,7 +747,8 @@ export type RunLogQuery = {
   generation?: string;
 };
 export type RunLogReply = {
-  run: TaskRun;
+  /** A `BotRun` from `/api/bot-runs/<id>/log`. */
+  run: TaskRun | BotRun;
   page?: RunLogPage;
   unavailable?: string;
   retryable?: boolean;
@@ -753,6 +812,16 @@ export type DepRef = WireDepRef;
 export type Tunnel = WireTunnel;
 export type TunnelRequest = WireTunnelRequest;
 export type TunnelDetail = Tunnel & { requests?: TunnelRequest[] };
+
+/** A widget or doc pinned above the chats. */
+export type Pin = WirePin;
+export type PinSize = WirePinSize;
+/** `GET /api/pins`, and what every change of it answers. */
+export type PinList = WirePinList;
+/** Body of `POST /api/pins`: small and last unless it says otherwise. */
+export type PinAddBody = { item: string; size?: PinSize; before?: string | null };
+/** Body of `PATCH /api/pins/<item>`: `before: null` moves the pin to the end. */
+export type PinSetBody = { size?: PinSize; before?: string | null };
 
 export type DocFileEntry = { path: string; content: string };
 export type DocBody = {

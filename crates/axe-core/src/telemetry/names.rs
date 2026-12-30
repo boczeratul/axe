@@ -173,6 +173,7 @@ names! {
         Speech = "speech",
         Axe = "axe",
         Tool = "tool",
+        Shell = "shell",
     }
 }
 
@@ -415,6 +416,7 @@ pub static OPS: List = List::new(&[
     "runtimes.add",
     "runtimes.login",
     "runtimes.check",
+    "runtimes.name",
     "runtimes.retry",
     "runtimes.install",
     "runtimes.upgrade",
@@ -433,6 +435,10 @@ pub static OPS: List = List::new(&[
     "setup.undismiss",
     "owner.identities",
     "owner.identity_rm",
+    "pin.list",
+    "pin.add",
+    "pin.set",
+    "pin.rm",
     "label.rename",
     "run.list",
     "run.log",
@@ -538,6 +544,7 @@ pub static ROUTES: List = List::new(&[
     "/api/notification-sinks",
     "/api/notifications",
     "/api/owner",
+    "/api/pins",
     "/api/rc",
     "/api/refs",
     "/api/repos",

@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { mount, settle } from "../test/dom";
 import { RefCard, RefChip, RefDock } from "./ref-chip";
 import { RESOLVED, SHA } from "../test/refs";
-import { refView, relTime, schedule, type ResolvedRef } from "./ref-view";
+import { refView, relTime, schedule, type ResolvedRef } from "@axe-os/client-core";
 
 const NOW = Date.parse("2026-12-16T10:00:00Z");
 const view = (ref: string) => refView(ref, RESOLVED[ref], NOW);
@@ -41,6 +41,13 @@ describe("refView per kind", () => {
     expect(routine({ enabled: false })).toMatchObject({ note: "paused", tone: "muted", meta: ["routine:2"] });
     expect(routine({ enabled: true, archived: true })).toMatchObject({ note: "archived" });
     expect(refView("service:s", { ref: "service:s", found: true, state: "running", kind: "long-running" })).toMatchObject({ note: "long-running", tone: "success" });
+  });
+
+  it("words a run by its bot or its task, and says when it is live or failed", () => {
+    const run = (ref: string, r: Partial<ResolvedRef>) => refView(ref, { ref, found: true, agent: "claude-1", started_at: "2026-12-16T09:00:00Z", ...r }, NOW);
+    expect(run("run:bot/34", { bot: "cos", live: true, exit_code: null })).toMatchObject({ title: "cos", idText: "run #34", note: "running", tone: "info", meta: ["cos", "claude-1"], description: "Started 1h ago" });
+    expect(run("run:task/12", { title: "Fix the list", task: 7, live: false, exit_code: 1 })).toMatchObject({ title: "Fix the list", idText: "run #12", note: "failed", tone: "danger", meta: ["#7", "claude-1"] });
+    expect(run("run:task/12", { title: "Fix the list", task: 7, live: false, exit_code: 0 })).toMatchObject({ note: "", tone: "muted" });
   });
 
   it("words a widget by its title and version, the id when untitled", () => {

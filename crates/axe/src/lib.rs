@@ -7,7 +7,7 @@ pub use axe_core::{
     activity, admission, ask, attention, blob, blob_refs, board, bot, bot_archive, bot_context,
     channel, channels, client, config, core, db, doc, doc_comment, failure, flow, form, goal,
     goal_board, harness, harness_cli, housekeeping, iam, label, lease, log_format, messaging,
-    metrics, node_bind, node_identity, node_metrics, node_watch, notification, owner_views,
+    metrics, node_bind, node_identity, node_metrics, node_watch, notification, owner_views, pin,
     provider, refs, remote, repo, retention, routine, rule, run_meta, runtime, runtime_config,
     runtime_views, schedule, sealed, search, service, subscription, task_policy, trace, transcribe,
     tunnel, tunnel_wire, url, usage, version, voice,
@@ -25,5 +25,7 @@ pub mod cli;
 pub mod mcp;
 pub mod skill;
 pub mod telemetry_cli;
+pub mod tunnel_shell;
+pub mod tunnel_tcp;
 pub mod upgrade;
 pub mod widget;

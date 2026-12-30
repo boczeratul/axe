@@ -9,7 +9,7 @@ description: "The server, CLI, node and dashboard, and how the node selects, run
 | CLI | HTTP client; rides out a server restart by retrying with one request id per write, so a write is applied once | `cli.rs`, `client.rs` |
 | Node | Holds a lease on the server, claims ready work, supervises agent processes, relays their logs | `dispatch.rs`, `remote.rs`, `agent_proc.rs` |
 | Remote control | The server relays `axe rc` calls asynchronously to a client connected over the chat WebSocket with `?rc=1` (Axe Desktop), keeps only the connected client list and in-memory active run ids for run-end cleanup, and forwards cancel/run-end lifecycle signals; the client owns what it exposes, validation and who may change what ([Remote control](../reference/api.md#remote-control)) | `axe-service` `rc_ops.rs`, `axe-server` `server/rc_hub.rs`, `desktop/src/main/rc/` |
-| Dashboard | Next.js UI over the GET API, read-only but for the control plane: runtimes ([runtimes from the portal](../guides/runtimes-from-the-portal.md)), nodes, their drain, keys and bot placement ([nodes from the portal](../guides/nodes-from-the-portal.md)), bots and their Telegram channels ([bots from the portal](../guides/bots-from-the-portal.md)), the setup checklist in Settings ([what to set up next](../guides/progressive-setup.md)), and API keys and sessions in Access, beside a read-only view of IAM bindings ([credentials and permissions](../reference/api.md#credentials-and-permissions)); a browser's visible tabs share one change stream, hidden tabs hold none and catch up when shown | `web/`, `web/lib/shared-stream.ts` |
+| Dashboard | Next.js UI over the GET API, read-only but for the writes `portal_write` lists (`axe-server` `server.rs`); a browser's visible tabs share one change stream, hidden tabs hold none and catch up when shown | `web/`, `web/lib/shared-stream.ts` |
 
 Paths in `crates/axe-core/src/`, `crates/axe-service/src/`, `crates/axe-telegram/src/`, `crates/axe-node/src/`, `crates/axe-server/src/` or `crates/axe/src/` (a file is in one) unless noted.
 
@@ -19,7 +19,7 @@ worker on one machine. Wire names keep `dispatcher` (the event actor,
 server-issued lease (any number at once, [Nodes](../reference/api.md#nodes));
 its operations go through a journaled, replayable endpoint so a retry after an
 outage is applied once (`remote.rs`). Replies are kept for replay for 1 h
-(activity updates, safe to apply twice, are not kept); a resend the node sent
+(activity updates, safe to apply twice, and run tokens are not kept); a resend the node sent
 more than 50 min earlier with no kept reply gets 409 and the node must
 reconcile. While the server is unreachable it
 admits nothing and keeps workers running; a node that cannot reach it at
@@ -286,7 +286,14 @@ after `drain_abort_seconds` unprotected task runs are stopped and requeued on
 the same session. `axe task protect ID` marks the live run as inside a
 non-repeatable step (merge, deploy, migration) so the drain waits for it;
 `--clear` ends it. `axe task abort ID` force-stops a run remotely and exits zero
-only once termination is confirmed. An admission hold
+only once termination is confirmed. That covers every process the run started,
+also in a group or session of its own. macOS does not say which run a
+background process belongs to once its parent has exited. For a task it counts
+if it has the run's `AXE_WORKTREE` in its environment or, where macOS hides
+that (its own programs, such as `sh`), if it works in the run folder, whoever
+started it. Others go on running there, for example one that cleared its
+environment, a `sh` that left the folder, one of another user (`sudo`), an app
+the run opened, and what a bot run left. An admission hold
 (`axe admission hold --for 10m`) gives a quiet queue without aborting
 anything. It stops all task admission, so it is short: 30 min by default
 and at most, or up to 24 h with `--long` and a `--reason`. When it lapses the

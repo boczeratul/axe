@@ -94,6 +94,10 @@ pub trait Axe: Send + Sync + 'static {
     /// Bot `bot`'s board loop ran a pass (`axe_board_passes_total`).
     fn board_passed(&self, _bot: &str) {}
     fn stopping(&self) -> bool;
+    fn runtime_names(&self) -> crate::usage::RuntimeNames {
+        Default::default()
+    }
+
     /// Node `node`'s runtimes (`runtime::view`; a dispatcher id, `None`: the
     /// node views target); none outside a server.
     fn runtimes(&self, _node: Option<&str>) -> Value {
@@ -346,7 +350,7 @@ pub trait Axe: Send + Sync + 'static {
                 anyhow::ensure!(!v.gone, "node {arg:?} not found");
                 Ok(v.text)
             }
-            "cost" => owner_views::cost(&conn, arg, now()),
+            "cost" => owner_views::cost_named(&conn, arg, now(), &self.runtime_names()),
             "goals" => owner_views::goals(&conn, bot, web),
             "services" => owner_views::services(&conn, bot, web, now()),
             "routines" => owner_views::routines(&conn, bot, web, now()),
@@ -354,11 +358,37 @@ pub trait Axe: Send + Sync + 'static {
             v => anyhow::bail!("unknown view {v:?} (expected one of {})", VIEWS.join(", ")),
         }
     }
-    fn last_retro(&self, bot: &str) -> Result<Option<i64>> {
-        ask::last_retro(&self.db(), bot)
+    fn retro_schedules(&self) -> Result<Vec<(String, ask::RetroConfig)>> {
+        ask::schedules(&self.read_db())
     }
-    fn previous_retro(&self, bot: &str, before: i64) -> Result<Option<ask::SentRetro>> {
-        ask::previous_retro(&self.db(), bot, before)
+    fn previous_retro(&self, bot: &str, before: Option<i64>) -> Result<Option<ask::SentRetro>> {
+        ask::previous_retro(&self.read_db(), bot, before)
+    }
+    fn desktop_retro(&self, id: i64) -> Result<(String, ask::SentRetro)> {
+        ask::desktop_retro(&self.read_db(), id)
+    }
+    fn post_retro(
+        &self,
+        sink: &dyn crate::messaging::EventSink,
+        bot: &str,
+        text: &str,
+        card: Value,
+    ) -> Result<i64> {
+        let m = crate::messaging::post_retro(&mut self.db(), sink, bot, text, card, now_ms())?;
+        self.changed_on(&Topics::of([crate::topic::Topic::Chats]));
+        Ok(m.id)
+    }
+    fn update_retro(
+        &self,
+        sink: &dyn crate::messaging::EventSink,
+        chat: i64,
+        id: i64,
+        text: &str,
+        card: &Value,
+    ) -> Result<()> {
+        crate::messaging::update_retro(&self.db(), sink, chat, id, text, card)?;
+        self.changed_on(&Topics::of([crate::topic::Topic::Chats]));
+        Ok(())
     }
     fn ratings(&self, ids: &[String]) -> Result<std::collections::HashMap<String, String>> {
         ask::ratings(&self.db(), ids)

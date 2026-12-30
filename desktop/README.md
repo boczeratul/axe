@@ -79,8 +79,8 @@ that server alone (a profile kept in memory, never saved), with a key from
 `AXE_TOKEN` or `AXE_TOKEN_FILE` (default `~/.config/axe/token`); see
 `src/main/config.ts`. On Linux without a keyring, keys are refused unless
 `AXE_DESKTOP_BASIC_KEYSTORE=1` opts into Chromium's weak basic store.
-`AXE_DESKTOP_IPC_TRACE=<file>` writes every IPC reply and push as JSON lines
-(the end-to-end check greps it for keys).
+`AXE_DESKTOP_IPC_TRACE=<file>` writes every IPC reply and push as JSON lines,
+except the Terminal widget's (the end-to-end check greps it for keys).
 
 ## The companion
 
@@ -130,7 +130,8 @@ left edge glides between the two on the compositor
   that no longer resolves is dropped (`components/hud.tsx`,
   `workspace-store.ts` `pruneLayout`). Open layers, drag state and remote
   control prompts are never stored.
-- Tokens: `src/renderer/styles/desktop-tokens.css` (`--frame`,
+- Tokens: the shared ones in `packages/tokens`; Desktop's own in
+  `src/renderer/styles/desktop-tokens.css` (`--frame`,
   `--workspace-radius`, `--side-*`, `--shadow-companion`/`--shadow-docked`,
   `--companion-*`, and `--drive-*` for remote control's frame, flash and
   pill).
@@ -295,7 +296,7 @@ version above the running one, and holds back one whose schema is older
 than this Mac's data (`local-schema.ts`: `user_version` of each local
 server's `axe.db`, WAL included, and the build's own schema). A failed check (offline, GitHub's rate limit, a bad
 feed) keeps an offer already made and retries (at the rate-limit reset, or
-in 30 minutes). A build with a telemetry destination asks that host for the
+in 30 minutes). An installed build asks `telemetry.axe-os.io` for the
 newest version first (`newest-version.ts`); its "nothing newer" can only spare
 a 6-hour check the request to GitHub, for less than a day
 ([what is counted](../telemetry/README.md#update-checks)).
@@ -331,12 +332,13 @@ version.
 | `src/main/updater/` | `UpdateService`, the GitHub release feed, the schema guard, the signed updater, build info |
 | `src/main/hub/`, `src/main/notify/`, `src/main/voice/` | The data hub, native notifications, voice input |
 | `src/main/rc/` | `RcHost` (remote control: manifest, validation, who may) and the window channel; see [Remote control](#remote-control) |
+| `src/main/terminal/` | The Terminal widget's shells: Main owns the sessions, `transport.ts` reaches a local shell (the bundled `axe pty --stdio`) and `node-transport.ts` one on a node (through the server), and their two IPC channels are apart from the recorded ones |
 | `src/main/telemetry/`, `src/renderer/telemetry.ts` | The [local activity log](../docs/user/guides/activity-log.md): every event is defined in `src/shared/telemetry.ts`, where a field can hold a number, yes or no, or a name from a fixed list, never text. A new channel or action is covered by itself; give a new button a `data-control` id (or `data-testid`) and refresh the lists with `AXE_BLESS=1 npx vitest run src/shared/telemetry.test.ts` (twice) |
 | `src/main/settings.ts` | App settings (`settings.json`): theme, app icon, notifications, voice model, remote control (the companion's side and width are per profile, in `profiles.json`) |
 | `src/preload/` | `index.ts` exposes `window.axe` (`src/shared/ipc.ts` `AxeApi`) and nothing else; `browser-pane.ts` gives only the connected server's Control Plane page `window.axeDesktop.seal` (`src/shared/pane-seal.ts`, Main half `src/main/pane-seal.ts`); `widget-sandbox.ts` hands a generated widget its port |
 | `src/renderer/` | React 19: the shell frame, canvas, companion, `<ChatSurface />`, `@axe-os/data-hub` (server data), Zustand (companion state) |
 | `build/` | The app icons: Axe in Light Porcelain (`icon.icns`, `icon.ico`, `icons/` for Linux and the window icon) and Axe Edge in Dark Porcelain with its EDGE pill (`icon-edge.icns`), and both apps in both looks for the Dock icon the user picks (`app-icons/`, `src/main/app-icon.ts`), drawn from the brand art in `brand/` and `web/app/icon.svg` by `node scripts/make_icons.mjs` (which also draws the Portal's favicon and touch icon); `src/main/app-icon.test.ts` fails when they drift |
-| `src/shared/` | Wire types (from `@axe-os/api-types`), frame parsing, IPC validators, profile views and validators, protocol levels, refs |
+| `src/shared/` | Wire types (from `@axe-os/api-types`), IPC validators, profile views and validators, refs. Protocol levels, frame parsing and the built-in widgets (`WIDGETS`, drawn by `canvas/blocks.tsx`) are in `packages/client-core` (`@axe-os/client-core`) |
 
 ## Checks
 

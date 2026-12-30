@@ -15,8 +15,8 @@ and forms, which stay token-only (`private_read`); it also reads the store
 control-plane writes listed in `portal_write`
 (`crates/axe-server/src/server.rs`), from the server's own pages (`Origin` must match), recorded as the owner.
 A wake body may name its `client`, the interface it came from as on a chat
-message (`axe_control_plane` from the portal's Ask a bot, `headless_cli`
-from `axe doc comment ask`), and that client's `client_version`; the bot's
+message (`axe_control_plane` or `axe_desktop_app` from **Ask a bot** in the portal
+or Desktop, `headless_cli` from `axe doc comment ask`), and that client's `client_version`; the bot's
 wake line shows `via <client> [<version>]`.
 `GET /api/setup` is the progressive-setup checklist
 ([What to set up next](../guides/progressive-setup.md)). A browser gets one from `axe web login-link` (a one-time code,
@@ -27,7 +27,11 @@ With `--no-auth` there is no credential to check, so a request from a page of
 another site is refused (403), and on loopback so is a foreign `Host` (404):
 [Configuration](config.md).
 Expose the server only on a trusted network: reads include full agent logs. Bodies are JSON, errors are
-`{"error": "..."}`, and `X-Axe-Request-Id` makes a write retry-safe.
+`{"error": "..."}`, and `X-Axe-Request-Id` makes a write retry-safe: a repeat within an hour gets the first reply and
+changes nothing. If that reply showed a new key, node join code, Telegram pairing link or runtime sign-in link, which is not
+kept for a repeat, the repeat gets `409` with what was done and how to get a new one. Login links, Axe (macOS) pairing
+codes and the tokens of runs and services are made anew. A JSON body is at most 8 MiB. Without
+a credential it is at most 16 KiB (else `401`, or `413` on a call that needs none) and must arrive within 10 s (else `408`).
 
 ## Credentials and permissions
 
@@ -83,9 +87,10 @@ run gets 403, even with `iam.admin` bound. `POST /api/tokens/pairing/redeem`
 up and answers 201 with an API key of the owner, no expiry and no narrower
 role, the same key `axe token create` makes (`{"token", "secret"}`). A used,
 expired or unknown code answers 400 `invalid pairing code`, nothing more;
-past 10 failed redeems in a minute every redeem answers 429 with
-`Retry-After` until the window moves. `iam_events` records `pair_mint`,
-`pair_redeem` (with the key's `token_mint`) and `pair_refuse`. A code is
+past 10 failed redeems in a minute it answers 429 with `Retry-After` until
+the window moves, while a valid code still works. `iam_events` records
+`pair_mint`, `pair_redeem` (with the key's `token_mint`) and `pair_refuse`
+(none past the 10 a minute, and only the newest 1000 are kept). A code is
 never a bearer and is listed only with `axe token list --kind pairing`;
 `axe token revoke <id>` cancels an unused one.
 
@@ -136,7 +141,8 @@ The owner opens a bot with IAM bindings: `axe bot access allow <bot>
 bot:<other>` (or `local_bots`, every local bot; `agent`, task runs) grants
 `bot.reach` on it, `axe bot access deny` takes it back and `axe bot access
 show <bot>` lists who may reach it. `axe iam list|grant|revoke` manage any
-binding (a role or one permission, on `*` or `bot:<name>`), e.g.
+binding (a role or one permission, on `*` or `bot:<name>`; `doc.attach` is on
+a [doc scope](#delegating-doc-scopes)), e.g.
 `axe iam grant bot:ops --perm bot.control --on bot:worker`. Both are
 `GET/POST/DELETE /api/iam/bindings` and `/api/bots/<name>/access`; changes
 need `iam.admin` (the owner), are recorded in `iam_events` and send the
@@ -164,6 +170,35 @@ The grant gives no control over other settings, `owner=bot:<target>` task
 rules, shared rules, runtime creation or logins. If any field needs permission
 the caller lacks, the server refuses the whole request with 403. A bot can
 still change its own backup and `bot=<self>` rules (alone or with `channel`) without a grant.
+
+### Delegating doc scopes
+
+A bot, and a run of a task it owns, attaches and detaches docs and skills
+only on itself (`owner:bot:<itself>`). Everywhere else it needs `doc.attach`
+on the scope, which only the owner can grant, one named scope at a time:
+
+```sh
+axe iam grant bot:ops --perm doc.attach --on label:web
+axe iam revoke bot:ops --perm doc.attach --on label:web
+```
+
+The scope is `global`, `label:<name>`, `owner:<name>`, `repo:<name>` or
+`policy` (every doc under `policy/`); `*` is refused. No default role
+includes this permission. Without it a bot or task run may not
+
+- attach or detach anything in that scope, also with `axe doc rm --detach`;
+- write, replace or remove a skill (a folder with `SKILL.md`), or a bundle
+  with a `prompt.md`, that the scope attaches, or a folder around or a file
+  in it, or turn an attached doc or folder into one;
+- rename a label when that moves the scope's attachments or their docs;
+- attach, detach, write or remove anything under `policy/`, also on itself.
+
+A skill attached to several scopes needs the permission on each. Other docs
+stay writable by every bot, attached or not. The refusal is a 403
+`{"error", "missing_perm": "doc.attach", "blocked_by": "<scope>"}` whose
+error has the owner's grant command, and an `iam_events` row of kind `deny`.
+The owner, nodes and a server without sign-in are not checked. The checks are
+`need_scopes` in `crates/axe-service/src/doc_ops.rs`.
 
 ### Owned work
 
@@ -203,12 +238,12 @@ notifications](../concepts/notifications.md#access)).
 ### Security config
 
 The owner manages security config. A bot or task run can read it. `roles/bot.default` holds no `runtime.manage`,
-`admission.manage`, `repo.rw` or `setup.rw`, so `axe runtimes
+`admission.manage`, `repo.rw`, `setup.rw` or `pin.rw`, so `axe runtimes
 add|login|install|upgrade|rm`, `axe admission hold|release`, `axe repo
-set|rm` and the setup dismissals are refused. It holds `rule.rw` for its
+set|rm`, `axe pin add|set|rm` and the setup dismissals are refused. It holds `rule.rw` for its
 own rules only: `POST /api/rules` and `DELETE /api/rules/<id>` are [owned work](#owned-work), and `axe rule add|rm` of any other rule is refused; their
 reads (`GET /api/runtimes`, `/api/admission`, `/api/rules`, `/api/routing`,
-`/api/runtime-config`, `/api/repos`, `/api/setup`) need only `stats.read`.
+`/api/runtime-config`, `/api/repos`, `/api/setup`, `/api/pins`) need only `stats.read`.
 On top of the route table (`check_bot_exec_fields` in
 `crates/axe-service/src/bot_ops.rs` and `security_gate` in
 `crates/axe-service/src/host.rs`), a bot or task run may not:
@@ -227,12 +262,23 @@ On top of the route table (`check_bot_exec_fields` in
   own bot's or task's secrets (a task run: its own task, or its task owner
   bot's) or the owner's reply key: never another bot's, a git credential
   or a runtime login; and a bot's form goes from its own bot (`--bot` with
-  `--channel tg`; a `--channel chat` card goes from the caller itself).
+  `--channel tg`; a `--channel chat` card goes from the caller itself),
+- submit a reply to a form for anything but its own bot or task. `GET
+  /api/forms` leaves such forms out and `GET /api/forms/<id>` answers 404;
+  the owner's reply key shows its state without the link.
 
 Each refusal at this extra security check is a 403 `{"error", "missing_perm": "iam.admin"}` and an
 `iam_events` row of kind `deny` (no owner alert).
 
 A node key changes no bot's name or retro settings either (403).
+
+`PATCH /api/bots/{name}` accepts `retro.delivery` (`desktop`, `telegram` or
+`both`) alongside the other retro settings. Omitting it keeps the current
+choice. The default is `telegram`. The existing manual send endpoint
+`POST /api/bots/{name}/tg/retro` follows that choice too. A Desktop card
+is a text message with optional `flags.retro`. On these messages
+`chat.press` returns the updated card and creates no button reply.
+Only the owner may press these controls, rate asks or accept ratings.
 
 The node mints a token for each run it starts (`AXE_TOKEN` in the agent's
 environment, in place of the node's own) and the token dies when the run
@@ -412,7 +458,8 @@ A node's row keeps what it said at its last register (`last_build`,
 `machine_id`, its `reconnect_epoch` and `removed_at`. `GET /api/nodes` also
 gives what its register since the server started said: `build`,
 `protocol` and its `host` name (the portal's title for a node whose name is
-a generated id; `null` from an older node). A joined node is
+a generated id; `null` from an older node), and the `sessions` it takes
+(`{"tcp": true, "shell": true}`, or `null` from an older node). A joined node is
 fenced: a request signed with an epoch below the one held (a cloned VM or
 a restored backup) is refused, as is a register from another machine (a
 Mac's machine id is `macos:<hardware UUID>`; a Mac pinned by its host name,
@@ -535,6 +582,47 @@ stream a client asks for that topic with `?topics=1&node_samples=1`
 (capability `node_samples_topic`); without it a sample arrives as `node`. A
 service's `reported_at` is the last heartbeat of the node running it
 (`service::sync`, `admission::same_view`).
+
+### TCP and shell sessions
+
+`GET /api/tunnels/dial?protocol=tcp|shell` opens a session on a node as a
+WebSocket. [`axe tunnel tcp`](../primitives/tunnel.md#ssh-and-other-tcp-ports)
+and [`axe shell`](../primitives/tunnel.md#a-shell-on-a-node) use it.
+
+| Parameter | Meaning |
+|---|---|
+| `protocol` | `tcp` or `shell` |
+| `node` | The node's id; may be left out when only one is connected |
+| `target` | For `tcp`: `<port>` or `<host>:<port>`, allowed by the node as for a [tunnel](../primitives/tunnel.md#what-a-tunnel-may-reach) |
+| `cols`, `rows` | For `shell`: the terminal's size (80 and 24) |
+| `owner` | For `shell`: `1` gives the shell an owner token (`AXE_TOKEN`) that ends with it |
+
+Only an API key of the owner opens one (`tunnel.tcp`, `tunnel.shell`, in no
+other role), also on a server without sign-in. A bot, a node, a run and a
+browser session are refused. Binary frames carry the bytes; text frames carry
+JSON control: `{"type":"eof"}` from the client is the end of its bytes, and
+the target's answer still comes. To a shell the client sends
+`{"type":"resize","cols","rows"}` and `{"type":"signal","signal":"INT"}` (`HUP`,
+`INT`, `QUIT`, `TERM`, `KILL`); the shell answers `{"type":"ready"}` and, last,
+`{"type":"exit"}` with its `code` or `signal`. A frame is at most 64 KiB.
+
+The token of an `owner` shell does what the owner may, but it gets `403` for
+creating or revoking keys, sign-in links and pairing codes, for IAM and bot
+access changes, for adding bots and nodes, for a bot's channels and for the
+node routes, and it opens no other `owner` shell. What it writes is recorded as
+the owner's, with the session `shell:<id>`.
+
+A refusal is a JSON error before the upgrade: `400` a bad request or an
+unknown node, `401` no key, `403` not the
+owner's or not allowed by the node, `501` a node to upgrade, `502` the node
+could not open it, `503` the node is offline or too many sessions (4 per
+node, 16 in all). The server ends an open session with
+`{"type":"error","code","message"}`: `idle`, `node_lost`, `key_revoked` (at
+once when the key that opened it is revoked) or `server_stopped`.
+
+Each session leaves one row in the server's session log and one audit event:
+who, which node, when, why it ended and bytes each way, never the content. The
+code is `crates/axe-server/src/server/tunnel_sessions.rs`.
 
 ## Service operations
 
@@ -782,6 +870,7 @@ CLI and the registry against each other.
 | `runtimes.add` | Write | `POST /api/runtimes` | | `axe runtimes add` | `runtime.manage` | Security |
 | `runtimes.login` | Write | `POST /api/runtimes/{name}/login` | | `axe runtimes login` | `runtime.manage` | Security |
 | `runtimes.check` | Write | `POST /api/runtimes/{name}/check` | | | `runtime.manage` | Security |
+| `runtimes.name` | Write | `POST /api/runtimes/{name}/name` | | `axe runtimes name` | `runtime.manage` | Security |
 | `runtimes.retry` | Write | `POST /api/runtimes/{name}/retry` | | `axe runtimes retry` | `runtime.manage` | Security |
 | `runtimes.install` | Write | `POST /api/runtimes/{name}/install` | | `axe runtimes install` | `runtime.manage` | Security |
 | `runtimes.upgrade` | Write | `POST /api/runtimes/upgrade` | | `axe runtimes upgrade` | `runtime.manage` | Security |
@@ -800,6 +889,10 @@ CLI and the registry against each other.
 | `setup.undismiss` | Destructive | `DELETE /api/setup/dismissals/{id}` | | | `setup.rw` | Security |
 | `owner.identities` | Read | `GET /api/owner/identities` | | | `owner.identity` | |
 | `owner.identity_rm` | Destructive | `DELETE /api/owner/identities/{kind}` | | | `owner.identity` | Security |
+| `pin.list` | Read | `GET /api/pins` | | `axe pin list` | `stats.read` | |
+| `pin.add` | Write | `POST /api/pins` | | `axe pin add` | `pin.rw` | Security |
+| `pin.set` | Write | `PATCH /api/pins/{item}` | | `axe pin set` | `pin.rw` | Security |
+| `pin.rm` | Destructive | `DELETE /api/pins/{item}` | | `axe pin rm` | `pin.rw` | Security |
 | `label.rename` | Write | `POST /api/labels/{name}/rename` | | `axe label rename` | `label.rename` | Collaboration |
 | `run.list` | Read | `GET /api/runs` | | | `task.rw` | |
 | `run.log` | Read | `GET /api/runs/{id}/log` | | | `task.rw` | |
@@ -883,6 +976,47 @@ pass on).
 `[telemetry] send` (`off` too when its log is off), and with `?activity=1` also
 `activity`: the last hour of its activity log, for a problem report; absent when
 the log is off.
+
+## Pins
+
+The widgets and docs you pin for the phone app: one list per server, the same
+on every phone and tablet. A new list holds Pulse. Once you unpin everything it
+stays empty. Only the owner changes it; bots and task runs may read it.
+
+```sh
+axe pin list                                      # in order, with sizes
+axe pin add doc:notes/plan.md                     # small, at the end
+axe pin add widget:sales --size wide --before widget:axe.pulse
+axe pin set widget:axe.pulse --size large --last
+axe pin rm doc:notes/plan.md
+```
+
+`GET /api/pins` and every change answer the whole list, in order:
+
+```json
+{"pins": [{"item": "widget:axe.pulse", "size": "wide"}]}
+```
+
+| Field | Value |
+|---|---|
+| `item` | `widget:axe.<name>` (built in), `widget:<id>` (from the store) or `doc:<path>` |
+| `size` | `small` (a third of a row), `wide` (a row) or `large` (a row, twice as tall) |
+| `before` | in a change: the pin to go before; `null` puts it last |
+
+- `POST /api/pins` takes `{"item", "size", "before"}` and answers 201. Without
+  `size` the pin is small, without `before` it is last.
+- `PATCH /api/pins/{item}` takes `size`, `before` or both; what you leave out
+  stays. `DELETE /api/pins/{item}` unpins. In the path, percent-encode the item
+  (`doc%3Anotes%2Fplan.md`).
+- Each change is about one pin, so two devices that change the list at the same
+  time both keep their change.
+- An unknown size or a malformed item is a 400, a pin that is not in the list a
+  404. An item that is already pinned, a 51st pin and a `before` that is not
+  pinned are a 409: read the list again.
+- The server does not check that an item exists. A pin of a removed widget or
+  doc stays until you unpin it.
+- A change announces the topic `pins` on `/api/stream` and on
+  `/api/chat/ws?topics=1`.
 
 ## Remote control
 
@@ -1041,6 +1175,25 @@ most of the bytes, so the portal, the `axe task list` table and `axe task list
 `since` needs `all=1` and no other filter or `q`. The
 portal opens a task's detail with `GET /api/tasks/<id>`.
 
+## Run lists
+
+`GET /api/runs` (task runs) and `GET /api/bot-runs` (bot runs) return runs
+newest first, 50 unless `limit` says otherwise (at most 1000 task runs or 500
+bot runs at once).
+
+| Parameter | Keeps |
+|---|---|
+| `since`, `until` | Runs that started at or after `since` and before `until`, each an RFC 3339 time (`2026-12-20T00:00:00Z`) or an age (`7d`, `12h`, `30m`, `90s`) |
+| `before=<run id>` | Runs older than that one. For the next page, pass the last `id` you got with the same filters; an empty list is the end |
+| `live=1` | Runs that have not ended |
+| `task=<id>` | `/api/runs`: one task's runs |
+| `bot=<name>`, `context=<key>` | `/api/bot-runs`: one bot's runs, one context's runs |
+
+When you page a range given as an age, prefer times: an age moves with the
+clock. A bad value, or a parameter not listed here, is a 400 that names it. A
+server from before v0.18 ignores `since`, `until`, `before` and unknown
+parameters.
+
 ## Compressed replies
 
 A client that sends `Accept-Encoding: gzip` gets long JSON replies (1 KiB and
@@ -1077,6 +1230,16 @@ catalog of service operations visible to the authenticated caller:
 Both `axe call` (the version-skew CLI escape hatch) and `axe mcp` (the stdio
 MCP server) consume `GET /api/meta/ops` with the CLI's configured server and
 credentials; see [MCP and live operation discovery](../guides/mcp.md).
+
+## Runtime display names
+
+Protocol 6 adds `can_set_display_name` to `GET /api/runtimes` when the
+server and selected node support editing names. Treat a missing flag as
+false. Each runtime may include `display_name`. Use `name` as its stable id.
+Send `{"display_name":"Claude team@example.com"}` to
+`POST /api/runtimes/claude-2/name?node=west` as the owner. An empty string
+clears the name. The reply includes `runtime` (the id) and `display_name`
+(the saved text or `null`).
 
 ## Versions and protocol levels
 

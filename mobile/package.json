@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@axe-os/api-types": "*",
+    "@axe-os/client-core": "*",
     "@axe-os/data-hub": "*",
     "expo": "~58.1.5",
     "expo-clipboard": "~58.0.4",

@@ -22,11 +22,14 @@
  * for React, Reply (quote it in this chat's composer), Reply in thread (in
  * a thread's root: Show in chat; a thread's own messages: none) and Copy,
  * and an overflow menu for Edit and Delete (Delete asks first). The bar
- * stays while its menu is open.
+ * stays while its menu is open. A right-click has the same actions
+ * (`actions`, link-menu.ts).
  */
-import { ActionMenu, AlertDialog, RefChip, RefDock, refView, Tooltip, type ActionItem, type RefView } from "@axe-os/ui";
+import { actionIcons } from "@axe-os/tokens";
+import { ActionMenu, AlertDialog, IconShapes, RefChip, RefDock, refView, Tooltip, type ActionItem, type RefView } from "@axe-os/ui";
 import { useLinkDispatch } from "../canvas/link-context";
 import type { LinkModifiers } from "../../shared/canvas/contract";
+import { itemMenu, type ItemActions } from "../link-menu";
 import { linkOptions, showInMainChat } from "../link-router";
 import {
   memo,
@@ -51,19 +54,18 @@ import {
   type Attachment,
   type ChatMessage,
 } from "../../shared/api-types";
-import { parseRef, refWords } from "../../shared/refs";
+import { ACTION_WORDS, decisionOn, DELETE_QUESTION, hasReplies, inlineRefs, messageActions, parseRef, pluralReplies, pressedIn, PressKeys, QUICK_REACTIONS, who, type Decision } from "@axe-os/client-core";
 import { newKey, unwrap, useAxe } from "../api";
 import { useHubRefs as useRefs } from "../hub-client";
 import { useHud, useHudStore } from "../hud-store";
 import { isResizeDragging, onResizeDragEnd } from "../resize-drag";
 import { Markdown as MarkdownText } from "./markdown";
-import { ReplyQuote, who } from "./reply-quote";
+import { ReplyQuote } from "./reply-quote";
 import { DRAFT_TYPE } from "../../shared/privacy";
 import { ReportCard } from "./report-card";
+import { RetroCard } from "./retro-card";
 import { SealedFormCard } from "./sealed-form-card";
 import styles from "./message-view.module.css";
-
-export const QUICK_REACTIONS = ["👍", "👀", "✅", "❤️"];
 
 const TIME_FMT = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
@@ -71,8 +73,6 @@ const time = (at: string) => {
   const d = new Date(at);
   return Number.isNaN(d.getTime()) ? "" : TIME_FMT.format(d);
 };
-
-export { who };
 
 const size = (n?: number | null) =>
   n == null ? "" : n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`;
@@ -99,6 +99,9 @@ function Attachments({ list, by, at }: { list: Attachment[]; by: string; at: str
           {images.map((a) => (
             <button data-command="link.open"
               data-control="attachment-image"
+              data-link={`blob:${a.sha256}`}
+              data-item="image"
+              data-name={a.name}
               key={a.sha256}
               type="button"
               className={styles.thumb}
@@ -119,14 +122,14 @@ function Attachments({ list, by, at }: { list: Attachment[]; by: string; at: str
           a.mime === DRAFT_TYPE && by.startsWith("bot:") ? (
             <ReportCard key={a.sha256} blob={a.sha256} by={by.slice(4)} at={at} />
           ) : a.mime?.startsWith("video/") ? (
-            <video key={a.sha256} className={styles.video} src={api.blobUrl(a.sha256)} controls preload="metadata" />
+            <video key={a.sha256} data-item="file" data-link={`blob:${a.sha256}`} data-name={a.name} className={styles.video} src={api.blobUrl(a.sha256)} controls preload="metadata" />
           ) : a.mime?.startsWith("audio/") ? (
-            <div key={a.sha256} className={styles.audio} data-voice={isVoice(a) || undefined}>
+            <div key={a.sha256} data-item="file" data-link={`blob:${a.sha256}`} data-name={a.name} className={styles.audio} data-voice={isVoice(a) || undefined}>
               {!isVoice(a) && <span className={styles.fileName}>{a.name}</span>}
               <audio src={api.blobUrl(a.sha256)} controls preload="metadata" aria-label={isVoice(a) ? "Voice message" : a.name} />
             </div>
           ) : (
-            <div key={a.sha256} className={styles.file}>
+            <div key={a.sha256} data-item="file" data-link={`blob:${a.sha256}`} data-name={a.name} className={styles.file}>
               <button data-command="link.open"
                 data-control="attachment-file"
                 type="button"
@@ -152,8 +155,8 @@ function Attachments({ list, by, at }: { list: Attachment[]; by: string; at: str
   );
 }
 
-/** The press a message's buttons got: from this view, or the server's record of it (a `button` message). */
-export type Decision = { data: string };
+/** Kept over a chat that closes: trying again never records a second press. */
+const pressKeys = new PressKeys(newKey);
 
 /**
  * A bot's buttons, the message's actions (option A of task 3755): a row of
@@ -170,7 +173,8 @@ function Buttons({ chatId, m, readOnly, decided }: { chatId: number; m: ChatMess
   const [state, setState] = useState<{ data: string; status: "pending" | "done" } | null>(null);
   const [error, setError] = useState("");
   if (!buttons.length) return null;
-  const chosen = state ?? (decided && buttons.some(([, d]) => d === decided.data) ? { data: decided.data, status: "done" as const } : null);
+  const recorded = decisionOn(m, decided);
+  const chosen = state ?? (recorded ? { data: recorded.data, status: "done" as const } : null);
   const press = async (data: string) => {
     // One press per message: a second click while one is in flight or done
     // sends nothing.
@@ -178,8 +182,8 @@ function Buttons({ chatId, m, readOnly, decided }: { chatId: number; m: ChatMess
     setState({ data, status: "pending" });
     setError("");
     try {
-      await unwrap(api.hubAction({ type: "pressButton", chatId, msgId: m.id, data, idempotencyKey: newKey() }));
-      setState({ data, status: "done" });
+      const answer = await unwrap(api.hubAction({ type: "pressButton", chatId, msgId: m.id, data, idempotencyKey: pressKeys.keyFor(m, decided) }));
+      setState({ data: pressedIn(answer, data), status: "done" });
     } catch (e) {
       setState(null);
       setError(e instanceof Error ? e.message : "The press failed");
@@ -242,11 +246,11 @@ function Reactions({ chatId, m, me, readOnly }: { chatId: number; m: ChatMessage
   );
 }
 
-const PREVIEW_REF_KINDS = new Set(["doc", "task", "blob", "tunnel", "widget"]);
+const PREVIEW_REF_KINDS = new Set(["doc", "task", "run", "blob", "tunnel", "widget"]);
 const CHAT_REF_KINDS = new Set(["chat", "bot"]);
 
 /** The words a ref's open action shows: preview for supported primitives
- * (doc/task/blob/tunnel), chat navigation for chat/bot, Portal for the rest. */
+ * (doc/task/run/blob/tunnel), chat navigation for chat/bot, Portal for the rest. */
 const refAction = (v: RefView) => (PREVIEW_REF_KINDS.has(v.kind) || CHAT_REF_KINDS.has(v.kind) ? "Open" : "↗");
 const refHint = (v: RefView) =>
   CHAT_REF_KINDS.has(v.kind)
@@ -280,20 +284,12 @@ function useRefViews(m: ChatMessage) {
   return { refs, views, open };
 }
 
-/** Message text without code and link text, where a `kind:id` word stays
- * text (markdown.tsx): a ref named only there still docks. */
-const proseOf = (text: string) =>
-  text
-    .replace(/```[\s\S]*?(```|$)/g, " ")
-    .replace(/`[^`\n]*`/g, " ")
-    .replace(/\[[^\]\n]*\]\([^)\n]*\)/g, " ");
-
 /** The refs the text names inline (`known`), and the dock of the rest. */
 function useRefParts(m: ChatMessage, text: string) {
   const { refs, views, open } = useRefViews(m);
   const key = JSON.stringify(refs);
   const known = useMemo(() => new Set<string>(JSON.parse(key)), [key]);
-  const inline = useMemo(() => new Set(refWords(proseOf(text), known).map((w) => w.ref)), [text, known]);
+  const inline = useMemo(() => inlineRefs(text, known), [text, known]);
   return {
     known,
     renderRef: (ref: string) => {
@@ -309,43 +305,11 @@ function useRefParts(m: ChatMessage, text: string) {
   };
 }
 
-/** 16px stroke icons for the action bar. */
-const ICONS = {
-  react: (
-    <>
-      <circle cx="7.5" cy="8.5" r="5.5" />
-      <path d="M5.5 10.2c.5.7 1.2 1 2 1s1.5-.3 2-1M5.7 6.8h.01M9.3 6.8h.01M13 1.5v4M11 3.5h4" />
-    </>
-  ),
-  reply: <path d="M6 4 2.5 7.5 6 11M2.5 7.5H9a4.5 4.5 0 0 1 4.5 4.5v1" />,
-  thread: (
-    <>
-      <path d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5v-2.5h-.5a1 1 0 0 1-1-1z" />
-      <path d="M5.5 5.5h5M5.5 8h3" />
-    </>
-  ),
-  show: <path d="M8 2.5v8.5M4 7.5 8 11.5l4-4M3 13.5h10" />,
-  copy: (
-    <>
-      <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
-      <path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5" />
-    </>
-  ),
-  check: <path d="m3 8.5 3.2 3L13 4.5" />,
-  chevronDown: <path d="m4 6 4 4 4-4" />,
-  more: (
-    <>
-      <circle cx="3.5" cy="8" r=".6" />
-      <circle cx="8" cy="8" r=".6" />
-      <circle cx="12.5" cy="8" r=".6" />
-    </>
-  ),
-};
-
-function Icon({ name }: { name: keyof typeof ICONS }) {
+/** An icon of the action bar. */
+function Icon({ name }: { name: keyof typeof actionIcons }) {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true" className={styles.icon}>
-      {ICONS[name]}
+      <IconShapes icon={actionIcons[name]} />
     </svg>
   );
 }
@@ -743,6 +707,7 @@ export const MessageView = memo(function MessageView({
 }: MessageViewProps) {
   const api = useAxe();
   const replyTo = useHud((s) => s.replyTo);
+  const links = useLinkDispatch();
   const f = flagsOf(m);
   const own = m.sender === me;
   const [editing, setEditing] = useState<string | null>(null);
@@ -794,12 +759,14 @@ export const MessageView = memo(function MessageView({
         data-control="message-edit"
         className={styles.editor}
         aria-label="Edit message"
+        spellCheck
         value={editing}
         autoFocus
         onChange={(e) => setEditing(e.target.value)}
         onKeyDown={onEditKey}
       />
     );
+  else if (f.retro) body = <RetroCard card={f.retro} chatId={chatId} msgId={m.id} readOnly={readOnly} />;
   else if (f.form) body = <SealedFormCard card={f.form} readOnly={readOnly} />;
   else {
     const transcript = voice && f.transcript;
@@ -838,12 +805,11 @@ export const MessageView = memo(function MessageView({
     );
   }
 
-  const showThreadAction = !inThread && !readOnly && !f.deleted && m.kind !== "button";
-  // A thread's root belongs to the main chat: its pane offers Show in chat instead.
-  const showReplyAction = !readOnly && !f.deleted && m.kind !== "button" && !onShowInChat;
+  // A thread's root offers Show in chat instead of Reply.
+  const may = messageActions(m, { me, readOnly, inThread, root: !!onShowInChat });
+  const showThreadAction = may.includes("thread");
   const more: ActionItem[] = [];
-  if (own && !readOnly && m.kind === "text" && !f.form) more.push({ label: "Edit", onSelect: () => setEditing(m.text) });
-  if (own && !readOnly) more.push({ label: "Delete…", danger: true, onSelect: () => setConfirmDelete(true) });
+  if (f.run && links) more.push({ label: "View run", onSelect: (e) => void links.openLink(`run:bot/${f.run}`, linkOptions(e)) });
   const copy = () =>
     void api
       .copyText(m.text)
@@ -853,9 +819,22 @@ export const MessageView = memo(function MessageView({
         setTimeout(() => setCopied(false), 1500);
       })
       .catch(() => {});
+  // What this person may do with the message here: the buttons and the right-click menu both read it.
+  const actions: ItemActions = {};
+  if (editing === null) {
+    if (may.includes("reply")) actions.reply = () => replyTo(chatId, m);
+    // Closing the thread gives the focus back to its button.
+    if (showThreadAction && canThread) actions.thread = (at) => onOpenThread(m, at!.querySelector<HTMLElement>('[data-control="message-reply-in-thread"]') ?? at!);
+    if (may.includes("text")) actions.text = copy;
+    if (may.includes("edit")) actions.edit = () => setEditing(m.text);
+    if (may.includes("delete")) actions.delete = () => setConfirmDelete(true);
+  }
+  if (actions.edit) more.push({ label: ACTION_WORDS.edit, onSelect: () => actions.edit?.() });
+  if (actions.delete) more.push({ label: ACTION_WORDS.delete, danger: true, onSelect: () => actions.delete?.() });
   const hasReply = m.reply_to != null && !f.deleted;
   return (
     <article
+      ref={itemMenu(actions)}
       className={styles.message}
       data-own={own || undefined}
       data-reply={hasReply || undefined}
@@ -881,9 +860,9 @@ export const MessageView = memo(function MessageView({
         {!f.deleted && refs.hasDock && refs.dock}
         {!f.deleted && <Buttons chatId={chatId} m={m} readOnly={readOnly} decided={decided} />}
         {!f.deleted && <Reactions chatId={chatId} m={m} me={me} readOnly={readOnly} />}
-        {!inThread && m.thread && m.thread.reply_count > 0 && (
+        {!inThread && m.thread && hasReplies(m) && (
           <button data-command="chat.open" data-control="message-open-thread" type="button" className={styles.threadPill} onClick={(e) => onOpenThread(m, e.currentTarget)}>
-            ↳ {m.thread.reply_count} {m.thread.reply_count === 1 ? "reply" : "replies"}
+            ↳ {pluralReplies(m.thread.reply_count)}
           </button>
         )}
         {error && (
@@ -926,8 +905,8 @@ export const MessageView = memo(function MessageView({
                     <Icon name="show" />
                   </BarButton>
                 )}
-                {showReplyAction && (
-                  <BarButton data-command="message.send" data-control="message-reply" label="Reply" onClick={() => replyTo(chatId, m)}>
+                {actions.reply && (
+                  <BarButton data-command="message.send" data-control="message-reply" label="Reply" onClick={() => actions.reply?.()}>
                     <Icon name="reply" />
                   </BarButton>
                 )}
@@ -936,14 +915,14 @@ export const MessageView = memo(function MessageView({
                     data-control="message-reply-in-thread"
                     label="Reply in thread"
                     tip={canThread ? "Reply in thread" : "This server does not support threads"}
-                    disabled={!canThread}
-                    onClick={(e) => onOpenThread(m, e.currentTarget)}
+                    disabled={!actions.thread}
+                    onClick={(e) => actions.thread?.(e.currentTarget)}
                   >
                     <Icon name="thread" />
                   </BarButton>
                 )}
-                {m.text && (
-                  <BarButton data-command="clipboard.copy" data-control="message-copy" label={copied ? "Copied" : "Copy"} onClick={copy}>
+                {actions.text && (
+                  <BarButton data-command="clipboard.copy" data-control="message-copy" label={copied ? "Copied" : "Copy"} onClick={() => actions.text?.()}>
                     <Icon name={copied ? "check" : "copy"} />
                   </BarButton>
                 )}
@@ -967,9 +946,9 @@ export const MessageView = memo(function MessageView({
       <AlertDialog data-command="message.delete"
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title="Delete this message?"
-        description="It is replaced by “Message deleted” for everyone in the chat."
-        confirmLabel="Delete"
+        title={DELETE_QUESTION.title}
+        description={DELETE_QUESTION.detail}
+        confirmLabel={DELETE_QUESTION.confirm}
         onConfirm={() => unwrap(api.hubAction({ type: "editMessage", chatId, msgId: m.id, body: { delete: true } }))}
       />
     </article>

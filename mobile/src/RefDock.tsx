@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { SymbolView, type SFSymbol } from "expo-symbols";
-import type { RefView } from "../../packages/ui/src/components/ref-view";
+import type { RefView } from "@axe-os/client-core";
 import type { Follow } from "./canvas/links";
 import { chipText, stateText } from "./references";
 import { Hint, Label, styles as s, useColors } from "./ui";

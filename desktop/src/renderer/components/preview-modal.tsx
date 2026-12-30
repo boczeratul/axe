@@ -1,9 +1,9 @@
 /**
  * Shared Preview Modal (task 4120): lightweight, centered overlay every click
- * on an item opens (link-router.ts): docs, tasks, URLs/tunnels, blobs, widgets
+ * on an item opens (link-router.ts): docs, tasks, runs, URLs/tunnels, blobs, widgets
  * and attachment thumbnails, from chat, the canvas, ⌘K or a notification.
  *
- * Reuses the bundled canvas presets (`DocPreset`, `TaskPreset`, `BlobPreset`,
+ * Reuses the bundled canvas presets (`DocPreset`, `TaskPreset`, `RunPreset`, `BlobPreset`,
  * `BrowserPreset`) via a local `CanvasBoxHost` so rendering logic is never
  * duplicated. A `widget:<id>` mounts the live store widget through the same
  * sandbox a canvas pane uses (`GeneratedWidgetPane`); closing the modal
@@ -12,7 +12,8 @@
  * tab, or dismiss (`Esc` / backdrop click). Links inside it follow the same
  * rule: a click replaces the preview.
  */
-import { StateBadge, type Tone } from "@axe-os/ui";
+import { kindIcons, refIcons } from "@axe-os/tokens";
+import { IconShapes, StateBadge, type Tone } from "@axe-os/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { HubAction, HubActionResult, TouchScope, ViewSnapshotFor, ViewSpec } from "@axe-os/data-hub";
 import type {
@@ -23,7 +24,7 @@ import type {
   PaneInstance,
   ResourceOpenRef,
 } from "../../shared/canvas/contract";
-import { storeWidgetIdFromPath, storeWidgetRef } from "../../shared/canvas/store-widgets";
+import { storeWidgetIdFromPath, storeWidgetRef } from "@axe-os/client-core";
 import { useAxe } from "../api";
 import { useLinkDispatch } from "../canvas/link-context";
 import { PaneHeaderSlotContext, type PaneHeaderSlotContextValue } from "../canvas/pane-header-slot";
@@ -33,6 +34,7 @@ import { BrowserPreset } from "../canvas/presets/browser-preset";
 import { DocPreset } from "../canvas/presets/doc-preset";
 import { GeneratedWidgetPane } from "../canvas/presets/generated-widget-pane";
 import { loadStoreWidget } from "../canvas/store-widgets";
+import { RunPreset } from "../canvas/presets/run-preset";
 import { TaskPreset } from "../canvas/presets/task-preset";
 import { hubClientFor } from "../hub-client";
 import { focusActiveChatComposer, useHudStore, type PaneView, type PreviewModalItem } from "../hud-store";
@@ -67,6 +69,8 @@ function widgetIdFor(item: PreviewModalItem): string {
       return "axe.doc";
     case "task":
       return "axe.task";
+    case "run":
+      return "axe.run";
     case "blob":
       return "axe.blob";
     case "browser":
@@ -84,6 +88,8 @@ function initialBindingsFor(item: PreviewModalItem): Record<string, unknown> {
       return { path: item.path, ...(item.version ? { version: item.version } : {}) };
     case "task":
       return { taskId: item.taskId };
+    case "run":
+      return { source: item.source, runId: item.runId };
     case "blob":
       return { sha256: item.sha256, ...(item.name ? { name: item.name } : {}) };
     case "browser":
@@ -100,6 +106,8 @@ function initialTitleFor(item: PreviewModalItem): string {
       return item.path || "Document";
     case "task":
       return `#${item.taskId}`;
+    case "run":
+      return `Run #${item.runId}`;
     case "blob":
       return item.name || item.sha256.slice(0, 12);
     case "browser":
@@ -117,6 +125,8 @@ function previewKeyOf(item: PreviewModalItem): string {
       return `doc:${item.path}@${item.version ?? ""}`;
     case "task":
       return `task:${item.taskId}${item.view ? JSON.stringify(item.view) : ""}`;
+    case "run":
+      return `run:${item.source}/${item.runId}`;
     case "blob":
       return `blob:${item.sha256}:${item.name ?? ""}`;
     case "browser":
@@ -137,22 +147,13 @@ function PreviewKindIcon({ kind }: { kind: PreviewModalItem["kind"] }) {
           <path d="M9.2 2v3.3h3.3M6 8.2h4M6 10.8h4" />
         </>
       ) : kind === "task" ? (
-        <>
-          <rect x="2.5" y="2.5" width="11" height="11" rx="2.5" />
-          <path d="m5.5 8.2 1.8 1.8 3.4-3.8" />
-        </>
+        <IconShapes icon={refIcons.task} />
+      ) : kind === "run" ? (
+        <IconShapes icon={kindIcons.runs} />
       ) : kind === "widget" ? (
-        <>
-          <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1.25" />
-          <rect x="9" y="2.5" width="4.5" height="4.5" rx="1.25" />
-          <rect x="2.5" y="9" width="4.5" height="4.5" rx="1.25" />
-          <rect x="9" y="9" width="4.5" height="4.5" rx="2.25" />
-        </>
+        <IconShapes icon={refIcons.widget} />
       ) : kind === "browser" ? (
-        <>
-          <circle cx="8" cy="8" r="5.5" />
-          <path d="M2.5 8h11M8 2.5c1.6 1.5 2.3 3.3 2.3 5.5S9.6 12 8 13.5C6.4 12 5.7 10.2 5.7 8S6.4 4 8 2.5" />
-        </>
+        <IconShapes icon={refIcons.tunnel} />
       ) : (
         <>
           <rect x="2.5" y="3" width="11" height="10" rx="2" />
@@ -223,8 +224,8 @@ function PreviewPresetBody({
   theme: "dark" | "light";
   visible: boolean;
   onTitleChange: (title: string, badge?: PaneBadge) => void;
-  /** Kept at the pane's current config and UI state, for "Open in pane" to carry over. */
-  viewRef: RefObject<PaneView | undefined>;
+  /** Kept at the pane's current bindings, config and UI state, for "Open in pane" to carry over. */
+  viewRef: RefObject<LiveView | undefined>;
 }) {
   const api = useAxe();
   const workspace = useWorkspaceStore();
@@ -241,7 +242,7 @@ function PreviewPresetBody({
     version: "1.0.0",
     configRev: 1,
     bindings: initialBindingsFor(item),
-    config: item.kind === "task" ? (item.view?.config ?? {}) : {},
+    config: ("view" in item ? item.view?.config : undefined) ?? {},
   }));
 
   const stateRef = useRef({
@@ -250,7 +251,7 @@ function PreviewPresetBody({
     focused: true,
     visible,
     pane,
-    uiState: (item.kind === "task" ? (item.view?.uiState ?? {}) : {}) as Record<string, unknown>,
+    uiState: (("view" in item ? item.view?.uiState : undefined) ?? {}) as Record<string, unknown>,
   });
   const onTitleRef = useRef(onTitleChange);
   const linksRef = useRef(links);
@@ -303,7 +304,7 @@ function PreviewPresetBody({
       visible,
       pane,
     };
-    viewRef.current = { config: pane.config, uiState: stateRef.current.uiState };
+    viewRef.current = { config: pane.config, uiState: stateRef.current.uiState, bindings: pane.bindings };
 
     if (configChanged) {
       const snap: PaneConfigSnapshot = {
@@ -446,7 +447,7 @@ function PreviewPresetBody({
       setState<T>(next: T) {
         if (next && typeof next === "object" && !Array.isArray(next)) {
           stateRef.current.uiState = next as Record<string, unknown>;
-          viewRef.current = { config: stateRef.current.pane.config, uiState: stateRef.current.uiState };
+          viewRef.current = { config: stateRef.current.pane.config, uiState: stateRef.current.uiState, bindings: stateRef.current.pane.bindings };
         }
       },
       onFocusChange(cb) {
@@ -463,6 +464,9 @@ function PreviewPresetBody({
       break;
     case "task":
       content = <TaskPreset pane={pane} host={host} />;
+      break;
+    case "run":
+      content = <RunPreset pane={pane} host={host} overlay />;
       break;
     case "blob":
       content = <BlobPreset pane={pane} host={host} />;
@@ -495,6 +499,8 @@ function PreviewPresetBody({
     </div>
   );
 }
+
+type LiveView = PaneView & { bindings: Record<string, unknown> };
 
 type PromoteOptions = Pick<AppLinkOptions, "name" | "altKey" | "view">;
 
@@ -620,13 +626,18 @@ export function PreviewModal({
       : item.kind === "browser"
         ? (liveBrowserUrl?.paneId === paneId ? liveBrowserUrl.url : item.target)
         : item.target;
-  const viewRef = useRef<PaneView | undefined>(undefined);
+  const viewRef = useRef<LiveView | undefined>(undefined);
   const promoteOptions = (altKey: boolean): PromoteOptions => ({
     ...(item.kind === "blob" && item.name ? { name: item.name } : {}),
-    // A task opens where the preview is: its tab and selected run.
-    ...(item.kind === "task" && viewRef.current ? { view: viewRef.current } : {}),
+    // A task opens where the preview is, on its tab and selected run; a run follows its chat if the preview would.
+    ...((item.kind === "task" || item.kind === "run") && viewRef.current ? { view: { config: viewRef.current.config, uiState: viewRef.current.uiState } } : {}),
     ...(altKey ? { altKey } : {}),
   });
+  /** The run shown now: its arrows may have left the one the preview opened on. */
+  const shownTarget = (target: string) => {
+    const run = item.kind === "run" ? viewRef.current?.bindings : undefined;
+    return run ? `run:${String(run.source)}/${String(run.runId)}` : target;
+  };
   // A store widget manifest promotes to the mounted widget, not its JSON.
   const promotesWidget =
     item.kind === "widget" || (item.kind === "doc" && !item.version && storeWidgetIdFromPath(item.path) !== null);
@@ -705,7 +716,7 @@ export function PreviewModal({
                     aria-label="Open in pane"
                     title={promotesWidget ? "Open this widget in a canvas pane" : "Open in canvas pane"}
                     data-widget={promotesWidget || undefined}
-                    onClick={(e) => onPromotePane(promoteTarget, promoteOptions(e.altKey))}
+                    onClick={(e) => onPromotePane(shownTarget(promoteTarget), promoteOptions(e.altKey))}
                   >
                     <SplitRightIcon className={styles.actionIcon} />
                     <span>Open in pane</span>
@@ -716,7 +727,7 @@ export function PreviewModal({
                     data-testid="preview-open-tab"
                     aria-label="Open in new tab"
                     title={promotesWidget ? "Open this widget in a new canvas tab" : "Open in new canvas tab"}
-                    onClick={(e) => onPromoteNewTab(promoteTarget, promoteOptions(e.altKey))}
+                    onClick={(e) => onPromoteNewTab(shownTarget(promoteTarget), promoteOptions(e.altKey))}
                   >
                     <OpenInTabIcon className={styles.actionIcon} />
                     <span>New tab</span>

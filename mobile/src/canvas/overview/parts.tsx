@@ -2,7 +2,7 @@ import { SymbolView } from "expo-symbols";
 import { metrics as k } from "../../tokens";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ActionSheetIOS, FlatList, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
-import type { PulseHost } from "../../../../desktop/src/renderer/canvas/presets/pulse-data";
+import type { PulseHost } from "./pulse-data";
 import { useSession } from "../../session";
 import { Hint, Label, styles as s, useColors } from "../../ui";
 import { body, type Viewer } from "../common";

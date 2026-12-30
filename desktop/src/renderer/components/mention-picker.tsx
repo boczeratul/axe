@@ -10,7 +10,7 @@ import { RefGlyph, refView } from "@axe-os/ui";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { SearchFacet } from "../../shared/api-types";
-import type { MentionItem, MentionKind } from "../../shared/draft";
+import type { MentionItem, MentionKind } from "@axe-os/client-core";
 import styles from "./mention-picker.module.css";
 
 export const PICKER_MAX_HEIGHT = 248;
@@ -83,6 +83,19 @@ export function computePickerPlacement(
       : Math.min(safeBottom - actualH, caret.bottom + PICKER_OFFSET);
 
   return { left, top, width, maxHeight, side };
+}
+
+/**
+ * Moves the popup to `pos`. Above the caret its bottom edge is pinned: the
+ * solver's height is an estimate, so its `top` would leave an uneven gap.
+ */
+export function applyPickerPlacement(el: HTMLElement, pos: PickerPlacement, caret: CaretRect) {
+  const above = pos.side === "above";
+  el.style.left = `${Math.round(pos.left)}px`;
+  el.style.top = above ? "auto" : `${Math.round(pos.top)}px`;
+  el.style.bottom = above ? `${Math.round(window.innerHeight - caret.top + PICKER_OFFSET)}px` : "auto";
+  el.style.width = `${Math.round(pos.width)}px`;
+  el.style.maxHeight = `${Math.round(pos.maxHeight)}px`;
 }
 
 /** Highlights the first case-insensitive occurrence of `needle` inside `text`. */
@@ -166,14 +179,11 @@ export function MentionPicker({
   // Position portaled popup and keep active row scrolled into view.
   useLayoutEffect(() => {
     const el = listRef.current;
-    if (!open || !el || !pos) return;
-    el.style.left = `${Math.round(pos.left)}px`;
-    el.style.top = `${Math.round(pos.top)}px`;
-    el.style.width = `${Math.round(pos.width)}px`;
-    el.style.maxHeight = `${Math.round(pos.maxHeight)}px`;
+    if (!open || !el || !pos || !caret) return;
+    applyPickerPlacement(el, pos, caret);
     const active = el.querySelector<HTMLElement>('[aria-selected="true"]');
     active?.scrollIntoView({ block: "nearest" });
-  }, [open, pos, activeIndex, items.length]);
+  }, [open, pos, caret, activeIndex, items.length]);
 
   if (!open || !caret || !pos) return null;
 

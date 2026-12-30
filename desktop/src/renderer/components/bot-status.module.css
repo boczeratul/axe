@@ -2,91 +2,45 @@
   width: var(--working-glyph);
   height: var(--working-glyph);
   flex-shrink: 0;
-  color: var(--status-warning);
-  overflow: visible;
+  fill: var(--text-tertiary);
 }
-.orbit {
-  fill: currentcolor;
-  opacity: 0.16;
-  animation: orbit var(--working-cycle) linear infinite;
-  animation-delay: calc(var(--working-cycle) / 8 * var(--i) - var(--working-cycle));
+.glyph[data-swinging] {
+  animation: swing var(--working-cycle) infinite;
 }
-.orbit:nth-child(1) {
-  --i: 0;
-}
-.orbit:nth-child(2) {
-  --i: 1;
-}
-.orbit:nth-child(3) {
-  --i: 2;
-}
-.orbit:nth-child(4) {
-  --i: 3;
-}
-.orbit:nth-child(5) {
-  --i: 4;
-}
-.orbit:nth-child(6) {
-  --i: 5;
-}
-.orbit:nth-child(7) {
-  --i: 6;
-}
-.orbit:nth-child(8) {
-  --i: 7;
-}
-.core {
-  fill: currentcolor;
-  opacity: 0.72;
-}
-/* The light arrives at full strength and fades over most of a turn: a short
-   comet running clockwise. */
-@keyframes orbit {
+/* Wind back, swing past half a turn, settle, rest. The mark looks the same
+   after half a turn, so the loop has no seam. */
+@keyframes swing {
   0% {
-    opacity: 1;
+    transform: rotate(0deg);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
   }
 
-  45% {
-    opacity: 0.32;
+  20% {
+    transform: rotate(-16deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.15, 1);
   }
 
+  66% {
+    transform: rotate(186deg);
+    animation-timing-function: ease-in-out;
+  }
+
+  80%,
   100% {
-    opacity: 0.16;
+    transform: rotate(180deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  /* Standing still: a fixed fading trail reads as busy without motion. */
-  .orbit {
+  .glyph[data-swinging] {
     animation: none;
-    opacity: calc(1 - var(--i) * 0.11);
   }
 }
-.dot {
-  width: var(--status-dot);
-  height: var(--status-dot);
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--text-tertiary);
-}
-.dot[data-state="working"] {
-  background: var(--status-warning);
-}
-.dot[data-state="waiting"] {
-  background: var(--status-warning);
-  opacity: 0.6;
-}
-.dot[data-state="idle"],
-.dot[data-state="archived"] {
-  border: var(--border-control);
-  border-color: var(--text-tertiary);
-  background: transparent;
-}
 .line {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-6px);
   min-height: var(--chip-height);
-  padding: 0 var(--space-4px);
   color: var(--text-tertiary);
   font-size: var(--text-label);
   line-height: var(--lh-caption);
@@ -95,11 +49,94 @@
 .line[data-state="working"] {
   color: var(--text-secondary);
 }
+/* The pill reaches past the line's edge, so the mark keeps its place. */
+.open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6px);
+  min-width: 0;
+  height: var(--chip-height);
+  margin-left: calc(-1 * var(--space-4px));
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  transition:
+    background-color var(--transition-hover),
+    color var(--transition-hover);
+}
+button.open {
+  cursor: pointer;
+}
+button.open[aria-disabled] {
+  cursor: default;
+}
+button.open:not([aria-disabled]):is(:hover, :focus-visible) {
+  background: var(--surface-selected);
+  color: var(--text-primary);
+  outline: none;
+}
+/* The step gives way before the tuple beside it, so that does not come and go with it. */
+.open:has(> .step) {
+  flex-shrink: 9999;
+  min-width: min(14rem, 100%);
+}
 .bot {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-secondary);
   font-weight: var(--weight-medium);
 }
+.open:is(:hover, :focus-visible) > .bot {
+  color: inherit;
+}
 .label {
+  flex: none;
+}
+.step {
+  flex: 0 9999 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--text-tertiary);
+}
+.time {
+  flex: none;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.last {
+  display: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-tertiary);
+}
+.chevron {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  color: var(--text-tertiary);
+  visibility: hidden;
+}
+button.open:not([aria-disabled]):is(:hover, :focus-visible) > .last {
+  display: inline;
+}
+button.open:not([aria-disabled]):is(:hover, :focus-visible) > .chevron {
+  visibility: visible;
+}
+/* At rest the line reads as before; the last run's words take the tuple's place. */
+.line:not([data-state="working"]) button.open:not(:hover, :focus-visible) > .chevron {
+  display: none;
+}
+.open:has(> .last):is(:hover, :focus-visible) ~ * {
+  visibility: hidden;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

@@ -13,7 +13,7 @@ import {
   workState,
   openDeps,
 } from "../../../../desktop/src/renderer/canvas/presets/pulse-model";
-import { usePulseData, type PulseData } from "../../../../desktop/src/renderer/canvas/presets/pulse-data";
+import { usePulseData, type PulseData } from "./pulse-data";
 import {
   dayKey,
   doneByDay,
@@ -22,8 +22,8 @@ import {
   stackDays,
   sum,
 } from "../../../../desktop/src/renderer/canvas/presets/pulse-stats";
-import { runtimeStatus } from "../../../../desktop/src/renderer/canvas/presets/fleet-model";
-import { usd } from "../../../../desktop/src/renderer/canvas/presets/cost-model";
+import { runtimeStatus } from "@axe-os/client-core";
+import { usd } from "./cost-model";
 import { LiveUpdates } from "../../session";
 import { Label, Hint, useColors, styles as s } from "../../ui";
 import { Card, body } from "../common";

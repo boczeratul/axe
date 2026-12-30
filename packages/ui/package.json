@@ -12,6 +12,7 @@
     ".": "./src/index.ts",
     "./styles/*": "./src/styles/*",
     "./doc-comments": "./src/lib/doc-comments.ts",
+    "./html-frame": "./src/lib/html-frame.ts",
     "./testing": "./src/testing/index.ts",
     "./lint": "./lint/index.mjs",
     "./lint/no-off-token-px": "./lint/no-off-token-px.mjs",
@@ -25,6 +26,8 @@
   },
   "dependencies": {
     "@axe-os/api-types": "*",
+    "@axe-os/client-core": "*",
+    "@axe-os/tokens": "*",
     "@base-ui/react": "^1.9.0",
     "fast-check": "^4.11.0",
     "katex": "^0.19.1",

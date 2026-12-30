@@ -3,7 +3,8 @@
  * preferences, the renderer CSP, which frames may call IPC, and which URLs
  * may leave the app through `shell.openExternal`.
  */
-import { BLOB_SCHEME } from "../shared/ipc";
+import { BLOB_SCHEME, HTML_FRAME_SCHEME, htmlFrameUrl } from "../shared/ipc";
+import { LINK_HAS_LOGIN, LINK_TOO_LONG, MAX_WEB_URL } from "../shared/browser";
 import { OPEN_STABLE } from "../shared/desktop-compat";
 
 export const WEB_PREFERENCES = {
@@ -18,6 +19,13 @@ export const WEB_PREFERENCES = {
   spellcheck: false,
 } as const;
 
+/**
+ * Spell check in the app's window: only where the system checks. On macOS
+ * Electron asks the system's own checker; elsewhere it would download a
+ * dictionary from Google, so it stays off. Which fields have it: `index.html`.
+ */
+export const SPELLCHECK = process.platform === "darwin";
+
 /** The renderer's CSP: its own bundle only, blobs through Main. */
 export function csp(devServer?: string): string {
   const dev = devServer ? ` ${new URL(devServer).origin}` : "";
@@ -30,11 +38,18 @@ export function csp(devServer?: string): string {
     `media-src 'self' blob: ${BLOB_SCHEME}:`,
     `font-src 'self'`,
     `connect-src 'self'${dev}${devWs}`,
+    `frame-src ${HTML_FRAME_SCHEME}:`,
     `object-src 'none'`,
     `base-uri 'none'`,
     `form-action 'none'`,
     `frame-ancestors 'none'`,
   ].join("; ");
+}
+
+/** The nonce of the frame a stored HTML page is shown in, when `url` is that frame. */
+export function htmlFrameNonce(url: string): string | null {
+  const nonce = /[?]n=([0-9a-f]{32})$/.exec(url)?.[1];
+  return nonce && url === htmlFrameUrl(nonce) ? nonce : null;
 }
 
 /**
@@ -95,4 +110,12 @@ export function allowedExternal(url: string, serverUrl: string): boolean {
   if (u.origin === s.origin) return true;
   const loopback = (h: string) => h === "127.0.0.1" || h === "localhost" || h === "[::1]";
   return loopback(u.hostname) && loopback(s.hostname) && u.port === s.port;
+}
+
+/** Why `url` may not open in the system browser, for the person who clicked it; null when it may. */
+export function externalRefusal(url: string, serverUrl: string): string | null {
+  if (url.length > MAX_WEB_URL) return LINK_TOO_LONG;
+  if (allowedExternal(url, serverUrl)) return null;
+  const u = URL.canParse(url) ? new URL(url) : null;
+  return u && (u.username || u.password) ? LINK_HAS_LOGIN : "From Axe, only https links and your own server's pages open in your browser.";
 }

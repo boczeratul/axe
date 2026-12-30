@@ -147,6 +147,9 @@ describe("search, previews and going back", () => {
     expect(await t.do("ui.preview", { target: "task:7" })).toMatchObject({ ok: true });
     expect(t.hud.getState().preview).toBeTruthy();
     expect(await t.do("ui.back")).toMatchObject({ ok: true, body: { closed: "preview" } });
+    expect(await t.do("ui.preview", { target: "run:bot/7" })).toMatchObject({ ok: true });
+    expect(t.hud.getState().preview).toMatchObject({ kind: "run", source: "bot", runId: 7 });
+    await t.do("ui.back");
     expect(await t.do("ui.preview", { target: "chat:7" })).toMatchObject(no("rc_invalid", "a chat has no preview", "chat.open"));
     for (const target of ["mailto:a@example.com", "file:///etc/passwd", "javascript:alert(1)", "nothing"]) expect(await t.do("ui.preview", { target }), target).toMatchObject({ ok: false, error: { code: "rc_invalid" } });
     expect(t.hud.getState().preview).toBeNull();
@@ -328,7 +331,10 @@ describe("the owner's own way to the same commands", () => {
 
     act(() => t.hud.getState().setLayouts(true));
     const again = await screen.findByRole("dialog", { name: "Canvas layouts" });
-    fireEvent.click(await within(again).findByRole("button", { name: "Delete Morning" }));
+    // The right-click menu of the row has what its buttons do.
+    t.api.menuPick = { act: "delete" };
+    fireEvent.contextMenu(await within(again).findByRole("button", { name: "Delete Morning" }));
+    expect(t.api.calls.findLast((c) => c.method === "linkMenu")?.args).toEqual([{ does: ["open", "delete"] }]);
     const sure = await screen.findByRole("alertdialog", { name: "Delete Morning?" });
     await act(async () => void fireEvent.click(within(sure).getByRole("button", { name: "Delete" })));
     await eventually(() => expect(again.textContent).toContain("No layouts yet"));

@@ -65,8 +65,11 @@ import type {
   NodesListSnapshot,
   NodeSttSnapshot,
   RefsBatchSnapshot,
+  RunKey,
   RunLogSnapshot,
   RunMetaSnapshot,
+  RunSource,
+  RunsListItem,
   RunsListSnapshot,
   AsksListSnapshot,
   ServicesListSnapshot,
@@ -352,19 +355,22 @@ const MAX_RUN_LOG_BYTES = 2 * 1024 * 1024;
 const RUN_LOG_POLL_MS = 1000;
 
 type RunLogSlice = {
+  key: string;
+  source: RunSource;
   runId: number;
   status: ViewStatus;
-  run: TaskRun | null;
+  run: TaskRun | BotRun | null;
   lines: RunLogLine[];
   page: RunLogPage | null;
   beginning: boolean;
-  full: boolean;
+  detached: boolean;
   finished: boolean;
   loadingMore: boolean;
   pruned: boolean;
   unavailable: string | null;
   retryable: boolean;
   error: string | null;
+  errorStatus: number | null;
   failures: number;
   stopped: boolean;
   rev: number;
@@ -374,10 +380,42 @@ type RunLogSlice = {
   lastUnobservedAt: number | null;
 };
 
-function runLogBytes(lines: RunLogLine[]): number {
+const keyOf = ({ source, runId }: RunKey): RunKey => ({ source, runId });
+const runKey = ({ source, runId }: RunKey): string => `${source}:${runId}`;
+
+const lineBytes = (l: RunLogLine): number => l.text.length * 2;
+
+function overRunLogCap(lines: RunLogLine[]): boolean {
   let n = 0;
-  for (const l of lines) n += l.text.length * 2;
-  return n;
+  for (const l of lines) n += lineBytes(l);
+  return lines.length > MAX_RUN_LOG_LINES || n > MAX_RUN_LOG_BYTES;
+}
+
+/** `lines` within the cap: past it, only the newest three quarters stay, so a busy log is not cut on every read. */
+function trimRunLog(lines: RunLogLine[]): RunLogLine[] {
+  if (!overRunLogCap(lines)) return lines;
+  let from = lines.length - 1;
+  let n = lineBytes(lines[from]!);
+  while (from > 0 && lines.length - from < MAX_RUN_LOG_LINES * 0.75) {
+    n += lineBytes(lines[from - 1]!);
+    if (n > MAX_RUN_LOG_BYTES * 0.75) break;
+    from--;
+  }
+  return lines.slice(from);
+}
+
+/** How long a node may take to note when a log grew. */
+const LOG_TIME_LAG_MS = 15_000;
+
+/**
+ * A node notes the times of a log every few seconds, later than an open view
+ * reads it. A live run's new lines without a time get `now`, when they came;
+ * those of a log that has no times at all stay without.
+ */
+function timeNewLines(lines: RunLogLine[], run: TaskRun | BotRun, following: boolean, now: number): RunLogLine[] {
+  if (run.ended_at) return lines;
+  if (!following && !(now - Date.parse(run.started_at) < LOG_TIME_LAG_MS) && !lines.some((l) => l.at !== undefined)) return lines;
+  return lines.map((l) => (l.at === undefined ? { ...l, at: now } : l));
 }
 
 /** `updatedAt` of loaded data that missed a change (0 means never loaded). */
@@ -490,7 +528,8 @@ export class AxeDataHub {
   private chatThreads = new Map<string, ThreadSlice>();
   private resourceSearches = new Map<string, ResourceSearchSlice>();
   private canvasViews = new Map<string, CanvasViewSlice>();
-  private runLogs = new Map<number, RunLogSlice>();
+  /** By `runKey`: task runs and bot runs share ids. */
+  private runLogs = new Map<string, RunLogSlice>();
 
   // Active subscriptions
   private subs = new Map<number, SubscriptionRecord>();
@@ -853,11 +892,11 @@ export class AxeDataHub {
     }
     this.canvasViews = nextCanvasViews;
 
-    const nextRunLogs = new Map<number, RunLogSlice>();
-    for (const [runId, slice] of this.runLogs) {
+    const nextRunLogs = new Map<string, RunLogSlice>();
+    for (const [key, slice] of this.runLogs) {
       this.clearRunLogTimer(slice);
       if (slice.refCount > 0) {
-        nextRunLogs.set(runId, this.makeEmptyRunLogSlice(runId, slice.refCount));
+        nextRunLogs.set(key, this.makeEmptyRunLogSlice(slice, slice.refCount));
       }
     }
     this.runLogs = nextRunLogs;
@@ -1115,13 +1154,13 @@ export class AxeDataHub {
       return;
     }
     if (scope.kind === "run.log") {
-      const slice = this.runLogs.get(scope.runId);
+      const slice = this.runLogs.get(runKey(scope));
       if (slice && slice.refCount > 0) {
         if (force) {
           slice.stopped = false;
           slice.failures = 0;
         }
-        void this.fetchRunLog(scope.runId, "next");
+        void this.fetchRunLog(scope, "next");
       }
       return;
     }
@@ -1196,8 +1235,8 @@ export class AxeDataHub {
       }
     }
     for (const slice of this.runLogs.values()) {
-      if (slice.refCount > 0 && !slice.finished && !slice.full && !slice.stopped) {
-        void this.fetchRunLog(slice.runId, "next");
+      if (slice.refCount > 0 && !slice.finished && !slice.detached && !slice.stopped) {
+        void this.fetchRunLog(slice, "next");
       }
     }
     // A paused view that never loaded (paused before the first connect, or
@@ -1259,6 +1298,8 @@ export class AxeDataHub {
       default:
         for (const slice of this.canvasViews.values()) {
           if (slice.spec.kind !== kind) continue;
+          // One chat's runs change with its `context_state_changed`; topics only bring a live one's activity.
+          if (slice.spec.kind === "runs.list" && slice.spec.context !== undefined && !(slice.data as RunsListItem[] | undefined)?.some((r) => r.live)) continue;
           // Every node samples: a chart reads again once stale (`freshMs.nodes`).
           if (kind !== "node.metrics") each(slice, () => this.fetchCanvasView(slice.spec, true));
           else if (load && slice.refCount > 0) void this.fetchCanvasView(slice.spec, false);
@@ -1385,6 +1426,7 @@ export class AxeDataHub {
       }
       case "context_state_changed": {
         this.touch("chats", { force: true });
+        this.refreshCanvasViews((s) => s.kind === "runs.list" && s.context === e.context, true);
         return;
       }
     }
@@ -1608,10 +1650,10 @@ export class AxeDataHub {
         return (await this.loadMessagesUntil(a.chatId, a.targetId, a.limit ?? DEFAULT_HISTORY_LIMIT)) as HubActionResult<A>;
       }
       case "loadOlderRunLog": {
-        return (await this.loadOlderRunLog(a.runId)) as HubActionResult<A>;
+        return (await this.loadOlderRunLog(a)) as HubActionResult<A>;
       }
       case "resetRunLog": {
-        return (await this.resetRunLog(a.runId)) as HubActionResult<A>;
+        return (await this.resetRunLog(a)) as HubActionResult<A>;
       }
       case "loadMoreChats": {
         return (await this.loadMoreChats(a.q, a.limit ?? DEFAULT_SEARCH_LIMIT, a.chatKind ?? null)) as HubActionResult<A>;
@@ -1898,7 +1940,7 @@ export class AxeDataHub {
       // Preserve messages that arrived via WS while REST was in flight (or older pages loaded).
       for (const id of slice.ids) {
         const rec = this.messages.get(id);
-        if (rec && (rec.liveRev > startSeq || (res.value.length > 0 && id < res.value[0].id))) {
+        if (rec && (rec.liveRev > startSeq || (res.value.length > 0 && id < res.value[0]!.id))) {
           idSet.add(id);
         }
       }
@@ -2997,7 +3039,7 @@ export class AxeDataHub {
         return;
       }
       case "run.log": {
-        const slice = this.ensureRunLogSlice(spec.runId);
+        const slice = this.ensureRunLogSlice(spec);
         slice.refCount++;
         slice.lastUnobservedAt = null;
         return;
@@ -3112,7 +3154,7 @@ export class AxeDataHub {
         return;
       }
       case "run.log": {
-        const slice = this.runLogs.get(spec.runId);
+        const slice = this.runLogs.get(runKey(spec));
         if (slice) {
           slice.refCount = Math.max(0, slice.refCount - 1);
           if (slice.refCount === 0) {
@@ -3170,13 +3212,13 @@ export class AxeDataHub {
         void this.fetchNodeStt(spec.node, force);
         return;
       case "run.log": {
-        const slice = this.ensureRunLogSlice(spec.runId);
+        const slice = this.ensureRunLogSlice(spec);
         if (force) {
           slice.stopped = false;
           slice.failures = 0;
         }
-        if (!slice.finished && !slice.full && !slice.stopped) {
-          void this.fetchRunLog(spec.runId, "next");
+        if (!slice.finished && !slice.detached && !slice.stopped) {
+          void this.fetchRunLog(spec, "next");
         }
         return;
       }
@@ -3214,9 +3256,9 @@ export class AxeDataHub {
     if (unobservedChats.length > this.maxUnobservedChats) {
       unobservedChats.sort((a, b) => (a.lastUnobservedAt ?? 0) - (b.lastUnobservedAt ?? 0));
       const excess = unobservedChats.length - this.maxUnobservedChats;
-      for (let i = 0; i < excess; i++) {
-        unobservedChats[i].inFlight?.controller.abort();
-        this.messagesByChat.delete(unobservedChats[i].chatId);
+      for (const old of unobservedChats.slice(0, excess)) {
+        old.inFlight?.controller.abort();
+        this.messagesByChat.delete(old.chatId);
       }
       if (unobservedChats.length > excess) hasUnobservedRemaining = true;
     } else if (unobservedChats.length > 0) {
@@ -3250,9 +3292,9 @@ export class AxeDataHub {
     if (unobservedSearches.length > this.maxUnobservedSearches) {
       unobservedSearches.sort((a, b) => (a.lastUnobservedAt ?? 0) - (b.lastUnobservedAt ?? 0));
       const excess = unobservedSearches.length - this.maxUnobservedSearches;
-      for (let i = 0; i < excess; i++) {
-        unobservedSearches[i].inFlight?.controller.abort();
-        this.chatSearches.delete(unobservedSearches[i].key);
+      for (const old of unobservedSearches.slice(0, excess)) {
+        old.inFlight?.controller.abort();
+        this.chatSearches.delete(old.key);
       }
       if (unobservedSearches.length > excess) hasUnobservedRemaining = true;
     } else if (unobservedSearches.length > 0) {
@@ -3273,9 +3315,9 @@ export class AxeDataHub {
     if (unobservedThreads.length > this.maxUnobservedSearches) {
       unobservedThreads.sort((a, b) => (a.lastUnobservedAt ?? 0) - (b.lastUnobservedAt ?? 0));
       const excess = unobservedThreads.length - this.maxUnobservedSearches;
-      for (let i = 0; i < excess; i++) {
-        unobservedThreads[i].inFlight?.controller.abort();
-        this.chatThreads.delete(unobservedThreads[i].key);
+      for (const old of unobservedThreads.slice(0, excess)) {
+        old.inFlight?.controller.abort();
+        this.chatThreads.delete(old.key);
       }
       if (unobservedThreads.length > excess) hasUnobservedRemaining = true;
     } else if (unobservedThreads.length > 0) {
@@ -3296,9 +3338,9 @@ export class AxeDataHub {
     if (unobservedResSearches.length > this.maxUnobservedSearches) {
       unobservedResSearches.sort((a, b) => (a.lastUnobservedAt ?? 0) - (b.lastUnobservedAt ?? 0));
       const excess = unobservedResSearches.length - this.maxUnobservedSearches;
-      for (let i = 0; i < excess; i++) {
-        unobservedResSearches[i].inFlight?.controller.abort();
-        this.resourceSearches.delete(unobservedResSearches[i].key);
+      for (const old of unobservedResSearches.slice(0, excess)) {
+        old.inFlight?.controller.abort();
+        this.resourceSearches.delete(old.key);
       }
       if (unobservedResSearches.length > excess) hasUnobservedRemaining = true;
     } else if (unobservedResSearches.length > 0) {
@@ -3319,7 +3361,7 @@ export class AxeDataHub {
     if (unobservedRefs.length > this.maxUnobservedRefs) {
       unobservedRefs.sort((a, b) => (a[1].lastUnobservedAt ?? 0) - (b[1].lastUnobservedAt ?? 0));
       const excess = unobservedRefs.length - this.maxUnobservedRefs;
-      for (let i = 0; i < excess; i++) this.refs.delete(unobservedRefs[i][0]);
+      for (const old of unobservedRefs.slice(0, excess)) this.refs.delete(old[0]);
       if (unobservedRefs.length > excess) hasUnobservedRemaining = true;
     } else if (unobservedRefs.length > 0) {
       hasUnobservedRemaining = true;
@@ -3339,9 +3381,9 @@ export class AxeDataHub {
     if (unobservedForms.length > this.maxUnobservedForms) {
       unobservedForms.sort((a, b) => (a.lastUnobservedAt ?? 0) - (b.lastUnobservedAt ?? 0));
       const excess = unobservedForms.length - this.maxUnobservedForms;
-      for (let i = 0; i < excess; i++) {
-        unobservedForms[i].inFlight?.controller.abort();
-        this.forms.delete(unobservedForms[i].formId);
+      for (const old of unobservedForms.slice(0, excess)) {
+        old.inFlight?.controller.abort();
+        this.forms.delete(old.formId);
       }
       if (unobservedForms.length > excess) hasUnobservedRemaining = true;
     } else if (unobservedForms.length > 0) {
@@ -3362,9 +3404,9 @@ export class AxeDataHub {
     if (unobservedNodeStt.length > this.maxUnobservedNodeStt) {
       unobservedNodeStt.sort((a, b) => (a.lastUnobservedAt ?? 0) - (b.lastUnobservedAt ?? 0));
       const excess = unobservedNodeStt.length - this.maxUnobservedNodeStt;
-      for (let i = 0; i < excess; i++) {
-        unobservedNodeStt[i].inFlight?.controller.abort();
-        this.nodeSttMap.delete(unobservedNodeStt[i].node);
+      for (const old of unobservedNodeStt.slice(0, excess)) {
+        old.inFlight?.controller.abort();
+        this.nodeSttMap.delete(old.node);
       }
       if (unobservedNodeStt.length > excess) hasUnobservedRemaining = true;
     } else if (unobservedNodeStt.length > 0) {
@@ -3385,9 +3427,9 @@ export class AxeDataHub {
     if (unobservedCanvas.length > MAX_UNOBSERVED_CANVAS_VIEWS) {
       unobservedCanvas.sort((a, b) => (a.lastUnobservedAt ?? 0) - (b.lastUnobservedAt ?? 0));
       const excess = unobservedCanvas.length - MAX_UNOBSERVED_CANVAS_VIEWS;
-      for (let i = 0; i < excess; i++) {
-        unobservedCanvas[i].inFlight?.controller.abort();
-        this.canvasViews.delete(unobservedCanvas[i].key);
+      for (const old of unobservedCanvas.slice(0, excess)) {
+        old.inFlight?.controller.abort();
+        this.canvasViews.delete(old.key);
       }
       if (unobservedCanvas.length > excess) hasUnobservedRemaining = true;
     } else if (unobservedCanvas.length > 0) {
@@ -3401,7 +3443,7 @@ export class AxeDataHub {
       if (slice.lastUnobservedAt !== null && now - slice.lastUnobservedAt >= this.lingerMs) {
         this.clearRunLogTimer(slice);
         slice.inFlight?.controller.abort();
-        this.runLogs.delete(slice.runId);
+        this.runLogs.delete(slice.key);
       } else {
         unobservedRunLogs.push(slice);
       }
@@ -3409,10 +3451,10 @@ export class AxeDataHub {
     if (unobservedRunLogs.length > MAX_UNOBSERVED_RUN_LOGS) {
       unobservedRunLogs.sort((a, b) => (a.lastUnobservedAt ?? 0) - (b.lastUnobservedAt ?? 0));
       const excess = unobservedRunLogs.length - MAX_UNOBSERVED_RUN_LOGS;
-      for (let i = 0; i < excess; i++) {
-        this.clearRunLogTimer(unobservedRunLogs[i]);
-        unobservedRunLogs[i].inFlight?.controller.abort();
-        this.runLogs.delete(unobservedRunLogs[i].runId);
+      for (const old of unobservedRunLogs.slice(0, excess)) {
+        this.clearRunLogTimer(old);
+        old.inFlight?.controller.abort();
+        this.runLogs.delete(old.key);
       }
       if (unobservedRunLogs.length > excess) hasUnobservedRemaining = true;
     } else if (unobservedRunLogs.length > 0) {
@@ -3697,6 +3739,7 @@ export class AxeDataHub {
         const slice = this.canvasViews.get(canvasKey(spec));
         const snap: RunMetaSnapshot = {
           kind: "run.meta",
+          source: spec.source,
           runId: spec.runId,
           status: slice?.status ?? "idle",
           meta: (slice?.data as RunMetaSnapshot["meta"]) ?? null,
@@ -3705,9 +3748,10 @@ export class AxeDataHub {
         return snap;
       }
       case "run.log": {
-        const slice = this.runLogs.get(spec.runId);
+        const slice = this.runLogs.get(runKey(spec));
         const snap: RunLogSnapshot = {
           kind: "run.log",
+          source: spec.source,
           runId: spec.runId,
           status: slice?.status ?? "idle",
           run: slice?.run ?? null,
@@ -3717,13 +3761,14 @@ export class AxeDataHub {
           pageSize: slice?.page ? slice.page.size : 0,
           generation: slice?.page ? slice.page.generation : null,
           beginning: slice?.beginning ?? false,
-          full: slice?.full ?? false,
+          detached: slice?.detached ?? false,
           finished: slice?.finished ?? false,
           loadingMore: slice?.loadingMore ?? false,
           pruned: slice?.pruned ?? false,
           unavailable: slice?.unavailable ?? null,
           retryable: slice?.retryable ?? false,
           error: slice?.error ?? null,
+          errorStatus: slice?.errorStatus ?? null,
         };
         return snap;
       }
@@ -4110,7 +4155,7 @@ export class AxeDataHub {
         }
       }
       if (req.kind && res.value.facets?.[req.kind]) {
-        nextFacets[req.kind] = res.value.facets[req.kind];
+        nextFacets[req.kind] = res.value.facets[req.kind]!;
       } else if (res.value.facets) {
         Object.assign(nextFacets, res.value.facets);
       }
@@ -4332,7 +4377,7 @@ export class AxeDataHub {
           held.add(this.nodeSttMap.get(spec.node));
           break;
         case "run.log":
-          held.add(this.runLogs.get(spec.runId));
+          held.add(this.runLogs.get(runKey(spec)));
           break;
         default:
           if (isCanvasResourceSpec(spec)) held.add(this.canvasViews.get(canvasKey(spec)));
@@ -4371,7 +4416,7 @@ export class AxeDataHub {
         case "task.runs":
           return this.transport.listTaskRuns ? this.transport.listTaskRuns(spec.taskId, signal) : null;
         case "run.meta":
-          return this.transport.getRunMeta ? this.transport.getRunMeta(spec.runId, signal) : null;
+          return this.transport.getRunMeta ? this.transport.getRunMeta(keyOf(spec), signal) : null;
         case "tasks.list":
           return this.transport.listTasks
             ? this.transport.listTasks(
@@ -4508,14 +4553,16 @@ export class AxeDataHub {
   private fetchRuns(spec: Extract<ViewSpec, { kind: "runs.list" }>, signal: AbortSignal): Promise<Result<unknown>> | null {
     const listRuns = this.transport.listRuns?.bind(this.transport);
     const listBotRuns = this.transport.listBotRuns?.bind(this.transport);
-    const wantTask = spec.source !== "bot";
+    const ofBot = { ...(spec.bot !== undefined ? { bot: spec.bot } : {}), ...(spec.context !== undefined ? { context: spec.context } : {}) };
+    const botOnly = spec.source === "bot" || spec.bot !== undefined || spec.context !== undefined;
+    const wantTask = !botOnly;
     const wantBot = spec.source !== "task";
-    if ((wantTask && !listRuns) || (spec.source === "bot" && !listBotRuns)) return null;
+    if ((wantTask && !listRuns) || (botOnly && !listBotRuns)) return null;
     const q = { ...(spec.live ? { live: true } : {}), limit: spec.limit ?? DEFAULT_RUNS_LIMIT };
     return (async (): Promise<Result<unknown>> => {
       const [tasks, bots] = await Promise.all([
         wantTask && listRuns ? listRuns(q, signal) : Promise.resolve<Result<TaskRun[]>>({ ok: true, value: [] }),
-        wantBot && listBotRuns ? listBotRuns(q, signal) : Promise.resolve<Result<BotRun[]>>({ ok: true, value: [] }),
+        wantBot && listBotRuns ? listBotRuns({ ...q, ...ofBot }, signal) : Promise.resolve<Result<BotRun[]>>({ ok: true, value: [] }),
       ]);
       if (!tasks.ok) return tasks;
       if (!bots.ok) return bots;
@@ -4626,21 +4673,23 @@ export class AxeDataHub {
 
   // ---- Run log bounded streaming & pagination -----------------------------
 
-  private makeEmptyRunLogSlice(runId: number, refCount = 0): RunLogSlice {
+  private makeEmptyRunLogSlice(run: RunKey, refCount = 0): RunLogSlice {
     return {
-      runId,
+      key: runKey(run),
+      ...keyOf(run),
       status: "idle",
       run: null,
       lines: [],
       page: null,
       beginning: false,
-      full: false,
+      detached: false,
       finished: false,
       loadingMore: false,
       pruned: false,
       unavailable: null,
       retryable: false,
       error: null,
+      errorStatus: null,
       failures: 0,
       stopped: false,
       rev: 0,
@@ -4651,11 +4700,11 @@ export class AxeDataHub {
     };
   }
 
-  private ensureRunLogSlice(runId: number): RunLogSlice {
-    let slice = this.runLogs.get(runId);
+  private ensureRunLogSlice(run: RunKey): RunLogSlice {
+    let slice = this.runLogs.get(runKey(run));
     if (!slice) {
-      slice = this.makeEmptyRunLogSlice(runId);
-      this.runLogs.set(runId, slice);
+      slice = this.makeEmptyRunLogSlice(run);
+      this.runLogs.set(slice.key, slice);
     }
     return slice;
   }
@@ -4667,48 +4716,58 @@ export class AxeDataHub {
     }
   }
 
-  private notifyRunLog(runId: number): void {
+  private notifyRunLog(slice: RunLogSlice): void {
     for (const sub of this.subs.values()) {
-      if (sub.spec.kind === "run.log" && sub.spec.runId === runId) {
+      if (sub.spec.kind === "run.log" && runKey(sub.spec) === slice.key) {
         this.emitSub(sub);
       }
     }
   }
 
+  /** What a poll with no new lines can still change. */
+  private runLogState(s: RunLogSlice): string {
+    return JSON.stringify([s.status, s.run, s.finished, s.beginning, s.pruned, s.unavailable, s.retryable, s.error]);
+  }
+
   private scheduleRunLogPoll(slice: RunLogSlice): void {
     this.clearRunLogTimer(slice);
     if (this.disposed || !this.connected || slice.refCount <= 0) return;
-    if (slice.finished || slice.stopped || slice.full) return;
+    if (slice.finished || slice.stopped || slice.detached) return;
     const delay = slice.failures > 0 ? RUN_LOG_POLL_MS * 2 ** (slice.failures - 1) : RUN_LOG_POLL_MS;
     slice.pollTimer = this.clock.setTimeout(() => {
       slice.pollTimer = null;
       if (this.disposed || !this.connected || slice.refCount <= 0) return;
-      void this.fetchRunLog(slice.runId, "next");
+      void this.fetchRunLog(slice, "next");
     }, delay);
   }
 
   private async fetchRunLog(
-    runId: number,
+    run: RunKey,
     direction: "next" | "older",
-  ): Promise<Result<{ loaded: number; beginning: boolean; full: boolean }>> {
+  ): Promise<Result<{ loaded: number; beginning: boolean; detached: boolean }>> {
     if (this.disposed) return { ok: false, status: 499, error: "hub disposed" };
     if (!this.connected) return { ok: false, status: 503, error: "disconnected" };
-    const slice = this.ensureRunLogSlice(runId);
+    const slice = this.ensureRunLogSlice(run);
     if (slice.inFlight) {
-      return { ok: true, value: { loaded: 0, beginning: slice.beginning, full: slice.full } };
+      if (direction === "older" && !slice.loadingMore) {
+        // Asked for during a poll of a live log: next, not lost.
+        await slice.inFlight.promise;
+        return this.fetchRunLog(run, direction);
+      }
+      return { ok: true, value: { loaded: 0, beginning: slice.beginning, detached: slice.detached } };
     }
-    if (direction === "next" && slice.page && (slice.finished || slice.full || slice.stopped)) {
-      return { ok: true, value: { loaded: 0, beginning: slice.beginning, full: slice.full } };
+    if (direction === "next" && slice.page && (slice.finished || slice.detached || slice.stopped)) {
+      return { ok: true, value: { loaded: 0, beginning: slice.beginning, detached: slice.detached } };
     }
     if (direction === "older" && (!slice.page || slice.beginning)) {
-      return { ok: true, value: { loaded: 0, beginning: true, full: slice.full } };
+      return { ok: true, value: { loaded: 0, beginning: true, detached: slice.detached } };
     }
     if (!this.transport.getRunLog) {
       slice.status = "error";
       slice.error = "Transport does not support run.log";
       slice.stopped = true;
       slice.rev++;
-      this.notifyRunLog(runId);
+      this.notifyRunLog(slice);
       return { ok: false, status: 501, error: slice.error };
     }
 
@@ -4725,19 +4784,22 @@ export class AxeDataHub {
     } else if (slice.status === "idle") {
       slice.status = "loading";
     }
-    slice.rev++;
-    this.notifyRunLog(runId);
+    // A poll of an open log says nothing until its answer changes something.
+    if (direction === "older" || slice.status === "loading") {
+      slice.rev++;
+      this.notifyRunLog(slice);
+    }
 
     const controller = new AbortController();
     const epoch = this.epoch;
-    let out: Result<{ loaded: number; beginning: boolean; full: boolean }> = {
+    let out: Result<{ loaded: number; beginning: boolean; detached: boolean }> = {
       ok: true,
-      value: { loaded: 0, beginning: slice.beginning, full: slice.full },
+      value: { loaded: 0, beginning: slice.beginning, detached: slice.detached },
     };
 
     const promise = (async () => {
       try {
-        const res = await this.transport.getRunLog!(runId, q, controller.signal);
+        const res = await this.transport.getRunLog!(keyOf(slice), q, controller.signal);
         if (this.disposed || this.epoch !== epoch || controller.signal.aborted) {
           out = { ok: false, status: 499, error: "aborted" };
           return;
@@ -4747,6 +4809,7 @@ export class AxeDataHub {
           if (!transient) {
             slice.stopped = true;
             slice.status = "error";
+            slice.errorStatus = res.status;
             slice.error =
               res.status === 404 && res.error.startsWith("no route for ")
                 ? "API does not support run logs. Upgrade the axe server, then Retry."
@@ -4756,41 +4819,48 @@ export class AxeDataHub {
                     ? `Access denied (HTTP ${res.status}): ${res.error || "insufficient permissions"}`
                     : `Log request failed (HTTP ${res.status}): ${res.error || "request failed"}`;
             slice.rev++;
-            this.notifyRunLog(runId);
+            this.notifyRunLog(slice);
             out = { ok: false, status: res.status, error: slice.error };
             return;
           }
           slice.failures++;
           slice.stopped = slice.failures > 3;
           slice.status = slice.page ? "ready" : "error";
+          slice.errorStatus = res.status;
           slice.error = slice.stopped
             ? `Connection failed after 3 retries (${res.error || `HTTP ${res.status}`}). Retry when connected.`
             : `Connection interrupted (${res.error || `HTTP ${res.status}`}). Retrying ${slice.failures}/3…`;
           slice.rev++;
-          this.notifyRunLog(runId);
+          this.notifyRunLog(slice);
           out = { ok: false, status: res.status, error: slice.error };
           return;
         }
 
         const reply: RunLogReply = res.value;
         const wasLive = slice.run !== null && !slice.run.ended_at;
+        const before = this.runLogState(slice);
         slice.failures = 0;
         slice.error = null;
+        slice.errorStatus = null;
         slice.run = reply.run;
         slice.status = "ready";
 
         if (!reply.page) {
           slice.pruned = !!reply.pruned;
           slice.unavailable = reply.unavailable || "Log unavailable";
-          slice.retryable = !!reply.retryable;
-          slice.stopped = !reply.retryable;
-          slice.rev++;
-          this.notifyRunLog(runId);
-          out = { ok: true, value: { loaded: 0, beginning: slice.beginning, full: slice.full } };
+          // A run that just started may have no log on its node yet.
+          slice.retryable = !!reply.retryable || (!reply.pruned && !reply.run.ended_at);
+          slice.stopped = !slice.retryable;
+          if (this.runLogState(slice) !== before) {
+            slice.rev++;
+            this.notifyRunLog(slice);
+          }
+          out = { ok: true, value: { loaded: 0, beginning: slice.beginning, detached: slice.detached } };
           return;
         }
 
-        const p = reply.page;
+        const p =
+          direction === "next" ? { ...reply.page, lines: timeNewLines(reply.page.lines, reply.run, slice.page !== null, this.clock.now()) } : reply.page;
         slice.pruned = false;
         slice.unavailable = null;
         slice.retryable = false;
@@ -4804,50 +4874,39 @@ export class AxeDataHub {
             ? [...p.lines, ...baseLines]
             : [...baseLines, ...p.lines];
 
-        if (combined.length > MAX_RUN_LOG_LINES || runLogBytes(combined) > MAX_RUN_LOG_BYTES) {
-          if (direction === "next") {
-            slice.full = true;
-          } else {
-            // Explicitly move to the older window; no hidden eviction while following.
-            slice.lines = p.lines;
-            slice.page = p;
-            slice.full = true;
-          }
+        const start = generationChanged || direction === "older" ? p.start : (slice.page?.start ?? p.start);
+        const end = generationChanged || direction === "next" ? p.end : (slice.page?.end ?? p.end);
+        if (direction === "older" && overRunLogCap(combined)) {
+          // Move to the older window, which no longer reaches the log's end.
+          slice.lines = p.lines;
+          slice.page = p;
+          slice.detached = true;
         } else {
-          slice.lines = combined;
-          slice.page = {
-            ...p,
-            start: generationChanged
-              ? p.start
-              : direction === "older"
-                ? p.start
-                : (slice.page?.start ?? p.start),
-            end: generationChanged
-              ? p.end
-              : direction === "older"
-                ? (slice.page?.end ?? p.end)
-                : p.end,
-          };
+          // Following drops the oldest lines past the cap; "older" reads them again.
+          slice.lines = direction === "next" ? trimRunLog(combined) : combined;
+          slice.page = { ...p, start: slice.lines.length < combined.length ? slice.lines[0]!.start : start, end };
         }
 
         const activePage = slice.page;
         slice.finished = (reply.log_complete ?? !!reply.run.ended_at) && (activePage ? activePage.end >= p.size : true);
         slice.beginning = activePage ? activePage.start === 0 : true;
-        slice.rev++;
-        this.notifyRunLog(runId);
+        if (p.lines.length || generationChanged || this.runLogState(slice) !== before) {
+          slice.rev++;
+          this.notifyRunLog(slice);
+        }
 
         // When a live run finishes, refresh its metadata so usage/cost/outcome appear.
         if (wasLive && reply.run.ended_at) {
-          const metaKey = canvasKey({ kind: "run.meta", runId });
+          const metaKey = canvasKey({ kind: "run.meta", ...keyOf(slice) });
           const metaSlice = this.canvasViews.get(metaKey);
           if (metaSlice && metaSlice.refCount > 0) {
-            void this.fetchCanvasView({ kind: "run.meta", runId }, true);
+            void this.fetchCanvasView({ kind: "run.meta", ...keyOf(slice) }, true);
           } else if (metaSlice) {
             this.markStale(metaSlice);
           }
         }
 
-        out = { ok: true, value: { loaded: p.lines.length, beginning: slice.beginning, full: slice.full } };
+        out = { ok: true, value: { loaded: p.lines.length, beginning: slice.beginning, detached: slice.detached } };
       } catch (err) {
         if (this.disposed || this.epoch !== epoch || controller.signal.aborted) {
           out = { ok: false, status: 499, error: "aborted" };
@@ -4857,11 +4916,12 @@ export class AxeDataHub {
         slice.failures++;
         slice.stopped = slice.failures > 3;
         slice.status = slice.page ? "ready" : "error";
+        slice.errorStatus = 0;
         slice.error = slice.stopped
           ? `Connection failed after 3 retries (${msg}). Retry when connected.`
           : `Connection interrupted (${msg}). Retrying ${slice.failures}/3…`;
         slice.rev++;
-        this.notifyRunLog(runId);
+        this.notifyRunLog(slice);
         out = { ok: false, status: 0, error: slice.error };
       } finally {
         if (slice.inFlight?.controller === controller) {
@@ -4870,9 +4930,9 @@ export class AxeDataHub {
         if (direction === "older" && slice.loadingMore) {
           slice.loadingMore = false;
           slice.rev++;
-          this.notifyRunLog(runId);
+          this.notifyRunLog(slice);
         }
-        if (!this.disposed && this.epoch === epoch && slice.refCount > 0 && !slice.finished && !slice.stopped && !slice.full) {
+        if (!this.disposed && this.epoch === epoch && slice.refCount > 0 && !slice.finished && !slice.stopped && !slice.detached) {
           this.scheduleRunLogPoll(slice);
         }
       }
@@ -4883,12 +4943,12 @@ export class AxeDataHub {
     return out;
   }
 
-  private async loadOlderRunLog(runId: number): Promise<Result<{ loaded: number; beginning: boolean; full: boolean }>> {
-    return this.fetchRunLog(runId, "older");
+  private async loadOlderRunLog(run: RunKey): Promise<Result<{ loaded: number; beginning: boolean; detached: boolean }>> {
+    return this.fetchRunLog(run, "older");
   }
 
-  private async resetRunLog(runId: number): Promise<Result<null>> {
-    const slice = this.ensureRunLogSlice(runId);
+  private async resetRunLog(run: RunKey): Promise<Result<null>> {
+    const slice = this.ensureRunLogSlice(run);
     this.clearRunLogTimer(slice);
     if (slice.inFlight) {
       slice.inFlight.controller.abort();
@@ -4897,25 +4957,26 @@ export class AxeDataHub {
     slice.lines = [];
     slice.page = null;
     slice.beginning = false;
-    slice.full = false;
+    slice.detached = false;
     slice.finished = false;
     slice.loadingMore = false;
     slice.pruned = false;
     slice.unavailable = null;
     slice.retryable = false;
     slice.error = null;
+    slice.errorStatus = null;
     slice.failures = 0;
     slice.stopped = false;
     slice.status = "loading";
     slice.rev++;
-    this.notifyRunLog(runId);
-    const res = await this.fetchRunLog(runId, "next");
+    this.notifyRunLog(slice);
+    const res = await this.fetchRunLog(run, "next");
     return res.ok ? { ok: true, value: null } : res;
   }
 }
 
 function insertSortedUnique(sorted: number[], id: number): number[] {
-  if (sorted.length === 0 || id > sorted[sorted.length - 1]) {
+  if (sorted.length === 0 || id > sorted[sorted.length - 1]!) {
     return [...sorted, id];
   }
   const out = sorted.slice();
@@ -4923,7 +4984,7 @@ function insertSortedUnique(sorted: number[], id: number): number[] {
   let hi = out.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (out[mid] < id) lo = mid + 1;
+    if (out[mid]! < id) lo = mid + 1;
     else hi = mid;
   }
   if (out[lo] === id) return sorted;
@@ -4947,7 +5008,7 @@ function touchKey(scope: TouchScope): string {
     return `chat.threads:${threadsKey(scope.parentChatId, scope.q ?? "", scope.archived ?? false, scope.limit ?? DEFAULT_SEARCH_LIMIT)}`;
   }
   if (scope.kind === "stats") return `stats:${scope.metric ?? "all"}`;
-  if (scope.kind === "run.log") return `run.log:${scope.runId}`;
+  if (scope.kind === "run.log") return viewKey(scope);
   if (isCanvasResourceSpec(scope)) return canvasKey(scope);
   return `chats.search:${scope.limit ?? DEFAULT_SEARCH_LIMIT}:${scope.chatKind ?? ""}:${scope.q.trim()}`;
 }
