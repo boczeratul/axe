@@ -89,6 +89,13 @@ test("photos go with the message, without the place they were taken at", async (
   expect(within(screen.getByTestId("messages")).getByLabelText(/^IMG_1.jpg/)).toBeTruthy();
 });
 
+test("photos that have only a number are called photo", async () => {
+  await open();
+  await photos(asset("file:///cache/a", jpegOf("a"), "1000000020.jpg"), asset("file:///cache/b", jpegOf("b", 8), "1000000021.jpg"));
+  await uploaded(2);
+  expect(files().map((f) => f.name)).toEqual(["photo.jpg", "photo-2.jpg"]);
+});
+
 test("a photo in the phone's own form arrives as a JPEG", async () => {
   await open();
   await photos(asset("file:///cache/a.heic", bytes("\0\0\0\x18ftypheic N47.37"), "IMG_7.HEIC", "image/heic"));

@@ -5,7 +5,7 @@
  * in (src/photo.ts). What broke off goes on by itself once the server is back.
  */
 import type { Attachment } from "@axe-os/api-types";
-import { attachmentRoom, encodeUtf8, filenameOfPastedText, freeName, LONG_PASTE_MIME, titleOfPastedText, tooLarge, TOO_MANY_ATTACHMENTS } from "@axe-os/client-core";
+import { attachmentRoom, filenameOfPastedText, freeName, LONG_PASTE_MIME, titleOfPastedText, tooLarge, TOO_MANY_ATTACHMENTS } from "@axe-os/client-core";
 import { Directory, File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { fileName } from "./files-kept";
@@ -180,7 +180,7 @@ export class Attachments {
       const ready = await prepare(id, p, name);
       const at = this.whereIs(id);
       if (at === undefined) return remove(kept(ready.file!));
-      this.change(id, { ...ready, name: freeName(ready.name, this.in(at).filter((a) => a.id !== id).map((a) => a.name)), uri: undefined });
+      this.change(id, { ...ready, name: freeName(ready.name, this.in(at).filter((a) => a.id !== id && a.file).map((a) => a.name)), uri: undefined });
       void this.send(id);
     } catch {
       this.change(id, { status: "failed", error: UNREADABLE, uri: undefined });
@@ -191,7 +191,7 @@ export class Attachments {
   async addText(at: string, text: string): Promise<string | null> {
     if (!attachmentRoom(this.in(at))) return TOO_MANY_ATTACHMENTS;
     const id = newId();
-    const bytes = encodeUtf8(text);
+    const bytes = new TextEncoder().encode(text);
     const name = filenameOfPastedText(this.in(at).map((a) => a.name));
     this.put(at, [...this.in(at), { id, name, mime: LONG_PASTE_MIME, size: bytes.length, image: false, status: "uploading", pasted: titleOfPastedText(text) }]);
     try {

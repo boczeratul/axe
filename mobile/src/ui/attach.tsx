@@ -1,7 +1,7 @@
 /** What goes with a message, in its box: the sheet the + opens, the thumbnails above the text, and a line that says what became of it. */
 import { byteSize } from "@axe-os/client-core";
 import { controlHeight, headerIcons, kindIcons, radius, type Icon } from "@axe-os/tokens";
-import { useRef, type ComponentRef } from "react";
+import { useEffect, useRef, type ComponentRef } from "react";
 import { ActivityIndicator, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { uriOf, type Attached } from "../attachments";
@@ -68,7 +68,8 @@ function Tile({ file, onRetry, onRemove, onText }: { file: Attached } & Actions)
   const title = file.pasted ?? name;
   const again = failed && !!file.file;
   const text = status === "ready" && file.pasted !== undefined;
-  const percent = busy && part ? `${Math.floor(part * 100)}%` : "";
+  // All of it sent: the server still has to answer.
+  const percent = busy && part && part < 1 ? `${Math.floor(part * 100)}%` : "";
   const state = failed ? "Not uploaded" : busy ? `Uploading ${percent}`.trim() : text ? "Show in text field" : (byteSize(file.size) ?? "");
   const press = again ? () => onRetry(id) : text ? () => onText(id) : undefined;
   return (
@@ -125,15 +126,18 @@ export function Files({ files, ...actions }: { files: readonly Attached[] } & Ac
   const again = failed.filter((f) => f.file);
   const strip = useRef<ComponentRef<typeof ScrollView>>(null);
   const many = useRef(files.length);
+  useEffect(() => {
+    const more = files.length > many.current;
+    many.current = files.length;
+    if (!more) return;
+    // The newest one in sight, once it has its place.
+    const t = setTimeout(() => strip.current?.scrollToEnd({ animated: true }), 150);
+    return () => clearTimeout(t);
+  }, [files.length]);
   return (
     <View testID="files">
       <ScrollView
         ref={strip}
-        // The newest one in sight.
-        onContentSizeChange={() => {
-          if (files.length > many.current) strip.current?.scrollToEnd({ animated: false });
-          many.current = files.length;
-        }}
         horizontal
         keyboardShouldPersistTaps="always"
         showsHorizontalScrollIndicator={false}

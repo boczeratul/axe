@@ -18,7 +18,7 @@
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
 import type { Attachment } from "../shared/api-types";
-import { decodeDraftWire, encodeDraftWire, encodeUtf8, filenameOfPastedText, LONG_PASTE_MIME, MAX_ATTACHMENTS, sendKeyFor, titleOfPastedText, TOO_MANY_ATTACHMENTS, type SendKey } from "@axe-os/client-core";
+import { decodeDraftWire, encodeDraftWire, filenameOfPastedText, LONG_PASTE_MIME, MAX_ATTACHMENTS, sendKeyFor, titleOfPastedText, TOO_MANY_ATTACHMENTS, type SendKey } from "@axe-os/client-core";
 import { DRAFT_WIRE_CAP, type AxeApi } from "../shared/ipc";
 import { newKey, unwrap } from "./api";
 import type { HudStore } from "./hud-store";
@@ -323,7 +323,7 @@ export function createDraftStore(initialProfileId = "default") {
           touched: true,
           files: [...e.files, { id, name, status: "uploading", pastedText: { raw, title } }],
         }));
-        void runUpload(key, profileId, id, name, LONG_PASTE_MIME, encodeUtf8(raw), api, chatId);
+        void runUpload(key, profileId, id, name, LONG_PASTE_MIME, new TextEncoder().encode(raw), api, chatId);
       },
 
       retryAttachment(key: string, profileId: string, id: string, api: AxeApi, chatId: number) {
@@ -331,7 +331,7 @@ export function createDraftStore(initialProfileId = "default") {
         const target = cur.files.find((x) => x.id === id);
         if (!target) return;
         const payload = target.pastedText
-          ? { mime: LONG_PASTE_MIME, bytes: encodeUtf8(target.pastedText.raw) }
+          ? { mime: LONG_PASTE_MIME, bytes: new TextEncoder().encode(target.pastedText.raw) }
           : target.retryPayload;
         if (!payload) return;
         const overLimit = cur.files.filter((x) => x.id !== id && x.status !== "failed").length >= MAX_ATTACHMENTS;

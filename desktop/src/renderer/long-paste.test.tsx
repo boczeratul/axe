@@ -29,7 +29,7 @@ import {
   LONG_PASTE_MIME,
   LONG_PASTE_THRESHOLD,
   MAX_ATTACHMENTS,
-  encodeUtf8,
+  
   filenameOfPastedText,
   isLongPlainTextPaste,
   titleOfPastedText,
@@ -144,7 +144,7 @@ describe("composer long plain-text paste", () => {
     expect(uploaded).toHaveLength(1);
     expect(uploaded[0]!.name).toBe("pasted-text.txt");
     expect(uploaded[0]!.mime).toBe(LONG_PASTE_MIME);
-    expect(Array.from(uploaded[0]!.bytes)).toEqual(Array.from(encodeUtf8(raw)));
+    expect(Array.from(uploaded[0]!.bytes)).toEqual(Array.from(new TextEncoder().encode(raw)));
     expect(new TextDecoder().decode(uploaded[0]!.bytes)).toBe(raw);
     // Card title uses first meaningful line without changing payload.
     expect(chips()[0]!.textContent).toContain("# 交接 Handoff 🚀");

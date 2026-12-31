@@ -76,8 +76,3 @@ export function freeName(name: string, existingNames: Iterable<string>): string 
   while (taken.has(`${stem}-${n}${end ?? ""}`)) n++;
   return `${stem}-${n}${end ?? ""}`;
 }
-
-/** Encode raw pasted text as exact UTF-8 bytes without normalization or trimming. */
-export function encodeUtf8(raw: string): Uint8Array {
-  return new TextEncoder().encode(raw);
-}
