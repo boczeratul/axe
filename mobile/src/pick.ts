@@ -18,8 +18,8 @@ export const NO_CAMERA_RIGHT = "Axe may not use the camera. Allow it in Settings
 export const NO_CAMERA = "This phone has no camera Axe can use. Photos and files still work.";
 export const NOT_PICKED = "That could not be read. Try again, or choose another one.";
 
-// Android's picker keeps the real name to itself and gives a number.
-const photo = (a: Picker.ImagePickerAsset): Picked => ({ uri: a.uri, name: a.fileName?.replace(/^\d+(?=\.|$)/, "photo"), mime: a.mimeType, photo: true, temp: true });
+// Android's picker keeps the real name to itself and gives a number, its camera an id.
+const photo = (a: Picker.ImagePickerAsset): Picked => ({ uri: a.uri, name: a.fileName?.replace(/^(\d+|[\da-f]{8}-[\da-f-]{27})(?=\.|$)/i, "photo"), mime: a.mimeType, photo: true, temp: true });
 
 /** Android asks without a reason; an iPhone shows the app's own beside its question. */
 const explain = () =>

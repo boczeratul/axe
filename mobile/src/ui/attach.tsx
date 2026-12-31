@@ -2,7 +2,7 @@
 import { byteSize } from "@axe-os/client-core";
 import { controlHeight, headerIcons, kindIcons, radius, type Icon } from "@axe-os/tokens";
 import { useEffect, useRef, type ComponentRef } from "react";
-import { ActivityIndicator, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { uriOf, type Attached } from "../attachments";
 import type { Source } from "../pick";
@@ -87,17 +87,11 @@ function Tile({ file, onRetry, onRemove, onText }: { file: Attached } & Actions)
           <>
             <Image source={{ uri }} resizeMode="cover" resizeMethod="resize" style={StyleSheet.absoluteFill} />
             {status !== "ready" && <View style={[StyleSheet.absoluteFill, s.veil, { backgroundColor: theme.surface1 }]} />}
-            {busy && <ActivityIndicator color={theme.textPrimary} />}
             {again && <Glyph icon={reloadIcon} size={22} color="textPrimary" />}
-            {!!percent && (
-              <T size="small" weight="600" maxFontSizeMultiplier={1.3}>
-                {percent}
-              </T>
-            )}
           </>
         ) : (
           <View style={s.card}>
-            {busy ? <ActivityIndicator size="small" /> : <Glyph icon={again ? reloadIcon : kindIcons.blob} size={20} color={failed ? "statusDanger" : "textSecondary"} />}
+            <Glyph icon={again ? reloadIcon : kindIcons.blob} size={20} color={failed ? "statusDanger" : "textSecondary"} />
             <View style={s.words}>
               <T size="sub" weight="600" numberOfLines={1} ellipsizeMode={file.pasted === undefined ? "middle" : "tail"} maxFontSizeMultiplier={WORDS}>
                 {title}
@@ -106,6 +100,12 @@ function Tile({ file, onRetry, onRemove, onText }: { file: Attached } & Actions)
                 {state}
               </T>
             </View>
+          </View>
+        )}
+        {/* Not the system's spinner: with animations off it is a still round arrow, which reads as "try again". */}
+        {busy && (
+          <View style={[s.bar, { backgroundColor: theme.surface1 }]}>
+            <View style={[s.done, { width: `${Math.max(8, (part ?? 0) * 100)}%`, backgroundColor: theme.textPrimary }]} />
           </View>
         )}
       </Pressable>
@@ -186,6 +186,8 @@ const s = StyleSheet.create({
   strip: { gap: 8, paddingTop: 12, paddingRight: 12 },
   tile: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   veil: { opacity: 0.65 },
+  bar: { position: "absolute", left: 10, right: 10, bottom: 10, height: 4, borderRadius: 2, overflow: "hidden" },
+  done: { height: 4, borderRadius: 2 },
   card: { flex: 1, width: "100%", flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 12, paddingRight: 28 },
   words: { flex: 1 },
   // The cross stands at the corner; the finger has the whole corner.

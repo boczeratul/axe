@@ -74,6 +74,7 @@ function Box({ label, placeholder = label, button, text, onText, busy, onSend, c
   // A long text that a keyboard wrote and that does not stay. Android keeps the field at its height unless it was the value once.
   const [passing, setPassing] = useState<string | null>(null);
   useEffect(() => setPassing(null), [passing]);
+  const passed = useRef({ text: "", at: 0 });
   const latest = useRef(text);
   latest.current = text;
   const change = (t: string) => {
@@ -82,6 +83,13 @@ function Box({ label, placeholder = label, button, text, onText, busy, onSend, c
       const long = insertion(latest.current, t, cursor.current?.at);
       if (long.length >= LONG_PASTE_THRESHOLD) {
         setPassing(t);
+        // Gboard writes the last line break after the rest, while the field still holds it all.
+        const { text: before, at } = passed.current;
+        if (before && Date.now() - at < 1000 && t.includes(before)) {
+          const rest = t.replace(before, () => "");
+          return rest.replace(/\s/g, "") === latest.current.replace(/\s/g, "") ? undefined : onText(rest);
+        }
+        passed.current = { text: long, at: Date.now() };
         return files.onLong(long);
       }
     }

@@ -91,7 +91,7 @@ test("photos go with the message, without the place they were taken at", async (
 
 test("photos that have only a number are called photo", async () => {
   await open();
-  await photos(asset("file:///cache/a", jpegOf("a"), "1000000020.jpg"), asset("file:///cache/b", jpegOf("b", 8), "1000000021.jpg"));
+  await photos(asset("file:///cache/a", jpegOf("a"), "1000000020.jpg"), asset("file:///cache/b", jpegOf("b", 8), "b7b2e4e8-0ca9-4345-b90a-96808a4a3051.jpg"));
   await uploaded(2);
   expect(files().map((f) => f.name)).toEqual(["photo.jpg", "photo-2.jpg"]);
 });
@@ -144,6 +144,8 @@ test("a long text a keyboard pastes as if typed becomes a file, and the draft st
   await fireEvent(box(), "selectionChange", { nativeEvent: { selection: { start: 2, end: 2 } } });
   const long = `b${"x".repeat(4000)}`;
   await fireEvent.changeText(box(), `ab${long}, ba`);
+  // Gboard writes the last line break after the rest, while the field still holds it.
+  await fireEvent.changeText(box(), `ab${long}\n, ba`);
   await uploaded(1);
   expect(box().props.value).toBe("ab, ba");
   expect(Buffer.from(server.blobs[files()[0].att!.sha256] as Uint8Array).toString()).toBe(long);
