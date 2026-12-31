@@ -74,6 +74,8 @@ jest.mock("expo-file-system", () => {
     async move(to: File) {
       disk.set(to.uri, disk.get(this.uri)!);
       disk.delete(this.uri);
+      // As the real one: it is the moved file from now on.
+      this.uri = to.uri;
     }
     text = async () => new TextDecoder().decode(disk.get(this.uri));
   }
@@ -109,7 +111,7 @@ jest.mock("expo-image-manipulator", () => ({
 /** What a test pastes goes through the view's `onPasted`. */
 jest.mock("../../modules/attach", () => {
   const { View } = require("react-native");
-  return { hasCamera: jest.fn(async () => true), PasteView: (props: object) => <View testID="paste" {...props} /> };
+  return { hasCamera: jest.fn(async () => true), nameOf: async (f: { name: string }) => f.name, PasteView: (props: object) => <View testID="paste" {...props} /> };
 });
 jest.mock("expo-sharing", () => ({ shareAsync: jest.fn(async () => {}) }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({ type: "opened" })) }));

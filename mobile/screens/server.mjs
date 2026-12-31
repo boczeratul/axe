@@ -2,6 +2,7 @@
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
 import { listen } from "../../packages/client-core/breakout/listener.mjs";
+import { pictureKind } from "../src/photo.ts";
 import { chat, FakeServer, message, NOW } from "../src/test/fake-server.ts";
 import { addTiles, addWidgets, TILES } from "./widgets/index.mjs";
 import { attempted } from "./said.mjs";
@@ -75,7 +76,16 @@ const PINS = [
 fake.pins = PINS;
 
 /** What a walk changes on the server while the app looks on (scene.js). */
+const uploads = (answer) => (fake.wait = (url) => (url.endsWith("/api/blobs") ? answer() : undefined));
+let go = () => {};
 const SCENES = {
+  // Uploads stand still, then all of them fail, then they arrive again.
+  "uploads-wait": () => uploads(() => new Promise((_, no) => (go = no))),
+  "uploads-fail": () => {
+    uploads(() => Promise.reject(new Error("held")));
+    go(new Error("held"));
+  },
+  "uploads-work": () => (fake.wait = undefined),
   pins: () => fake.setPins(PINS),
   tiles: () => {
     addTiles(fake);
@@ -89,6 +99,10 @@ const SCENES = {
   },
 };
 
+/** What was uploaded, and whether it says where it was taken: the camera's note with its list of the place, or Adobe's with a latitude. */
+const arrived = [];
+const PLACE = /\x88\x25\0\x04\0\0\0\x01|\x25\x88\x04\0\x01\0\0\0|GPSLatitude/;
+
 // The sample data has one fixed moment as its present: move every time to now.
 const started = Date.now();
 for (const r of fake.routines) r.next_at += (started - NOW) / 1000;
@@ -101,6 +115,7 @@ const http = createServer(async (req, res) => {
     await (await fetch(`http://${at}:${OUT}/seen`)).text();
     return void res.end(JSON.stringify({ heard, hears: outside.heard.includes("GET /seen") }));
   }
+  if (req.url === "/arrived") return void res.end(JSON.stringify(arrived));
   if (req.url === "/said") return void res.end(JSON.stringify(said));
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -116,7 +131,9 @@ const http = createServer(async (req, res) => {
     said[req.url.slice("/said/".length)] = all;
     return void res.end();
   }
-  const r = await fake.answer(fake.origin + req.url, { method: req.method, headers: req.headers, body });
+  const r = await fake.answer(fake.origin + req.url, { method: req.method, headers: req.headers, body }).catch(() => null);
+  if (!r) return void req.socket.destroy();
+  if (body === bytes && r.status === 201) arrived.push({ kind: pictureKind(bytes) ?? "file", size: bytes.length, place: PLACE.test(bytes.toString("latin1")) });
   if (r.body) {
     const { value } = await r.body.getReader().read();
     return void res.writeHead(r.status, { "content-type": "application/octet-stream" }).end(value);

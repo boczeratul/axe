@@ -1,7 +1,7 @@
 /** What goes with a message, in its box: the sheet the + opens, the thumbnails above the text, and a line that says what became of it. */
 import { byteSize } from "@axe-os/client-core";
 import { controlHeight, headerIcons, kindIcons, radius, type Icon } from "@axe-os/tokens";
-import { useRef } from "react";
+import { useRef, type ComponentRef } from "react";
 import { ActivityIndicator, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { uriOf, type Attached } from "../attachments";
@@ -39,7 +39,6 @@ export function AttachSheet({ open, onClose, onPick }: { open: boolean; onClose:
     <Modal visible={open} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose} onDismiss={go}>
       <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, s.dim]} />
       <View testID="attach-sheet" accessibilityViewIsModal accessibilityRole="menu" accessibilityLabel="Add to your message" style={[s.sheet, { backgroundColor: theme.surface1, paddingBottom: insets.bottom + 16 }]}>
-        <View style={[s.grabber, { backgroundColor: theme.surface3 }]} />
         <View style={s.sources}>
           {SOURCES.map(({ from, label, icon }) => (
             <Pressable key={from} testID={`attach-${from}`} accessibilityRole="menuitem" accessibilityLabel={label} onPress={() => choose(from)} style={({ pressed }) => [s.source, { backgroundColor: theme.surface2 }, pressed && s.pressed]}>
@@ -109,7 +108,7 @@ function Tile({ file, onRetry, onRemove, onText }: { file: Attached } & Actions)
           </View>
         )}
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${name}`} hitSlop={{ top: 8, right: 8 }} onPress={() => onRemove(id)} style={({ pressed }) => [s.remove, pressed && s.pressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${name}`} hitSlop={{ top: 12, right: 12 }} onPress={() => onRemove(id)} style={({ pressed }) => [s.remove, pressed && s.pressed]}>
         <View style={[s.cross, { backgroundColor: theme.actionBg, borderColor: theme.surface1 }]}>
           <Glyph icon={headerIcons.close} size={10} color="actionFg" />
         </View>
@@ -124,9 +123,23 @@ export function Files({ files, ...actions }: { files: readonly Attached[] } & Ac
   const [first] = failed;
   const why = first && (failed.length > 1 ? `${failed.length} files are not uploaded: ${first.error}` : first.error?.includes(first.name) ? first.error : `${first.name}: ${first.error}`);
   const again = failed.filter((f) => f.file);
+  const strip = useRef<ComponentRef<typeof ScrollView>>(null);
+  const many = useRef(files.length);
   return (
     <View testID="files">
-      <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={s.strip} accessibilityLabel="Attachments">
+      <ScrollView
+        ref={strip}
+        // The newest one in sight.
+        onContentSizeChange={() => {
+          if (files.length > many.current) strip.current?.scrollToEnd({ animated: false });
+          many.current = files.length;
+        }}
+        horizontal
+        keyboardShouldPersistTaps="always"
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={s.strip}
+        accessibilityLabel="Attachments"
+      >
         {files.map((f) => (
           <Tile key={f.id} file={f} {...actions} />
         ))}
@@ -163,8 +176,7 @@ export const FileNote = ({ text, settings = false, onCancel }: { text: string; s
 
 const s = StyleSheet.create({
   dim: { backgroundColor: "rgba(0, 0, 0, 0.5)" },
-  sheet: { position: "absolute", left: 0, right: 0, bottom: 0, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: GUTTER, paddingTop: 8 },
-  grabber: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, marginBottom: 16 },
+  sheet: { position: "absolute", left: 0, right: 0, bottom: 0, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: GUTTER, paddingTop: GUTTER },
   sources: { flexDirection: "row", gap: 10 },
   source: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, minHeight: 2 * controlHeight.touch, paddingVertical: 14, borderRadius: radius.lg },
   strip: { gap: 8, paddingTop: 12, paddingRight: 12 },

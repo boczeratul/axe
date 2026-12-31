@@ -12,4 +12,10 @@ export type Pasted = { files?: { uri: string; mime: string }[]; text?: string; /
 
 export const PasteView: ComponentType<ViewProps & { longText: number; onPasted: (e: { nativeEvent: Pasted }) => void }> = requireNativeView("Attach");
 
-export const hasCamera = (): Promise<boolean> => requireNativeModule<{ hasCamera(): Promise<boolean> }>("Attach").hasCamera();
+type Phone = { hasCamera(): Promise<boolean>; /** Android only. */ nameOf?(uri: string): Promise<string | null> };
+const phone = () => requireNativeModule<Phone>("Attach");
+
+export const hasCamera = (): Promise<boolean> => phone().hasCamera();
+
+/** The name of a picked file: Android's address of one may have a number instead. */
+export const nameOf = async (file: { uri: string; name: string }): Promise<string> => (await phone().nameOf?.(file.uri).catch(() => null)) || file.name;

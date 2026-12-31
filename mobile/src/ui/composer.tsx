@@ -71,13 +71,19 @@ function Box({ label, placeholder = label, button, text, onText, busy, onSend, c
   }, [focus, open]);
   // Where the cursor is, as far as the person put it there: text that came from elsewhere leaves it at the end.
   const cursor = useRef<{ text: string; at: number } | null>(null);
+  // A long text that a keyboard wrote and that does not stay. Android keeps the field at its height unless it was the value once.
+  const [passing, setPassing] = useState<string | null>(null);
+  useEffect(() => setPassing(null), [passing]);
   const latest = useRef(text);
   latest.current = text;
   const change = (t: string) => {
     // Some keyboards write what they paste as if it was typed.
     if (files && t.length - latest.current.length >= LONG_PASTE_THRESHOLD - 1) {
       const long = insertion(latest.current, t, cursor.current?.at);
-      if (long.length >= LONG_PASTE_THRESHOLD) return files.onLong(long);
+      if (long.length >= LONG_PASTE_THRESHOLD) {
+        setPassing(t);
+        return files.onLong(long);
+      }
     }
     latest.current = t;
     if (cursor.current) cursor.current.text = t;
@@ -110,7 +116,7 @@ function Box({ label, placeholder = label, button, text, onText, busy, onSend, c
       placeholderTextColor={theme.textTertiary}
       selectionColor={theme.accentBlue}
       multiline
-      {...(words ? {} : { value: text })}
+      {...(words ? {} : { value: passing ?? text })}
       onChangeText={change}
       onFocus={() => setWriting(true)}
       onBlur={() => setWriting(false)}
@@ -322,7 +328,7 @@ const s = StyleSheet.create({
   chip: { flexDirection: "row", alignItems: "center", paddingTop: 6 },
   fill: { flex: 1 },
   close: { width: controlHeight.touch, height: controlHeight.touch, alignItems: "center", justifyContent: "center", marginRight: -4 },
-  input: { fontSize: 17, lineHeight: LINE, flexShrink: 1, textAlignVertical: "center" },
+  input: { fontSize: 17, lineHeight: LINE, paddingHorizontal: 0, flexShrink: 1, textAlignVertical: "center" },
   round: { borderRadius: 2 * SEND, alignItems: "center", justifyContent: "center" },
   right: { flexDirection: "row", alignItems: "center", gap: 4, marginLeft: "auto" },
   lead: { alignItems: "center", justifyContent: "center" },

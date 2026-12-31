@@ -99,7 +99,8 @@ async function prepare(id: string, p: Picked, name: string): Promise<Pick<Attach
     await kept(file).write(bytes);
     return { file, name: ENDING[type].test(name) ? name : `${name.replace(/\.[a-z0-9]{1,5}$/i, "")}.${ending}`, mime: `image/${type}`, size: bytes.length, image: true };
   } finally {
-    remove(raw);
+    // Not `raw`: once moved, that is the file at its new place.
+    remove(kept(`${id}.raw`));
     if (p.temp) remove(from);
   }
 }
@@ -212,6 +213,7 @@ export class Attachments {
     const at = this.whereIs(id);
     const a = at !== undefined && this.in(at).find((x) => x.id === id);
     if (!a || !a.file) return;
+    if (!kept(a.file).exists) return this.change(id, { status: "failed", error: UNREADABLE, cut: undefined, file: undefined });
     this.live.get(id)?.abort();
     const ac = new AbortController();
     this.live.set(id, ac);

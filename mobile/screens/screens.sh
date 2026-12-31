@@ -36,13 +36,23 @@ case $platform in
 esac
 node "$here/server.mjs" &
 server=$!
-trap 'kill $server' EXIT
+photos=$(mktemp -d)
+trap 'kill $server; rm -rf "$photos"' EXIT
 curl -fsS --retry 20 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:8787/healthz
+
+# Two pictures that say where they were taken, and a file, for attach.yaml.
+node "$here/photos.mjs" "$photos"
+printf 'Week,Bookings\n1,412\n2,530\n' > "$photos/bookings.csv"
 
 case $platform in
   android)
     device=$(adb get-serialno)
     adb install -r "$app"
+    for f in morning evening; do
+      adb push "$photos/$f.png" "/sdcard/Pictures/$f.png" > /dev/null
+      adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$f.png" > /dev/null
+    done
+    adb push "$photos/bookings.csv" /sdcard/Download/ > /dev/null
     # The phone's own localhost:8787 is the made-up server, as on a simulator;
     # each time the connection to the phone breaks off, this is gone with it.
     reach() { timeout 60 adb wait-for-device && adb reverse tcp:8787 tcp:8787 > /dev/null; }
@@ -67,6 +77,16 @@ print(found[-1] if found else sys.exit("no such simulator: " + os.environ["DEVIC
     xcrun simctl bootstatus "$device" -b
     xcrun simctl spawn "$device" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
     xcrun simctl install "$device" "$app"
+    xcrun simctl addmedia "$device" "$photos/morning.png" "$photos/evening.png"
+    # A copied picture. Files on the iPhone itself are in a folder that Files makes when it starts.
+    osascript -e "set the clipboard to (read (POSIX file \"$photos/evening.png\") as «class PNGf»)" && xcrun simctl pbsync host "$device" || echo "no picture on the clipboard" >&2
+    xcrun simctl launch "$device" com.apple.DocumentsApp > /dev/null || true
+    for _ in $(seq 15); do
+      files=$(find "$HOME/Library/Developer/CoreSimulator/Devices/$device/data/Containers/Shared/AppGroup" -maxdepth 2 -name "File Provider Storage" 2> /dev/null | head -1)
+      [ -z "$files" ] || break
+      sleep 2
+    done
+    [ -z "$files" ] || cp "$photos/bookings.csv" "$files/"
     # A simulator asks through its Mac.
     look() { dscacheutil -q host -a name "$1" > /dev/null || true; }
     radio() { :; }
@@ -77,7 +97,7 @@ print(found[-1] if found else sys.exit("no such simulator: " + os.environ["DEVIC
   *) echo "usage: $0 android|ios <app> <out dir>" >&2; exit 2 ;;
 esac
 
-walk() { # <flow> <light|dark> <log dir> <seconds>
+walk() { # <flow> <light|dark> <log dir> <seconds> [<name in its pictures>]
   # Maestro can lose its helper on the phone, and then stops or hangs for good
   # (exit 142 here): it starts over once. A walk that fails is not tried again.
   local try end
@@ -87,7 +107,7 @@ walk() { # <flow> <light|dark> <log dir> <seconds>
     mode "$2"
     end=0
     perl -e 'alarm shift; exec @ARGV' "$4" \
-      "$tool/maestro/bin/maestro" --device "$device" test -e MODE="$2" --debug-output "$out/$3" --flatten-debug-output "$here/$1" || end=$?
+      "$tool/maestro/bin/maestro" --device "$device" test -e MODE="${5:-$2}" --debug-output "$out/$3" --flatten-debug-output "$here/$1" || end=$?
     [ "$end" = 142 ] || { [ "$end" != 0 ] && grep -q "DeviceServerDiedException" "$out/$3/maestro.log"; } || break
     echo "$1 lost the phone (try $try)" >&2
   done
@@ -108,6 +128,8 @@ control() {
 control before
 walk flow.yaml light log-light 900
 walk flow.yaml dark log-dark 900
+walk attach.yaml light log-attach-light 480
+walk attach.yaml dark log-attach-dark 480
 walk tiles.yaml light log-tiles-light 480
 walk tiles.yaml dark log-tiles-dark 480
 # The last pictures are worth having whatever the break-out says.
@@ -117,4 +139,8 @@ control after
 [ "$held" != 0 ] || node "$here/held.mjs" "$out" ${PACKETS:+"$PACKETS"} || held=$?
 large
 walk large.yaml light log-large 480
+walk attach.yaml light log-attach-large 480 large
+# No picture that arrived may say where it was taken.
+curl -fsS http://localhost:8787/arrived | tee "$out/arrived.json"
+grep -q '"kind":"file"' "$out/arrived.json" && grep -q '"kind":"[jp]' "$out/arrived.json" && ! grep -q '"place":true' "$out/arrived.json"
 exit "$held"

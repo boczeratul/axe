@@ -3,6 +3,9 @@ package io.axeos.attach
 import android.content.ClipData
 import android.content.Context
 import android.net.Uri
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.MimeTypeMap
@@ -25,7 +28,18 @@ class PasteView(context: Context, appContext: AppContext) : ExpoView(context, ap
   override fun onViewAdded(child: View) {
     super.onViewAdded(child)
     val input = field(child) ?: return
-    ViewCompat.setOnReceiveContentListener(input, arrayOf("image/*", "text/*"), OnReceiveContentListener { _, content -> take(content) })
+    ViewCompat.setOnReceiveContentListener(input, arrayOf("image/*", "text/*"), OnReceiveContentListener { _, content -> take(content).also { if (it == null) putAwayMenu(input) } })
+  }
+
+  /** The menu goes when a paste changes the text, and these do not: an empty one takes its place and ends. */
+  private fun putAwayMenu(input: EditText) = post {
+    val empty = object : ActionMode.Callback {
+      override fun onCreateActionMode(mode: ActionMode, menu: Menu) = true
+      override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
+      override fun onActionItemClicked(mode: ActionMode, item: MenuItem) = false
+      override fun onDestroyActionMode(mode: ActionMode) = Unit
+    }
+    input.startActionMode(empty, ActionMode.TYPE_FLOATING)?.finish()
   }
 
   private fun field(view: View): EditText? =

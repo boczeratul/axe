@@ -6,7 +6,7 @@
 import * as Picker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { Alert, Platform } from "react-native";
-import { hasCamera } from "../modules/attach";
+import { hasCamera, nameOf } from "../modules/attach";
 import type { Picked } from "./attachments";
 import type { Store } from "./writing";
 
@@ -50,7 +50,8 @@ export async function pick(from: Source, room: number): Promise<{ picked: Picked
     if (from === "files") {
       const r = await File.pickFileAsync({ multipleFiles: true });
       // iOS hands over copies.
-      return { picked: r.canceled ? [] : r.result.map((f) => ({ uri: f.uri, name: f.name, mime: f.type, temp: Platform.OS === "ios" })) };
+      const chosen = r.canceled ? [] : r.result;
+      return { picked: await Promise.all(chosen.map(async (f) => ({ uri: f.uri, name: await nameOf(f), mime: f.type, temp: Platform.OS === "ios" }))) };
     }
     if (from === "camera") {
       if (!(await hasCamera())) return { picked: [], note: { text: NO_CAMERA } };
