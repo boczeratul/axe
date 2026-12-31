@@ -1,5 +1,6 @@
 /**
- * Long plain-text paste conversion helpers (task 3903).
+ * What may go with a message, for every client: how many files, how large, when
+ * they hold it back, and a long pasted text that becomes one of them.
  *
  * Threshold rationale:
  * - Chat messages and drafts cap at `TEXT_CAP` (32,768 characters), while the
@@ -12,9 +13,28 @@
  *   or message cap.
  */
 
+import { ATTACHMENT_CAP } from "./draft";
+import { byteSize } from "./ref-view";
+
 export const LONG_PASTE_THRESHOLD = 4000;
-export const MAX_ATTACHMENTS = 10;
+export const MAX_ATTACHMENTS = ATTACHMENT_CAP;
+export const TOO_MANY_ATTACHMENTS = `At most ${MAX_ATTACHMENTS} attachments`;
 export const LONG_PASTE_MIME = "text/plain; charset=utf-8";
+
+type UploadState = { status: "uploading" | "ready" | "failed" };
+
+/** How many more files fit: one that failed takes no place until it is tried again. */
+export const attachmentRoom = (files: readonly UploadState[]) => Math.max(0, MAX_ATTACHMENTS - files.filter((f) => f.status !== "failed").length);
+
+/** Why a message with these files cannot go yet; null: it can. */
+export function heldBack(files: readonly UploadState[]): string | null {
+  if (files.some((f) => f.status === "uploading")) return "Wait for the upload to finish";
+  if (files.some((f) => f.status === "failed")) return "Remove or retry failed attachments before sending";
+  return files.length > MAX_ATTACHMENTS ? TOO_MANY_ATTACHMENTS : null;
+}
+
+/** Why a file does not go to a server that takes `max` bytes (null: it does not say); null: it does. */
+export const tooLarge = (name: string, size: number, max: number | null) => (max !== null && size > max ? `${name} is ${byteSize(size)}, and this server takes files up to ${byteSize(max)}` : null);
 
 const TITLE_MAX_CHARS = 48;
 
@@ -44,11 +64,17 @@ export function titleOfPastedText(raw: string, maxChars = TITLE_MAX_CHARS): stri
  * multiple text attachments in one message never collide on download (`axe chat file`).
  */
 export function filenameOfPastedText(existingNames: Iterable<string>): string {
+  return freeName("pasted-text.txt", existingNames);
+}
+
+/** `name`, or with a number before its ending where that is taken: `photo-2.jpg`. */
+export function freeName(name: string, existingNames: Iterable<string>): string {
   const taken = new Set(existingNames);
-  if (!taken.has("pasted-text.txt")) return "pasted-text.txt";
+  if (!taken.has(name)) return name;
+  const [, stem, end] = /^(.+?)(\.[^.]*)?$/s.exec(name)!;
   let n = 2;
-  while (taken.has(`pasted-text-${n}.txt`)) n++;
-  return `pasted-text-${n}.txt`;
+  while (taken.has(`${stem}-${n}${end ?? ""}`)) n++;
+  return `${stem}-${n}${end ?? ""}`;
 }
 
 /** Encode raw pasted text as exact UTF-8 bytes without normalization or trimming. */

@@ -33,7 +33,7 @@ import {
   filenameOfPastedText,
   isLongPlainTextPaste,
   titleOfPastedText,
-} from "./components/long-paste";
+} from "@axe-os/client-core";
 
 const composer = () => document.querySelector<HTMLElement>('[data-pane="primary"] [data-composer="primary"]')!;
 const chips = () => [...document.querySelectorAll<HTMLLIElement>('[data-pane="primary"] [aria-label="Attachments"] li')];
