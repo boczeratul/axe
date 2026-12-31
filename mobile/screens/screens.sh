@@ -34,11 +34,18 @@ case $platform in
   android) export OUT_HOST=10.0.2.2 ;;
   ios) OUT_HOST=$(ipconfig getifaddr "$(route -n get default | awk '/interface:/ { print $2 }')"); export OUT_HOST ;;
 esac
-node "$here/server.mjs" &
-server=$!
+# It remembers what is read and written, as a server does: each walk gets a new one.
+server=
+stop() { [ -z "$server" ] || { kill "$server" && wait "$server"; } 2> /dev/null || true; }
 photos=$(mktemp -d)
-trap 'kill $server; rm -rf "$photos"' EXIT
-curl -fsS --retry 20 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:8787/healthz
+trap 'stop; rm -rf "$photos"' EXIT
+serve() {
+  stop
+  node "$here/server.mjs" &
+  server=$!
+  # The first one builds the models: 20 s on a CI machine.
+  curl -fsS --retry 120 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:8787/healthz
+}
 
 # Two pictures that say where they were taken, and a file, for attach.yaml.
 node "$here/photos.mjs" "$photos"
@@ -103,6 +110,7 @@ walk() { # <flow> <light|dark> <log dir> <seconds> [<name in its pictures>]
   local try end
   for try in 1 2; do
     rm -rf "$out/$3"
+    serve
     reach
     mode "$2"
     end=0
@@ -125,11 +133,18 @@ control() {
     [ $((try % 5)) != 0 ] || radio
   done
 }
+# No picture that arrived may say where it was taken.
+attach() { # <light|dark> [<name in the pictures>]
+  local got=$out/arrived-${2:-$1}.json
+  walk attach.yaml "$1" "log-attach-${2:-$1}" 480 "${2:-$1}"
+  curl -fsS http://localhost:8787/arrived | tee "$got"
+  grep -q '"kind":"file"' "$got" && grep -q '"kind":"[jp]' "$got" && ! grep -q '"place":true' "$got"
+}
 control before
 walk flow.yaml light log-light 900
 walk flow.yaml dark log-dark 900
-walk attach.yaml light log-attach-light 480
-walk attach.yaml dark log-attach-dark 480
+attach light
+attach dark
 walk tiles.yaml light log-tiles-light 480
 walk tiles.yaml dark log-tiles-dark 480
 # The last pictures are worth having whatever the break-out says.
@@ -139,8 +154,5 @@ control after
 [ "$held" != 0 ] || node "$here/held.mjs" "$out" ${PACKETS:+"$PACKETS"} || held=$?
 large
 walk large.yaml light log-large 480
-walk attach.yaml light log-attach-large 480 large
-# No picture that arrived may say where it was taken.
-curl -fsS http://localhost:8787/arrived | tee "$out/arrived.json"
-grep -q '"kind":"file"' "$out/arrived.json" && grep -q '"kind":"[jp]' "$out/arrived.json" && ! grep -q '"place":true' "$out/arrived.json"
+attach light large
 exit "$held"

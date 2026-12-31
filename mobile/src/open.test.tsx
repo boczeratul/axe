@@ -9,11 +9,11 @@ import * as WebBrowser from "expo-web-browser";
 import { closedPage } from "./item/page";
 import { fileName } from "./files-kept";
 import { session } from "./session";
-import { FakeServer, message, NOW, result, said, SHA, step } from "./test/fake-server";
+import { NOW, Server, result, said, SHA, step } from "./test/server";
 import { getBox } from "./test/box";
 
 const { kept } = SecureStore as unknown as { kept: Map<string, string> };
-let server: FakeServer;
+let server: Server;
 
 let hour = 0;
 beforeEach(() => {
@@ -21,7 +21,7 @@ beforeEach(() => {
   jest.useFakeTimers({ now: NOW + ++hour * 3_600_000, advanceTimers: true });
   jest.clearAllMocks();
   kept.clear();
-  server = new FakeServer().install();
+  server = new Server().install();
 });
 afterEach(async () => {
   await act(() => session.disconnect());
@@ -29,8 +29,8 @@ afterEach(async () => {
 });
 
 /** harbor's chat, with one more message. */
-async function chat(text: string, more: Parameters<typeof message>[4] = {}) {
-  server.messages.push(message(230, 2, "bot:harbor", text, more));
+async function chat(text: string, more: { refs?: unknown; attachments?: unknown } = {}) {
+  server.says("bot:harbor", 2, text, { id: 230, ...more });
   kept.set("axe.server", JSON.stringify({ url: server.origin, key: server.key }));
   await renderRouter("./src/app", { initialUrl: "/chat/2" });
   await screen.findByTestId("message-230");

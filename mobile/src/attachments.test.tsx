@@ -12,7 +12,7 @@ import { NOT_ALLOWED, UNREADABLE } from "./attachments";
 import { NO_CAMERA, NO_CAMERA_RIGHT } from "./pick";
 import { Session, session } from "./session";
 import { getBox } from "./test/box";
-import { FakeServer, NOW } from "./test/fake-server";
+import { NOW, Server } from "./test/server";
 
 const { saved } = Storage as unknown as { saved: Map<string, string> };
 const { kept } = SecureStore as unknown as { kept: Map<string, string> };
@@ -25,13 +25,13 @@ const bytes = (s: string) => new Uint8Array(Buffer.from(s, "latin1"));
 const jpegOf = (note: string, data = 7) => new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, note.length + 2, ...bytes(note), 0xff, 0xda, 0, 2, data, 0xff, 0xd9]);
 const clean = (data = 7) => new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, data, 0xff, 0xd9]);
 
-let server: FakeServer;
+let server: Server;
 let minute = 0;
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers({ now: NOW + 60_000 * minute++, advanceTimers: true });
   for (const all of [kept, saved, disk]) all.clear();
-  server = new FakeServer().install();
+  server = new Server().install();
   kept.set("axe.server", JSON.stringify({ url: server.origin, key: server.key }));
 });
 afterEach(async () => {
@@ -179,7 +179,7 @@ test("Send waits for an upload, and any change calls it off", async () => {
 
 test("one that failed says why, holds the message back, and goes again without being chosen again", async () => {
   await open();
-  server.uploads = ["refuse"];
+  server.fail(/POST \/api\/blobs/, { status: 507, error: "the disk is full" });
   await photos(photo());
   expect(await screen.findByText("IMG_1.jpg: The server did not take it: the disk is full")).toBeTruthy();
   await press("Send");
@@ -237,10 +237,9 @@ test("removing one stops its upload, and a late answer does not bring it back", 
 
 test("they stay with their chat's draft, also over a restart of the app", async () => {
   await open();
-  server.uploads = [];
   await photos(photo(1));
   await uploaded(1);
-  server.uploads = ["lose"];
+  server.fail(/POST \/api\/blobs/, "lose");
   await photos(photo(2));
   await waitFor(() => expect(states()).toEqual(["ready", "failed"]));
   await fireEvent.changeText(box(), "Two of them");
@@ -270,7 +269,7 @@ test("a message whose answer was lost is there once, with its files", async () =
   await open();
   await photos(photo());
   await uploaded(1);
-  server.sends = ["lose-answer", "lose-answer", "lose-answer"];
+  server.fail(/POST .*\/messages$/, "lose-answer", "lose-answer", "lose-answer");
   // The app does not hear of its own message either.
   server.mute = true;
   server.wait = async (url) => {
@@ -288,7 +287,7 @@ test("a message whose answer was lost is there once, with its files", async () =
   await pass(100);
   expect(posts().length).toBeGreaterThan(1);
   expect(new Set(posts().map((p) => JSON.stringify(p))).size).toBe(1);
-  expect(server.messages.filter((m) => (m.attachments as unknown[]).length)).toHaveLength(1);
+  expect(server.messages().filter((m) => (m.attachments as unknown[]).length)).toHaveLength(1);
   await waitFor(() => expect(copies()).toEqual([]));
 });
 
