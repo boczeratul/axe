@@ -24,6 +24,8 @@ export function clock(at: string, now = new Date()): string {
 function Row({ icon, id, name, note, to }: { icon: Icon; id?: string; name: string; note?: string; to: string | null }) {
   const follow = useContext(Follow);
   const hold = useContext(Hold);
+  // Beside a large name the note would leave it no room.
+  const under = useWindowDimensions().fontScale >= 1.6;
   return (
     <Pressable
       accessibilityRole={to ? "button" : "text"}
@@ -40,14 +42,16 @@ function Row({ icon, id, name, note, to }: { icon: Icon; id?: string; name: stri
           {id}
         </T>
       )}
-      <T size="body" numberOfLines={2} color={to ? "textPrimary" : "textTertiary"} style={s.shrink}>
-        {name}
-      </T>
-      {!!note && (
-        <T size="small" color="textTertiary">
-          {note}
+      <View style={under ? s.shrink : s.beside}>
+        <T size="body" numberOfLines={2} color={to ? "textPrimary" : "textTertiary"} style={s.shrink}>
+          {name}
         </T>
-      )}
+        {!!note && (
+          <T size="small" color="textTertiary">
+            {note}
+          </T>
+        )}
+      </View>
     </Pressable>
   );
 }
@@ -362,6 +366,7 @@ const s = StyleSheet.create({
   problem: { flexBasis: "100%" },
   reactions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   reaction: { borderRadius: 16, minHeight: 30, minWidth: controlHeight.touch, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
+  beside: { flexDirection: "row", alignItems: "center", gap: 12, flexShrink: 1 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: controlHeight.touch, maxWidth: "100%" },
   thread: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: controlHeight.touch },
   shrink: { flexShrink: 1 },
