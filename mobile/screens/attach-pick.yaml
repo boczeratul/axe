@@ -15,4 +15,4 @@ appId: io.axeos.mobile.edge
       - extendedWaitUntil: { visible: "Photo, .*", timeout: 60000 }
       - waitForAnimationToEnd: { timeout: 5000 }
       - tapOn: { text: "Photo, .*", index: "${WHICH}" }
-      - tapOn: "Add"
+      - tapOn: "Done|Add"
