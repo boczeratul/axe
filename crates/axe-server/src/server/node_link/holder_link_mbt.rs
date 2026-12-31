@@ -232,7 +232,9 @@ fn server(path: &Path) -> Arc<State> {
     let form_page = cfg.forms.page_for(None).unwrap();
     let db = db::Db::with_writer(conn, path, db::READERS, 256).unwrap();
     let beside = |name: &str| path.with_file_name(name);
+    let live = axe_core::live::Live::open(&db.write().0, remote::epoch()).unwrap();
     Arc::new(State {
+        live,
         metrics: crate::metrics::Metrics::new(&[], &[]),
         config_path: beside("config.toml"),
         db_path: path.into(),
@@ -526,6 +528,7 @@ impl Rig {
                 relay.remove(NODE[n]);
                 drop(relay);
                 st.push.disconnected(NODE[n], &w.link.connection);
+                st.live.disconnected(&st.conn(), NODE[n]).unwrap();
                 st.changes.bump(&Topics::of([Topic::Node]));
             }
         }
@@ -765,7 +768,15 @@ impl Rig {
         for _ in 0..secs {
             for t in self.model.second() {
                 match t {
-                    Tick::Second => clock::set(Some(BEGIN + self.model.now as i64)),
+                    Tick::Second => {
+                        let now = BEGIN + self.model.now as i64;
+                        clock::set(Some(now));
+                        // Housekeeping's part of the node leases.
+                        let st = self.st();
+                        if st.live.due(now) {
+                            st.live.tick(&st.conn(), now, 300).unwrap();
+                        }
+                    }
                     Tick::Beat { node, answered } => {
                         renew(self.st(), NODE[node]).unwrap();
                         match answered {
