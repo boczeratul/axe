@@ -3,7 +3,7 @@
  * a booking service. Here it sits behind the app's own `fetch` and `WebSocket`;
  * screens/server.mjs serves it to the app on a real phone.
  */
-import type { BotDetail, BotRun, Chat, ChatMessage, NodeSample, NewBot, NodeSummary, Pin, PinSize, RoutineSummary, RuntimeReport, SearchItem, Service, TaskRun } from "@axe-os/api-types";
+import type { Attachment, BotDetail, BotRun, Chat, ChatMessage, NodeSample, NewBot, NodeSummary, Pin, PinSize, RoutineSummary, RuntimeReport, SearchItem, Service, TaskRun } from "@axe-os/api-types";
 
 const T0 = Date.parse("2026-12-28T09:41:00Z");
 export const NOW = T0;
@@ -97,6 +97,10 @@ export class FakeServer {
   private nextChat = 60;
   /** What becomes of the next sends: the answer or the message itself is lost, or it is refused. */
   sends: ("lose-answer" | "lose" | "refuse")[] = [];
+  /** What becomes of the next uploads. */
+  uploads: ("lose-answer" | "lose" | "refuse")[] = [];
+  /** The largest upload it takes, as it says itself. */
+  maxBlobBytes: number | null = null;
   /** What becomes of the next threads started from the message box. */
   starts: ("lose-answer" | "lose" | "refuse")[] = [];
   /** What becomes of the next presses: the press is made and its answer lost, or it is refused. */
@@ -271,7 +275,7 @@ export class FakeServer {
     const reply = (status: number, body: unknown) => ({ ok: status < 400, status, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
     if (path === "/healthz") return reply(200, "ok");
     if (init.headers.authorization !== `Bearer ${this.key}`) return reply(401, { error: "unauthorized" });
-    if (path === "/api/version") return reply(200, { version: this.version, protocol: 6, min_protocol: 0, capabilities: ["chat_ws_user", "chat_threads", "chat_ws_topics"] });
+    if (path === "/api/version") return reply(200, { version: this.version, protocol: 6, min_protocol: 0, max_blob_bytes: this.maxBlobBytes, capabilities: ["chat_ws_user", "chat_threads", "chat_ws_topics"] });
     if (this.refused.includes(path)) return reply(403, { error: "forbidden" });
     if (path === "/api/bots" && init.method === "GET") return reply(200, this.bots.map((name) => this.bot(name)));
     if (path === "/api/chats") {
@@ -291,10 +295,10 @@ export class FakeServer {
       const how = this.sends.shift();
       if (how === "lose") throw new TypeError("Network request failed");
       if (how === "refuse") return reply(400, { error: "text is over 32768 bytes" });
-      const { text, idempotency_key, reply_to = null } = JSON.parse(init.body!) as { text: string; idempotency_key: string; reply_to?: number };
+      const { text, attachments = [], idempotency_key, reply_to = null } = JSON.parse(init.body!) as { text: string; attachments?: Attachment[]; idempotency_key: string; reply_to?: number };
       let m = this.byKey(idempotency_key);
       if (!m) {
-        m = message(this.next(), Number(list[1]), "owner", text, { reply_to, flags: { idempotency_key } });
+        m = message(this.next(), Number(list[1]), "owner", text, { reply_to, attachments, flags: { idempotency_key } });
         this.post(m);
       }
       if (how === "lose-answer") throw new TypeError("Network request failed");
@@ -332,19 +336,29 @@ export class FakeServer {
       const q = new URLSearchParams(query);
       return reply(200, this.botRuns.filter((r) => (!q.get("bot") || r.bot === q.get("bot")) && (!q.get("context") || r.context === q.get("context"))));
     }
+    if (path === "/api/blobs" && init.method === "POST") {
+      const how = this.uploads.shift();
+      if (how === "lose") throw new TypeError("Network request failed");
+      if (how === "refuse") return reply(507, { error: "the disk is full" });
+      const bytes = new Uint8Array(init.body as never);
+      const sha256 = [...new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      this.blobs[sha256] = bytes;
+      if (how === "lose-answer") throw new TypeError("Network request failed");
+      return reply(201, { sha256, size: bytes.length });
+    }
     const starts = /^\/api\/chats\/(\d+)\/threads$/.exec(path);
     if (starts) {
       const how = this.starts.shift();
       if (how === "lose") throw new TypeError("Network request failed");
       if (how === "refuse") return reply(403, { error: "forbidden" });
-      const { text, idempotency_key, reply_to = null } = JSON.parse(init.body!) as { text: string; idempotency_key: string; reply_to?: number };
+      const { text, attachments = [], idempotency_key, reply_to = null } = JSON.parse(init.body!) as { text: string; attachments?: Attachment[]; idempotency_key: string; reply_to?: number };
       const parent = this.chats.find((c) => c.id === Number(starts[1]))!;
       let m = this.byKey(idempotency_key);
       let t = m && this.chats.find((c) => c.root_message_id === m!.id);
       if (m && !t) return reply(400, { error: `idempotency_key was already used by message #${m.id} without a thread` });
       if (!m || !t) {
         const id = this.nextChat++;
-        m = message(this.next(), parent.id, "owner", text, { reply_to, flags: { idempotency_key }, thread: { chat_id: id, reply_count: 0, last_at: null, unread: 0 } } as never);
+        m = message(this.next(), parent.id, "owner", text, { reply_to, attachments, flags: { idempotency_key }, thread: { chat_id: id, reply_count: 0, last_at: null, unread: 0 } } as never);
         t = { ...parent, id, kind: "thread", title: text.slice(0, 60), parent_chat_id: parent.id, root_message_id: m.id, unread: 0, last_message: null, updated_at: at(0) } as Chat;
         this.post(m);
         this.addChat(t);

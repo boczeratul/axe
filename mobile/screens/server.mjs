@@ -102,8 +102,10 @@ const http = createServer(async (req, res) => {
     return void res.end(JSON.stringify({ heard, hears: outside.heard.includes("GET /seen") }));
   }
   if (req.url === "/said") return void res.end(JSON.stringify(said));
-  let body = "";
-  for await (const chunk of req) body += chunk;
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  const body = req.url === "/api/blobs" ? bytes : bytes.toString();
   if (req.url.startsWith("/scene/")) {
     SCENES[req.url.slice("/scene/".length)]();
     return void res.end();

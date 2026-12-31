@@ -89,8 +89,8 @@ function Body({ m, views }: { m: ChatMessage; views: Map<string, RefView> }) {
           {!heard ? "Transcribing…" : heard.text?.trim() || `Transcription failed: ${heard.error ?? "no speech recognized"}`}
         </T>
       )}
-      {atts.map((a) => (
-        <Row key={a.sha256} icon={kindIcons.blob} name={isVoice(a) ? "Voice message" : a.name} note={fileNote(a)} to={blobTarget(a.sha256, a.name)} />
+      {atts.map((a, i) => (
+        <Row key={`${a.sha256} ${i}`} icon={kindIcons.blob} name={isVoice(a) ? "Voice message" : a.name} note={fileNote(a)} to={blobTarget(a.sha256, a.name)} />
       ))}
     </>
   );
@@ -321,8 +321,9 @@ export const Pending = memo(function Pending({ u, me, onRetry, onEdit }: { u: Un
   return (
     <View testID="pending" style={[s.message, s.own]}>
       {u.reply && <Quote name={who(u.reply.sender, me)} text={u.reply.text} own />}
-      <View accessible accessibilityLabel={`You, ${failed ? "not sent" : "sending"}: ${u.text}`} style={[s.bubble, { backgroundColor: theme.bubbleOwn }, s.waiting]}>
-        <Markdown text={u.text} />
+      <View accessible accessibilityLabel={`You, ${failed ? "not sent" : "sending"}: ${[u.text.trim(), ...(u.files ?? []).map((f) => f.name)].filter(Boolean).join(", ")}`} style={[s.bubble, { backgroundColor: theme.bubbleOwn }, s.waiting]}>
+        {!!u.text.trim() && <Markdown text={u.text} />}
+        {u.files?.map((f) => <Row key={f.id} icon={kindIcons.blob} name={f.name} note={byteSize(f.size) ?? undefined} to={null} />)}
       </View>
       {failed ? (
         <View style={s.failed}>

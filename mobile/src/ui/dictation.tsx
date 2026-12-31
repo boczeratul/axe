@@ -61,12 +61,12 @@ export function Tool({ id, label, icon, disabled = false, filled = false, onPres
 export const Microphone = ({ disabled, onPress }: { disabled: boolean; onPress: () => void }) => <Tool id="voice-button" label="Start voice input" icon={actionIcons.mic} disabled={disabled} onPress={onPress} />;
 
 /** Under the text while it listens: the level, the language, Cancel, Stop and Send. */
-export function VoiceLine({ voice, onSend }: { voice: Voice; onSend: () => void }) {
+export function VoiceLine({ voice, height, onSend }: { voice: Voice; height: number; onSend: () => void }) {
   const [menu, setMenu] = useState<number | null>(null);
   const recording = voice.phase === "recording";
   const { dictation } = session;
   return (
-    <View testID="voice-line" style={s.line}>
+    <View testID="voice-line" style={[s.line, { minHeight: height }]}>
       <View accessible accessibilityLiveRegion="polite" accessibilityLabel={VOICE_STATE[voice.phase]}>
         {voice.phase === "transcribing" ? <ActivityIndicator size="small" style={s.meter} /> : <Meter />}
       </View>
@@ -150,7 +150,7 @@ export function VoiceNote({ note }: { note: Note }) {
 }
 
 const s = StyleSheet.create({
-  line: { flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 6 },
+  line: { flexDirection: "row", alignItems: "center", gap: 6 },
   fill: { flex: 1, alignItems: "flex-start" },
   shrink: { flexShrink: 1 },
   meter: { width: 27, height: 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3 },
