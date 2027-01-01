@@ -6,7 +6,7 @@ import { version } from "./package.json";
  * and Axe (releases, `AXE_MOBILE_VARIANT=stable`).
  */
 const stable = process.env.AXE_MOBILE_VARIANT === "stable";
-const id = stable ? "io.axeos.mobile" : "io.axeos.mobile.edge";
+const id = process.env.AXE_MOBILE_ID || (stable ? "io.axeos.mobile" : "io.axeos.mobile.edge");
 const icon = stable ? "./assets/icon.png" : "./assets/icon-edge.png";
 
 /**
