@@ -1,6 +1,6 @@
 /** Threads in every list: a chat's few on the home screen and in its title's menu, and all of them on their own page. */
-import type { Chat } from "@axe-os/api-types";
-import { ACTION_WORDS, ago, allThreadsLabel, botInitials, botState, canManageThread, displayThreadTitle } from "@axe-os/client-core";
+import { isReadOnly, isThread, type Chat } from "@axe-os/api-types";
+import { ACTION_WORDS, ago, allThreadsLabel, botInitials, botState, chatTitle, displayThreadTitle } from "@axe-os/client-core";
 import { actionIcons, controlHeight } from "@axe-os/tokens";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -51,40 +51,52 @@ export function Unread({ n }: { n: number }) {
   );
 }
 
-/** Archives a thread; what went wrong, or nothing. */
-export async function archive(t: Chat): Promise<string> {
-  const r = await act({ type: "updateChat", chatId: t.id, body: { archived: true } });
-  return r.ok ? "" : r.error || "Could not archive thread";
+/** Lists and the open conversation change together when the hub gets the answer. */
+export function ThreadActions({ chat, onProblem }: { chat: Chat; onProblem: (problem: string) => void }) {
+  const archived = !!chat.archived_at;
+  const change = async () => {
+    const r = await act({ type: "updateChat", chatId: chat.id, body: { archived: !archived } });
+    onProblem(r.ok ? "" : r.error || (archived ? "Could not unarchive" : "Could not archive thread"));
+  };
+  return (
+    <>
+      {isThread(chat) && <MenuItem icon={actionIcons.rename} label="Rename" onPress={() => router.push({ pathname: "/rename-thread", params: { id: chat.id, title: chat.title } })} />}
+      <MenuItem icon={actionIcons.archive} label={archived ? "Unarchive" : ACTION_WORDS.archive} onPress={() => void change()} />
+    </>
+  );
 }
 
 /** `inset`: the room before its name, where the dot of an unread one sits. */
-export function ThreadRow({ t, now, inset = GUTTER, manage = false, onPress }: { t: Chat; now: number; inset?: number; /** Held, it offers what Desktop's row does. */ manage?: boolean; onPress: () => void }) {
+export function ThreadRow({ t, now, inset = GUTTER, manage = false, context, onPress }: { t: Chat; now: number; inset?: number; manage?: boolean; /** In Archived, the chat it belongs to. */ context?: string; onPress: () => void }) {
   const me = useSession().conn.principal;
   const [menu, setMenu] = useState<number | null>(null);
   const [problem, setProblem] = useState("");
   const scale = useScale();
   const unread = t.unread > 0;
   const working = botState(t.status) === "working";
-  const title = displayThreadTitle(t);
+  const title = isThread(t) ? displayThreadTitle(t) : chatTitle(t, me);
   const time = ago(t.updated_at, now);
-  const held = manage && canManageThread(t, me);
+  const held = manage && !isReadOnly(t, me);
   return (
     <>
       <Pressable
-        testID={`thread-${t.id}`}
+        testID={isThread(t) ? `thread-${t.id}` : `archived-chat-${t.id}`}
         accessibilityRole="button"
-        accessibilityLabel={[title, t.archived_at && "Archived", working && "Working", unread && `${t.unread} unread`, time].filter(Boolean).join(", ")}
-        accessibilityActions={held ? [{ name: "longpress", label: "Thread actions" }] : undefined}
+        accessibilityLabel={[title, context ?? (t.archived_at && "Archived"), working && "Working", unread && `${t.unread} unread`, time].filter(Boolean).join(", ")}
+        accessibilityActions={held ? [{ name: "longpress", label: isThread(t) ? "Thread actions" : "Chat actions" }] : undefined}
         onAccessibilityAction={held ? () => setMenu(200) : undefined}
         onPress={onPress}
         onLongPress={held ? (e) => setMenu(e.nativeEvent.pageY) : undefined}
         style={({ pressed }) => [s.thread, { minHeight: controlHeight.touch * scale }, pressed && s.pressed]}
       >
         <View style={[s.dot, { width: inset }]}>{unread && <Dot color="accentBlue" size={7} />}</View>
-        <T numberOfLines={scale > 1.3 ? 2 : 1} maxFontSizeMultiplier={MOST} weight={unread ? "600" : "400"} color={unread ? "textPrimary" : t.archived_at ? "textTertiary" : "textSecondary"} style={s.fill}>
-          {title}
-        </T>
-        {t.archived_at && (
+        <View style={s.fill}>
+          <T numberOfLines={context || scale > 1.3 ? 2 : 1} maxFontSizeMultiplier={MOST} weight={unread ? "600" : "400"} color={context || unread ? "textPrimary" : t.archived_at ? "textTertiary" : "textSecondary"}>
+            {title}
+          </T>
+          {context && <T size="sub" color="textTertiary" numberOfLines={1} maxFontSizeMultiplier={MOST}>{context}</T>}
+        </View>
+        {!context && t.archived_at && (
           <T size="sub" color="textTertiary" maxFontSizeMultiplier={MOST}>
             Archived
           </T>
@@ -102,7 +114,7 @@ export function ThreadRow({ t, now, inset = GUTTER, manage = false, onPress }: {
       )}
       {menu !== null && (
         <Menu label={title} at={menu} side="right" onClose={() => setMenu(null)}>
-          <MenuItem icon={actionIcons.archive} label={ACTION_WORDS.archive} onPress={() => void archive(t).then(setProblem)} />
+          <ThreadActions chat={t} onProblem={setProblem} />
         </Menu>
       )}
     </>

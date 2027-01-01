@@ -2,7 +2,6 @@ import { botsOf, chatWith, flagsOf, isReadOnly, isThread, refsOf, type Chat, typ
 import {
   ACTION_WORDS,
   botState,
-  canManageThread,
   chatNotOpened,
   chatTitle,
   DELETE_QUESTION,
@@ -34,7 +33,7 @@ import { follow, openBot } from "../../links";
 import { session } from "../../session";
 import { GUTTER } from "../../theme";
 import { openSearch } from "../../search";
-import { AllThreadsRow, archive, MOST, openChat, ThreadRow } from "../../threads";
+import { AllThreadsRow, MOST, openChat, ThreadActions, ThreadRow } from "../../threads";
 import { notIn, type Unsent } from "../../writing";
 import { Composer, Editor } from "../../ui/composer";
 import { chevronIcon, Glyph, Mark } from "../../ui/glyphs";
@@ -126,7 +125,7 @@ function useRoot(rootId: number | null, parentId: number | null): { root: ChatMe
 }
 
 /** What the title opens: the chat's threads, its bot's runs and page, and what can be done with the open thread. */
-function TitleMenu({ chat, known, thread, at, onArchive, onClose }: { chat: Chat; known: Chat[]; thread: Chat | null; at: number; onArchive?: () => void; onClose: () => void }) {
+function TitleMenu({ chat, known, thread, at, editable, onProblem, onClose }: { chat: Chat; known: Chat[]; thread: Chat | null; at: number; editable?: Chat; onProblem: (problem: string) => void; onClose: () => void }) {
   const threads = useInlineThreads(chat.id, known);
   const count = Math.max(chat.thread_summary?.total ?? 0, threads.length);
   const now = useNow();
@@ -157,7 +156,7 @@ function TitleMenu({ chat, known, thread, at, onArchive, onClose }: { chat: Chat
       {count > 0 && <View style={s.gap} />}
       <MenuItem icon={kindIcons.runs} label="Runs" onPress={() => router.push({ pathname: "/runs/[id]", params: { id: chat.id } })} />
       {botsOf(chat).length === 1 && <MenuItem icon={botIcons.settings} label="Settings" onPress={() => openBot(botsOf(chat)[0]!)} />}
-      {onArchive && <MenuItem icon={actionIcons.archive} label={ACTION_WORDS.archive} onPress={onArchive} />}
+      {editable && <ThreadActions chat={editable} onProblem={onProblem} />}
     </Menu>
   );
 }
@@ -464,7 +463,7 @@ export default function ChatScreen() {
           !readOnly &&
           (chat?.archived_at ? (
             <T size="sub" color="textTertiary" style={s.problem}>
-              This thread is archived and cannot receive messages.
+              {thread ? "This thread is archived and cannot receive messages." : "This chat is archived and cannot receive messages."}
             </T>
           ) : editing ? (
             <Editor key={editing.id} m={editing} busy={saving} onSave={(text) => void save(text)} onClose={() => setEditing(null)} />
@@ -478,7 +477,8 @@ export default function ChatScreen() {
           known={chats}
           thread={thread ? (chat ?? null) : null}
           at={insets.top + header}
-          onArchive={thread && draftRoot === null && chat && canManageThread(chat, me) ? () => void archive(chat).then(setProblem) : undefined}
+          editable={!readOnly && draftRoot === null && chat && (thread || chat.archived_at) && !isReadOnly(chat, me) ? chat : undefined}
+          onProblem={setProblem}
           onClose={() => setMenu(false)}
         />
       )}
