@@ -12428,6 +12428,17 @@ fn is_text_attachment(path: &Path) -> bool {
     })
 }
 
+/// A lone value in the run's chat could be the intended destination.
+fn is_chat_target(c: &Client, value: &str) -> Result<bool> {
+    if chat_id(value).is_ok() {
+        return Ok(true);
+    }
+    // Look up names without opening a pair chat or putting a caption in a URL.
+    let value = value.trim();
+    let name = value.strip_prefix("bot:").unwrap_or(value);
+    Ok(name.is_ascii() && !name.contains(char::is_whitespace) && bot_nodes(c)?.contains_key(name))
+}
+
 /// Refuses a bot's text of over [`crate::bot::OWNER_TEXT_CHARS`] characters to
 /// the owner's chat, unless `long`. A chat with another bot and a person's own
 /// messages have no limit.
@@ -12492,11 +12503,12 @@ fn run_chat(c: &Client, actor: &str, command: &ChatCmd) -> Result<()> {
                 None => rest.first().cloned().unwrap_or_default(),
             };
             // Resolving a bot name can create a pair chat, so check before that too.
-            if text.trim().is_empty()
-                && !file.is_empty()
+            if !file.is_empty()
                 && blob.is_empty()
                 && file.iter().all(|f| is_text_attachment(f))
                 && bot_or_task_run(actor)
+                && (text.trim().is_empty()
+                    || (target.is_none() && text_file.is_none() && is_chat_target(c, &text)?))
             {
                 anyhow::bail!(
                     "nothing was sent. Use --text-file PATH to send the file's contents as the \

@@ -5703,13 +5703,62 @@ fn a_bot_cannot_send_only_text_files() {
     refused(&[&own, "--new-thread", "--file", "draft.TXT"], bot);
     refused(&["b", "--file", "note.md", "--file", "draft.TXT"], bot);
     refused(&["b", "--text-file", "blank", "--file", "note.md"], bot);
+    let context = format!("axe_chat:{own}");
+    let in_chat = &[
+        ("AXE_ACTOR", "bot:a"),
+        ("AXE_BOT", "a"),
+        ("AXE_BOT_CONTEXT", context.as_str()),
+    ];
+    refused(&["--file", "draft.TXT", "--long"], in_chat);
+    for target in ["17", "c17", "axe_chat:17", "b", "bot:b"] {
+        refused(&[target, "--file", "note.md"], in_chat);
+    }
     refused(
-        &["--file", "draft.TXT", "--long"],
-        &[
-            ("AXE_BOT", "a"),
-            ("AXE_BOT_CONTEXT", &format!("axe_chat:{own}")),
-        ],
+        &["17", "--file", "draft.TXT"],
+        &[("AXE_TASK", "1"), ("AXE_BOT_CONTEXT", &context)],
     );
+}
+
+#[test]
+fn chat_send_keeps_captions_in_the_runs_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let srv = start(dir.path(), "");
+    add_bot(&srv, dir.path(), "a");
+    let own = owner_chat(&srv, "a");
+    let token = run_token(&Connection::open(&srv.db).unwrap(), "a");
+    std::fs::write(dir.path().join("note.md"), "17").unwrap();
+    std::fs::write(dir.path().join("photo.png"), "photo").unwrap();
+    let send = |args: &[&str], bot: bool, expected: &str| {
+        let mut cmd = srv.cli(&["chat", "send", "--json"]);
+        if bot {
+            cmd.env("AXE_TOKEN", &token).env("AXE_ACTOR", "bot:a");
+        }
+        let o = cmd
+            .args(args)
+            .current_dir(dir.path())
+            .env("AXE_BOT_CONTEXT", chat::context_key(own))
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{args:?}: {o:?}");
+        let m: Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(m["chat_id"], own);
+        assert_eq!(m["text"], expected);
+        assert_eq!(m["attachments"][0]["name"], "note.md");
+        m
+    };
+    for caption in ["notes", "會議記錄"] {
+        send(&[caption, "--file", "note.md"], true, caption);
+    }
+    send(&[&own.to_string(), "17", "--file", "note.md"], true, "17");
+    send(&["--text-file", "note.md", "--file", "note.md"], true, "17");
+    send(&["17", "--file", "note.md"], false, "17");
+    let mixed = send(
+        &["17", "--file", "note.md", "--file", "photo.png"],
+        true,
+        "17",
+    );
+    let sha = mixed["attachments"][1]["sha256"].as_str().unwrap();
+    send(&["17", "--file", "note.md", "--blob", sha], true, "17");
 }
 
 #[test]
