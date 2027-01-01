@@ -1,4 +1,3 @@
-import { useFilter } from "../canvas/filters";
 /** Pulse's last two weeks. Each day has room for a finger and reads out its value. */
 import { plural, type PulseData } from "@axe-os/client-core";
 import { usd } from "@axe-os/client-core/cost";
@@ -7,6 +6,7 @@ import type { StatsHistorySnapshot } from "@axe-os/data-hub";
 import { controlHeight } from "@axe-os/tokens";
 import { useMemo, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useFilter } from "../canvas/filters";
 import { useView } from "../hooks";
 import { Loading } from "../item/sheet";
 import { useTheme } from "../theme";

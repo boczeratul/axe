@@ -226,7 +226,8 @@ export class Session {
 
   private closing = Promise.resolve();
   private use(server: Server) {
-    if (nativeWeb) this.portal = this.closing.then(() => nativeWeb!.activate(server.url, server.key)).catch(() => null);
+    const web = nativeWeb;
+    if (web) this.portal = this.closing.then(() => web.activate(server.url, server.key)).catch(() => null);
     this.presses.forget();
     this.pins.forget();
     this.hub.setConnected(false);

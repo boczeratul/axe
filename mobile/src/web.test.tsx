@@ -161,3 +161,23 @@ test("a portal pin is local and the original page survives a Canvas restart", as
   await tap("Control Plane");
   expect((await page()).props.source.profile).toBe("profile");
 });
+
+test("reopening a closed tunnel uses its name and requests a fresh handoff on retry", async () => {
+  await renderRouter("./src/app", { initialUrl: "/" });
+  await tap("Canvas");
+  await tap("Control Plane");
+  await page();
+  await act(() => session.canvas.show(session.canvas.showing().route, "tunnel:demo", true));
+  await waitFor(() => expect(kept.get("axe.canvas")).toContain("tunnel:demo"));
+  expect(kept.get("axe.canvas")).not.toContain("__axe_tunnel_auth");
+  await act(() => session.canvas.load(server.origin));
+  const tunnel = jest.mocked(nativeWeb!.tunnel);
+  tunnel.mockClear().mockRejectedValueOnce(new Error("closed"));
+  await tap("Canvas");
+  expect(await screen.findByText("This tunnel is closed, expired or unavailable.")).toBeTruthy();
+  expect(screen.getByLabelText("Tunnel · demo")).toBeTruthy();
+  await tap("Retry");
+  expect((await page()).props.source.url).toContain("__axe_tunnel_auth");
+  expect(tunnel).toHaveBeenCalledTimes(2);
+  expect(kept.get("axe.canvas")).not.toContain("__axe_tunnel_auth");
+});

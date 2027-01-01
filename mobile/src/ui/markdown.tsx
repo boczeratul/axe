@@ -6,6 +6,7 @@ import { CALLOUT_LABEL, CALLOUT_MARKER, refWords, type CalloutType } from "@axe-
 import { createContext, memo, useContext, useMemo, useState, type ContextType, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { telegramHtml } from "../telegramHtml";
 import { Follow, Hold, leads } from "../links";
 import { useTheme, type Theme } from "../theme";
 import { Glyph, useScale } from "./glyphs";
@@ -56,9 +57,20 @@ function words(text: string, env: Env): ReactNode {
   return out;
 }
 
+function Spoiler({ tokens, env }: { tokens?: Token[]; env: Env }) {
+  const [shown, reveal] = useState(false);
+  return shown ? <Text>{inline(tokens, env)}</Text> : (
+    <Text accessibilityRole="button" accessibilityLabel="Reveal spoiler" style={s.link} onPress={() => reveal(true)}>••••</Text>
+  );
+}
+
 function inline(tokens: Token[] | undefined, env: Env): ReactNode {
   return tokens?.map((t, i) => {
     switch (t.type) {
+      case "spoiler":
+        return <Spoiler key={i} tokens={t.tokens} env={env} />;
+      case "underline":
+        return <Text key={i} style={{ textDecorationLine: "underline" }}>{inline(t.tokens, env)}</Text>;
       case "strong":
         return <Text key={i} style={s.strong}>{inline(t.tokens, env)}</Text>;
       case "em":
@@ -278,6 +290,11 @@ export function blockWords(t: Token): string {
   if (t.type === "br" || t.type === "space") return " ";
   if ("tokens" in t && t.tokens) return t.tokens.map(blockWords).join(t.type === "blockquote" ? " " : "");
   return "text" in t ? plain(String(t.text)) : "";
+}
+
+export function TelegramCard({ text }: { text: string }) {
+  const { tokens } = useMemo(() => telegramHtml(text), [text]);
+  return <Blocks key={text} tokens={tokens} />;
 }
 
 export const Markdown = memo(function Markdown({ text, known = null, selectable = true }: { text: string; known?: Known | null; selectable?: boolean }) {

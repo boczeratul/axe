@@ -21,7 +21,8 @@ export function clock(at: string, now = new Date()): string {
 }
 
 /** A thing under a message: a tap opens it. */
-function Row({ icon, id, name, note, to }: { icon: Icon; id?: string; name: string; note?: string; to: string | null }) {
+function Row({ icon, id, name, note, to, chip }: { chip?: boolean; icon: Icon; id?: string; name: string; note?: string; to: string | null }) {
+  const theme = useTheme();
   const follow = useContext(Follow);
   const hold = useContext(Hold);
   // Beside a large name the note would leave it no room.
@@ -34,7 +35,7 @@ function Row({ icon, id, name, note, to }: { icon: Icon; id?: string; name: stri
       onPress={() => to && follow(to)}
       delayLongPress={350}
       onLongPress={hold && ((e) => hold(e, to ?? undefined))}
-      style={({ pressed }) => [s.row, pressed && s.pressed]}
+      style={({ pressed }) => [s.row, chip && [s.chip, { backgroundColor: theme.surface2 }], pressed && s.pressed]}
     >
       <Glyph icon={icon} />
       {!!id && (
@@ -46,13 +47,40 @@ function Row({ icon, id, name, note, to }: { icon: Icon; id?: string; name: stri
         <T size="body" numberOfLines={2} color={to ? "textPrimary" : "textTertiary"} style={s.shrink}>
           {name}
         </T>
-        {!!note && (
+        {!chip && !!note && (
           <T size="small" color="textTertiary">
             {note}
           </T>
         )}
       </View>
     </Pressable>
+  );
+}
+
+function References({ rows }: { rows: RefView[] }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!rows.length) return null;
+  const chips = rows.length > 2;
+  const toggle = rows.length > 5;
+  return (
+    <View style={chips && s.reactions}>
+      {rows.slice(0, toggle && !expanded ? 4 : rows.length).map((v) => (
+        <Row
+          key={v.ref}
+          chip={chips}
+          icon={(refIcons as Record<string, Icon>)[v.kind] ?? refIcons.blob}
+          id={v.kind === "task" && v.status === "found" ? v.idText : undefined}
+          name={v.title}
+          note={[v.kind === "task" ? "" : v.idText, v.note].filter(Boolean).join(" · ")}
+          to={v.status !== "missing" && leads(v.ref) ? v.ref : null}
+        />
+      ))}
+      {toggle && (
+        <Pressable style={s.try} accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}>
+          <T color="accentBlue">{expanded ? "Show less" : `+${rows.length - 4} more`}</T>
+        </Pressable>
+      )}
+    </View>
   );
 }
 
@@ -241,19 +269,7 @@ export const Message = memo(function Message({ m, me, onChoice, quoted, refs, on
             edited
           </T>
         )}
-        {!f.deleted &&
-          [...views.values()]
-            .filter((v) => !inline.has(v.ref))
-            .map((v) => (
-              <Row
-                key={v.ref}
-                icon={(refIcons as Record<string, Icon>)[v.kind] ?? refIcons.blob}
-                id={v.kind === "task" && v.status === "found" ? v.idText : undefined}
-                name={v.title}
-                note={[v.kind === "task" ? "" : v.idText, v.note].filter(Boolean).join(" · ")}
-                to={v.status !== "missing" && leads(v.ref) ? v.ref : null}
-              />
-            ))}
+        {!f.deleted && <References key={m.id} rows={[...views.values()].filter((v) => !inline.has(v.ref))} />}
         {!f.deleted && <Buttons m={m} locked={locked} last={last} onChoice={onChoice} />}
         {counts.size > 0 && !f.deleted && (
           <View style={s.reactions}>
@@ -371,6 +387,7 @@ const s = StyleSheet.create({
   reactions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   reaction: { borderRadius: 16, minHeight: 30, minWidth: controlHeight.touch, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
   beside: { flexDirection: "row", alignItems: "center", gap: 12, flexShrink: 1 },
+  chip: { paddingHorizontal: 10, borderRadius: radius.lg, gap: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: controlHeight.touch, maxWidth: "100%" },
   thread: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: controlHeight.touch },
   shrink: { flexShrink: 1 },

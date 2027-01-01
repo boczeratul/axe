@@ -55,8 +55,9 @@ export function AttachSheet({ open, onClose, onPick }: { open: boolean; onClose:
 }
 
 type Actions = { onRetry: (id: string) => void; onRemove: (id: string) => void; /** Puts a long pasted text into the field. */ onText: (id: string) => void };
-const TILE = 68;
-const CARD = 200;
+// Leave room for two photos, a file and the remove buttons on the Duo cover.
+const TILE = 64;
+const CARD = 172;
 
 function Tile({ file, onRetry, onRemove, onText }: { file: Attached } & Actions) {
   const theme = useTheme();

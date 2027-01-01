@@ -153,3 +153,13 @@ test("a typed run and a file use the same viewers as a sheet, and hidden tabs st
   expect(screen.queryByTestId("text")).toBeNull();
   expect(await screen.findByText("I time the calendar on a copy.")).toBeTruthy();
 });
+
+test("six references wrap behind a toggle and still offer pane actions", async () => {
+  server.says("bot:harbor", 2, "See the work.", { refs: [418, 419, 420, 421, 422, 423].map((id) => ({ kind: "task", id: String(id) })) as never });
+  await renderRouter("./src/app", { initialUrl: "/chat/2" });
+  await tap("+2 more");
+  await tap("Show less");
+  await hold(await screen.findByRole("button", { name: /Speed up the booking calendar/ }));
+  await tap("Open in pane", "menuitem");
+  expect(await screen.findByRole("header", { name: "#418" })).toBeTruthy();
+});

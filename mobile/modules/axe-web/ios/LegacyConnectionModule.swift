@@ -40,6 +40,12 @@ struct Profile: Codable {
     ]
     var code = SecItemUpdate(Self.query as CFDictionary, values as CFDictionary)
     if code == errSecItemNotFound {
+      // Only imported profiles have a key. A concurrent local disconnect
+      // may already have deleted one while WebKit finishes signing out.
+      if key != nil {
+        if signedOut { return }
+        throw URLError(.cannotWriteToFile)
+      }
       code = SecItemAdd(Self.query.merging(values) { _, new in new } as CFDictionary, nil)
     }
     guard code == errSecSuccess else { throw URLError(.cannotWriteToFile) }

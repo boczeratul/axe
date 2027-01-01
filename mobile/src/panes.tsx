@@ -14,7 +14,8 @@ import { back, previousChat } from "./back";
 import { columns, DEFAULT, MIN, page, statusControls, type Column, type Split } from "./columns";
 import { Handle, useDivider, type Divider } from "./divider";
 import { Home } from "./home";
-import { useAttended } from "./hooks";
+import { Dot } from "./ui/glyphs";
+import { useAttended, useView } from "./hooks";
 import { Choose, Division, EditorFocus, Pane, SideSearch, type Choice } from "./pane";
 import { session } from "./session";
 import { store } from "./store";
@@ -74,6 +75,18 @@ function useSelection(parent: number | null, inPlace: boolean, focused: boolean,
     },
   });
   return { choose, leave, edge };
+}
+
+function ThreadsButton({ id }: { id: number }) {
+  const summary = useView({ kind: "chats.summary" });
+  const unread = summary?.chats.find((chat) => chat.id === id)?.thread_summary?.unread ?? 0;
+  return (
+    <View>
+      <Round icon={actionIcons.thread} label={unread ? `Threads, ${unread} unread` : "Threads"}
+        onPress={() => router.push({ pathname: "/threads/[id]", params: { id } })} />
+      {unread > 0 && <View pointerEvents="none" style={{ position: "absolute", top: 6, right: 6 }}><Dot color="accentBlue" size={7} /></View>}
+    </View>
+  );
 }
 
 export function Panes({ id, parent, home, inline, conversation }: {
@@ -145,16 +158,16 @@ export function Panes({ id, parent, home, inline, conversation }: {
             <Slot column={rail}><SideSearch.Provider value={!!controls}><Home selected={list ? id ?? 0 : undefined} visible={!!rail} /></SideSearch.Provider></Slot>
             {/* A thread opened with the keyboard already up misses the show event. */}
             <SideSearch.Provider value={!!controls || !!rail}>
-            <KeyboardAvoidingView behavior="padding" style={s.fill} pointerEvents="box-none">
-              <View style={s.fill} pointerEvents="box-none">
-                <Slot column={main}>
-                  <EditorFocus.Provider value={(on) => setEditing(on ? chatId : null)}>
-                    {id !== null && conversation(!!parent, !!main && attended, open || !parent ? leave : replies ? undefined : Keyboard.dismiss)}
-                  </EditorFocus.Provider>
-                </Slot>
-                <Slot column={side}>{!!parent && conversation(false, !!side && attended, leave)}</Slot>
-              </View>
-            </KeyboardAvoidingView>
+              <KeyboardAvoidingView behavior="padding" style={s.fill} pointerEvents="box-none">
+                <View style={s.fill} pointerEvents="box-none">
+                  <Slot column={main}>
+                    <EditorFocus.Provider value={(on) => setEditing(on ? chatId : null)}>
+                      {id !== null && conversation(!!parent, !!main && attended, open || !parent ? leave : replies ? undefined : Keyboard.dismiss)}
+                    </EditorFocus.Provider>
+                  </Slot>
+                  <Slot column={side}>{!!parent && conversation(false, !!side && attended, leave)}</Slot>
+                </View>
+              </KeyboardAvoidingView>
             </SideSearch.Provider>
           </Choose.Provider>
         </CanvasButton.Provider>
@@ -166,7 +179,7 @@ export function Panes({ id, parent, home, inline, conversation }: {
         <Handle divider={viewer} active={resizing} />
         {controls && focused && (
           <View style={[{ position: "absolute", width: 48, alignItems: "center", gap: 8 }, controls]}>
-            {!!chatId && <Round icon={actionIcons.thread} label="Threads" onPress={() => router.push({ pathname: "/threads/[id]", params: { id: chatId } })} />}
+            {!!chatId && <ThreadsButton id={chatId} />}
             <Round icon={kindIcons.widget} label="Canvas" onPress={toggle} />
             <Round icon={actionIcons.search} label="Search chats and widgets" onPress={openSearch} />
           </View>

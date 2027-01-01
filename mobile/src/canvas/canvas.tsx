@@ -33,7 +33,7 @@ function name(target: string) {
     case "web": return new URL(item.url).host;
     case "tunnel": return "Tunnel · " + item.tunnelId;
     case "pulse": return "Pulse";
-    case "overview": if (item.routines) return "Routines";
+    case "overview": return item.routines ? "Routines" : widgetOf(item.id)?.title ?? item.id;
     case "widget": return widgetOf(item.id)?.title ?? item.id;
     default: return "Unavailable";
   }

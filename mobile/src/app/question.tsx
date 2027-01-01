@@ -10,12 +10,11 @@ import { act, useSession, useSignedIn, useView } from "../hooks";
 import { follow } from "../links";
 import { session } from "../session";
 import { openTelegram, telegramAsk } from "../telegram";
-import { telegramHtml } from "../telegramHtml";
 import { GUTTER } from "../theme";
 import { openNewChat } from "../threads";
 import { closed, version, type Todo } from "../todos";
 import { Composer } from "../ui/composer";
-import { Markdown } from "../ui/markdown";
+import { Markdown, TelegramCard } from "../ui/markdown";
 import { Message } from "../ui/message";
 import { Header, Soft } from "../ui/parts";
 import { T } from "../ui/text";
@@ -85,7 +84,7 @@ function Detail({ inbox, row, removed }: { inbox: Inbox; row: Todo; removed: boo
           {row.details && <Markdown text={row.details} />}
           {refs.filter((r) => !original || !refsOf(original).includes(r)).map((ref) =>
             <Soft key={ref} label={ref} onPress={() => void follow(ref)} />)}
-          {card && <T selectable>{telegramHtml(card.text).plain}</T>}
+          {card && <TelegramCard text={card.text} />}
           {card?.flags?.buttons?.map(([label], i) => <T key={i} color="textSecondary">• {label}</T>)}
           {original && <Message m={original} me={conn.principal} refs={views?.refs} onHold={visit}
             onReact={(m, react) => void act({ type: "editMessage", chatId: m.chat_id, msgId: m.id, body: { react } })}
