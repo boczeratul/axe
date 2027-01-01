@@ -24,7 +24,6 @@ use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
 
-use axe_core::remote;
 use axe_model::coverage::{Coverage, Declared};
 use axe_model::explore::{explore, Config, Subject};
 use axe_model::parts::{End, Kind, Work};
@@ -42,7 +41,7 @@ use crate::topic::{Topic, Topics};
 /// too (pull requests). When it misses something after a change, look first
 /// why that no longer happens; then raise its weight ([`System::steps`]) or
 /// pick a seed that reaches it.
-const SEED: u64 = 342;
+const SEED: u64 = 164;
 const STEPS: u64 = 180;
 const TITLE: &str = "Holder and Link";
 type Answer = Box<dyn FnOnce(Value) + Send>;
@@ -173,7 +172,8 @@ impl Rig {
     /// The node answered a frame: the loop's part of it.
     fn answered(&mut self, n: Node, job: Option<Answer>, answer: Value) {
         let st = Arc::clone(self.st());
-        remote::heartbeat(&st.conn(), NODE[n], &self.generation[n]).unwrap();
+        let w = self.wires[n].as_ref().unwrap();
+        super::heartbeat(&st, &w.link).unwrap();
         if let Some(reply) = job {
             reply(answer);
         }
@@ -207,6 +207,7 @@ impl Rig {
     fn hang_up(&mut self, n: Node) {
         if let Some(w) = self.wires[n].take() {
             let st = self.st();
+            st.push.parted(&w.link.connection);
             let mut relay = st.relay.lock().unwrap();
             if relay
                 .get(NODE[n])
@@ -509,7 +510,9 @@ impl Rig {
                 self.owner(step)?;
                 if let Step::Remove(n, force) = *step {
                     if self.model.removes(n, force) {
-                        (self.wires[n], self.old[n]) = (None, None);
+                        self.old[n] = None;
+                        let wire = self.wires[n].iter_mut();
+                        wire.for_each(|w| w.offers.clear());
                     }
                 }
             }
@@ -517,6 +520,19 @@ impl Rig {
         let mut want: [Vec<Msg>; NODES] = Default::default();
         for (n, m) in self.model.take(step) {
             want[n].push(m);
+        }
+        for n in 0..NODES {
+            // Its loop ends when a removed node said its last word.
+            let p = &self.model.nodes[n];
+            let (parts, open) = (p.removed, p.link.open());
+            let waits = |w: &Wire| self.st().push.dismissed(&w.link.connection);
+            let waits = self.wires[n].as_ref().is_some_and(waits);
+            if parts && waits != open {
+                return Err(format!("the server waits for removed node {n}: {waits}"));
+            }
+            if parts && !open {
+                self.hang_up(n);
+            }
         }
         for (n, want) in want.iter().enumerate() {
             let got = self.take_frames(n);
@@ -557,7 +573,14 @@ impl Subject for Rig {
 
     fn end(&mut self) -> Result<(), String> {
         let said = |e: String| format!("then, with every node back and all said: {e}");
-        for _ in 0..4 {
+        // What a removed node left goes on for as long as a hold lasts.
+        let left = |rig: &Rig| rig.model.hold.values().any(|h| h.name() == "left");
+        let (mut calm, mut waited) = (0, 0);
+        while calm < 4 {
+            match left(self) && waited < 16 {
+                true => waited += 1,
+                false => calm += 1,
+            }
             for _ in 0..500 {
                 let Some(s) = self.model.calm() else { break };
                 self.checked(&s).map_err(|e| said(format!("{s}: {e}")))?;
