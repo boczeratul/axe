@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
-  s.name           = 'LegacyConnection'
+  s.name           = 'AxeWeb'
   s.version        = '1.0.0'
-  s.summary        = 'Read the previous connection on iOS'
+  s.summary        = 'Control Plane and browser views on iOS'
   s.license        = 'MIT OR Apache-2.0'
   s.author         = 'Axe'
   s.homepage       = 'https://github.com/popodidi/axe'
