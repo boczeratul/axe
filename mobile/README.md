@@ -100,6 +100,12 @@ skipped. On a narrow phone a new choice still pushes a page.
 `modules/fold/` reports a reserved division on iOS 27.1 and later and a
 separating or occluding fold on Android. No divider moves over it.
 
+On iPhone Duo, Search moves below the vertical status items. In a conversation
+Threads sits above Search and opens the parent chat’s thread list. The dot
+marks unread replies and VoiceOver reads the count. The fold view reports the
+lowest system item in the strip. If a call or recording leaves too little room,
+Search returns to the list or header.
+
 ## Bots
 
 The home screen lists the bots. Holding one opens its menu; its page
