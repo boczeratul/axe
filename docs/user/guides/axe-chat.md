@@ -31,6 +31,23 @@ socket show it to you as to its members) and cannot post in it (403). It
 wakes the other bot on every message (`bot_wake = all`), and its answer
 wakes the asker there, in that chat's own context.
 
+## Chats on a wide screen
+
+In the phone app, open a thread on a tablet or unfolded phone to read it beside
+its chat. In a wider window the **Bots** list stays on the left. Narrow the
+window to read one conversation at a time. Each message box keeps its draft.
+Opening a thread keeps your place in the chat. Back closes the thread, then
+leaves the chat. It skips earlier choices made in the same pane.
+
+Drag the divider to give either side more room. The app remembers the split
+on this device. Double-tap the divider to reset it. With VoiceOver or TalkBack,
+adjust **Bots list width** or **Thread width**.
+
+On iPhone Duo, when the time and battery run down the side and there’s room
+below them, **Search** moves there. In a chat or thread, tap **Threads** above
+it to see all the chat’s threads. A dot means there are unread replies.
+VoiceOver reads the count.
+
 ## Threads
 
 A plain message (`axe chat send 7 'text'`) suits ordinary conversation. A
@@ -82,6 +99,14 @@ with no message as none; `axe chat prune` lists such empty threads and the
 owner's `axe chat prune --apply` deletes them (`GET` and `DELETE
 /api/chats/empty-threads`, `iam.admin`). Group chats are disabled: a chat with two
 other members, or a third member, is a 400.
+
+## Send from a keyboard on the phone
+
+With the cursor in the message box, press **Command+Return** on iPhone or iPad
+or **Ctrl+Enter** on Android to send. This works in a chat, in a thread and
+when starting a thread. When you edit a sent message, the shortcut saves it.
+Return alone starts a new line. If you are choosing characters, finish that
+first, then press the shortcut.
 
 ## Dictate on the phone
 
@@ -138,7 +163,7 @@ Inside a bot run in an `axe_chat` context, `CHAT` defaults to that chat
 | Command | What it does |
 |---|---|
 | `axe chat new --with bot:atlas --title Release` | Start a direct chat with one other member (`--bot-wake all\|mention`; two or more is refused: groups are disabled) |
-| `axe chat send 7 'text'` | Send a message (`--reply-to ID`, `--file PATH` attaches a file, `--blob SHA`, `--buttons "Yes=yes,No=no"`, `--ref task:3089`, `--text-file F`, `--long`: [Long messages](#long-messages)) |
+| `axe chat send 7 'text'` | Send a message (`--reply-to ID`, `--text-file PATH` reads the message from a file, `--file PATH` attaches it, `--blob SHA`, `--buttons "Yes=yes,No=no"`, `--ref task:3089`, `--long`: [Long messages](#long-messages)) |
 | `axe chat send --thread 812 7 'text'` | Post in the thread on message 812 of chat 7, opened on first use (`--thread-title TITLE` names a new thread; [Threads](#threads)) |
 | `axe chat send --new-thread 7 'text'` | Atomically post a root message in direct chat 7, open its thread, and wake bots only in the thread (`--thread-title TITLE` optional) |
 | `axe chat send ops 'text'` | Send to your chat with bot `ops`, created on first use (how a bot asks another) |
@@ -150,6 +175,13 @@ Inside a bot run in an `axe_chat` context, `CHAT` defaults to that chat
 | `axe chat members 7 add bot:ops` / `axe chat members 7 rm bot:ops` | Change members (a chat keeps at most two) |
 | `axe chat set 7 --title Ops --bot-wake all` / `axe chat archive 7` | Rename, change who wakes, archive (`--undo` unarchives; history is kept); a bot may rename and archive/unarchive its own owner direct chat and its threads |
 | `axe chat prune` | List threads nobody wrote in (opened, no message, no bot context); `--apply` deletes them (owner only), `--json` |
+
+## Text files
+
+Use `axe chat send 7 --text-file notes.md` to send the contents as the message.
+To attach the file, use `axe chat send 7 'Meeting notes' --file notes.md`.
+Bots and task runs must add a line of text when the only attachments are
+`.md`, `.markdown` or `.txt` files passed with `--file` (any case).
 
 ## Long messages
 

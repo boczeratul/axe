@@ -42,6 +42,7 @@ export type {
   BotDetail,
   BotEdit,
   ChatFound,
+  GoalEvent,
   NewRule,
   NodeDetail,
   NodeJoinCode,
@@ -764,6 +765,10 @@ export type ServiceSummary = {
   labels: string[];
   /** Whether it has a tunnel (the address is not carried). */
   tunnel: boolean;
+  /** Why its node does not start it yet: another one may still run it. */
+  waiting?: string;
+  /** The node that is away and may still run it: a move to another one asks first. */
+  may_still_run?: string;
   status: {
     state: string;
     started_at?: string;
