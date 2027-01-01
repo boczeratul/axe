@@ -13,6 +13,7 @@ import { type HubAction, type HubEvent } from "@axe-os/data-hub";
 import * as SecureStore from "expo-secure-store";
 import { flagsOf } from "@axe-os/api-types";
 import { Alert, AppState, type AppStateStatus } from "react-native";
+import { nativeWeb } from "../modules/axe-web";
 import { speech } from "../modules/dictation";
 import { version } from "../package.json";
 import { Dictation } from "./dictation";
@@ -196,7 +197,11 @@ export class Session {
     AppState.addEventListener("change", (s) => this.onAppState(s));
   }
 
+  /** Only this opaque handle goes into a portal view. Chat can work without WebKit. */
+  portal: Promise<string | null> = Promise.resolve(null);
+
   private use(server: Server) {
+    if (nativeWeb) this.portal = nativeWeb.activate(server.url, server.key).catch(() => null);
     this.presses.forget();
     this.pins.forget();
     this.hub.setConnected(false);
@@ -216,6 +221,9 @@ export class Session {
     if (this.snapshot.server) this.writing.forget(this.snapshot.server.url);
     forgetFiles();
     await forgetAnswers();
+    await this.portal;
+    await nativeWeb?.disconnect();
+    this.portal = Promise.resolve(null);
     await legacy?.forget();
     await SecureStore.deleteItemAsync(STORE, KEEP);
     this.pins.forget();

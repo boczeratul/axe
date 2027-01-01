@@ -1,1 +1,1 @@
-{"platforms":["apple"],"apple":{"modules":["LegacyConnectionModule"]}}
+{"platforms":["apple"],"apple":{"modules":["LegacyConnectionModule","AxeWebModule"]}}
