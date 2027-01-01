@@ -12,9 +12,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { back } from "../back";
 import type { Pin } from "@axe-os/api-types";
 import { useKeyboardShown, useNow, usePins, useSession } from "../hooks";
-import { blobTarget, docTarget, follow } from "../links";
+import { CanvasActions } from "../canvas/actions";
+import { follow, itemOf } from "../links";
 import { NEW_SIZE } from "../pins";
-import { marked, readTyped, useSearch } from "../search";
+import { marked, readTyped, resultTarget, useSearch } from "../search";
 import { session } from "../session";
 import { GUTTER, useTheme } from "../theme";
 import { openChat, openNewChat, Tile, Unread } from "../threads";
@@ -31,12 +32,9 @@ const PLACEHOLDER = "Search chats, tasks, docs…";
 
 /** Opens what a row names. */
 async function open(i: CmdkResult): Promise<void> {
-  if (i.url) await follow(i.url);
-  else if (i.overview) await follow(i.overview);
-  else if (i.resource) {
-    const { kind, id, name, ref } = i.resource;
-    await follow(i.kind === "widget" ? ref : kind === "doc" ? docTarget(id) : kind === "blob" ? blobTarget(id, name) : `task:${id}`);
-  } else if (i.bot !== null) openNewChat(i.bot);
+  const target = resultTarget(i);
+  if (target) await follow(target);
+  else if (i.bot !== null) openNewChat(i.bot);
   else openChat(i.thread ?? i.chat, i.thread === null ? null : i.chat);
 }
 
@@ -48,6 +46,7 @@ function Result({ i, q, now, pins }: { i: CmdkResult; q: string; now: number; pi
   const [problem, setProblem] = useState("");
   const [said, setSaid] = useState("");
   const [menu, setMenu] = useState<number | null>(null);
+  const target = resultTarget(i);
   const pin = pins && pinOfResult(i);
   const on = !!pin && isPinned(pins, pin);
   const working = i.state === "working";
@@ -73,7 +72,7 @@ function Result({ i, q, now, pins }: { i: CmdkResult; q: string; now: number; pi
         accessibilityRole="button"
         accessibilityLabel={[i.label, i.hint, working && "Working", i.unread > 0 && `${i.unread} unread`, time].filter(Boolean).join(", ")}
         onPress={press}
-        onLongPress={pin ? (e) => (Keyboard.dismiss(), setMenu(e.nativeEvent.pageY + 12)) : undefined}
+        onLongPress={pin || (target && itemOf(target)) ? (e) => (Keyboard.dismiss(), setMenu(e.nativeEvent.pageY + 12)) : undefined}
         accessibilityActions={pin ? [{ name: "pin", label: on ? "Unpin" : "Pin to home" }] : undefined}
         onAccessibilityAction={(e) => e.nativeEvent.actionName === "pin" && change()}
         style={({ pressed }) => [s.row, { minHeight: ROW * scale }, pressed && s.pressed]}
@@ -104,7 +103,8 @@ function Result({ i, q, now, pins }: { i: CmdkResult; q: string; now: number; pi
       {menu !== null && (
         <Menu label={i.label} at={menu} side="left" onClose={() => setMenu(null)}>
           <MenuItem icon={chevronIcon} label="Open" onPress={press} />
-          <MenuItem icon={on ? headerIcons.close : pinIcon} label={on ? "Unpin" : "Pin to home"} onPress={change} />
+          <CanvasActions target={target ?? undefined} />
+          {pin && <MenuItem icon={on ? headerIcons.close : pinIcon} label={on ? "Unpin" : "Pin to home"} onPress={change} />}
         </Menu>
       )}
     </>

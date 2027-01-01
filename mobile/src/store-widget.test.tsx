@@ -365,3 +365,23 @@ test("the page: closed by its headers, its text as large as the phone's, wider t
   expect(p.css).toContain("#root { min-width: 700px; }");
   expect(p.html).toContain("width=device-width");
 });
+
+test("a hidden Canvas tab releases its page and a removed widget stays out of the next session", async () => {
+  await open();
+  await page();
+  await fireEvent.press(screen.getByRole("button", { name: "More" }));
+  await fireEvent.press(screen.getByRole("menuitem", { name: "New tab" }));
+  await screen.findByTestId("canvas-back");
+  const first = await page();
+  await fireEvent.press(screen.getByRole("button", { name: "New tab" }));
+  expect(screen.queryByTestId(/^store-widget/, { includeHiddenElements: true })).toBeNull();
+  await fireEvent.press(await screen.findByRole("button", { name: "Fleet" }));
+  await fireEvent.press(screen.getByRole("tab", { name: "school-map" }));
+  expect((await page()) === first).toBe(false);
+  delete server.docs[PATH];
+  await act(async () => server.touch("docs"));
+  await later(3000);
+  expect(await screen.findByText("This widget is no longer on this server.")).toBeTruthy();
+  expect(kept.get("axe.canvas")).toContain("axe.fleet");
+  expect(kept.get("axe.canvas")).not.toContain("school-map");
+});

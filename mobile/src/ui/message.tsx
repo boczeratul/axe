@@ -31,7 +31,7 @@ function Row({ icon, id, name, note, to }: { icon: Icon; id?: string; name: stri
       disabled={!to}
       onPress={() => to && follow(to)}
       delayLongPress={350}
-      onLongPress={hold}
+      onLongPress={hold && ((e) => hold(e, to ?? undefined))}
       style={({ pressed }) => [s.row, pressed && s.pressed]}
     >
       <Glyph icon={icon} />
@@ -188,7 +188,7 @@ export type MessageProps = {
   /** Why the last thing done with it failed. */
   problem?: string;
   /** Held: opens its actions at this height of the screen. */
-  onHold: (m: ChatMessage, y: number) => void;
+  onHold: (m: ChatMessage, y: number, target?: string) => void;
   onQuoted?: (id: number) => void;
   onReact: (m: ChatMessage, emoji: string) => void;
 };
@@ -207,7 +207,7 @@ export const Message = memo(function Message({ m, me, onChoice, quoted, refs, on
   const to = m.reply_to;
   const quote = quoteOf(quoted, me);
   const held = { accessibilityActions: ACTIONS, onAccessibilityAction: () => onHold(m, 200) };
-  const hold = useCallback((e: GestureResponderEvent) => onHold(m, e.nativeEvent.pageY), [m, onHold]);
+  const hold = useCallback((e: GestureResponderEvent, target?: string) => onHold(m, e.nativeEvent.pageY, target), [m, onHold]);
   return (
     <Hold.Provider value={hold}>
       <Pressable

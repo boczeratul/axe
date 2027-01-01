@@ -22,7 +22,15 @@ import type { ViewSnapshotFor, ViewSpec } from "@axe-os/data-hub";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { act, useMadeWidgets, useSession, useView } from "./hooks";
-import { shows } from "./links";
+import { blobTarget, docTarget, shows } from "./links";
+
+/** The same link whether a result opens in a sheet or in Canvas. */
+export function resultTarget(i: CmdkResult) {
+  if (i.url || i.overview) return i.url || i.overview;
+  if (!i.resource) return null;
+  const { kind, id, name, ref } = i.resource;
+  return i.kind === "widget" ? ref : kind === "doc" ? docTarget(id) : kind === "blob" ? blobTarget(id, name) : `task:${id}`;
+}
 
 /** Typed text as a filter and the words after it: `task: calendar`. Any other word with a colon stays as it is. */
 export function readTyped(text: string): { filter: CmdkFilter; rest: string } | null {

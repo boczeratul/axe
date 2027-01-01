@@ -27,6 +27,7 @@ import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { CanvasActions, CanvasButton } from "../../canvas/actions";
 import { previousChat } from "../../back";
 import { Panes } from "../../panes";
 import { Choose, type Choice } from "../../pane";
@@ -361,7 +362,7 @@ function Conversation({ params, attended, onBack, box, onCreated }: Conversation
   };
 
   // What is done with one message.
-  const [held, setHeld] = useState<{ m: ChatMessage; y: number } | null>(null);
+  const [held, setHeld] = useState<{ m: ChatMessage; y: number; target?: string } | null>(null);
   const [failed, setFailed] = useState<{ id: number; error: string } | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [saving, setSaving] = useState(false);
@@ -372,7 +373,7 @@ function Conversation({ params, attended, onBack, box, onCreated }: Conversation
     return r.ok;
   }, []);
   const react = useCallback((m: ChatMessage, emoji: string) => void change(m, { react: emoji }), [change]);
-  const hold = useCallback((m: ChatMessage, y: number) => setHeld({ m, y }), []);
+  const hold = useCallback((m: ChatMessage, y: number, target?: string) => setHeld({ m, y, target }), []);
   const save = async (text: string) => {
     if (!editing) return;
     setSaving(true);
@@ -411,12 +412,13 @@ function Conversation({ params, attended, onBack, box, onCreated }: Conversation
   const keyboard = useKeyboardShown();
   // At the largest text sizes the box needs the room of the line above it.
   const large = useWindowDimensions().fontScale >= 2;
+  const canvas = useContext(CanvasButton);
   const rootHeld = held !== null && held.m.id === root?.id;
 
   return (
     <View style={[s.fill, { paddingTop: insets.top }]}>
       <View onLayout={(e) => setHeader(e.nativeEvent.layout.height)}>
-        <Header title={title} subtitle={subtitle} onBack={onBack} onTitle={owner ? () => setMenu(true) : newBot !== null ? () => openBot(newBot) : undefined} titleHint={owner ? "Threads, runs and settings" : "Settings"} onSearch={onBack ? openSearch : undefined} />
+        <Header title={title} subtitle={subtitle} onBack={onBack} onTitle={owner ? () => setMenu(true) : newBot !== null ? () => openBot(newBot) : undefined} titleHint={owner ? "Threads, runs and settings" : "Settings"} onCanvas={onBack ? canvas : undefined} onSearch={onBack ? openSearch : undefined} />
       </View>
       <ConnNote conn={conn} onRetry={session.retry} />
       {lines.length || root ? (
@@ -510,6 +512,7 @@ function Conversation({ params, attended, onBack, box, onCreated }: Conversation
       {held && (
         <Menu label="Message actions" at={held.y} side={held.m.sender === me ? "right" : "left"} onClose={() => setHeld(null)}>
           {!(rootHeld ? readOnly : locked) && <Reactions mine={flagsOf(held.m).reactions?.[me]} onPick={(e) => react(held.m, e)} />}
+          <CanvasActions target={held.target} />
           {rootHeld && parentId !== null && <MenuItem icon={actionIcons.show} label="Show in chat" onPress={() => showInChat(held.m.id)} />}
           {messageActions(held.m, { me, readOnly: rootHeld ? readOnly : locked, inThread: thread, root: rootHeld }).map((a) => (
             <MenuItem key={a} icon={ICONS[a]} label={ACTION_WORDS[a]} danger={a === "delete"} onPress={() => run(held.m, a)} />

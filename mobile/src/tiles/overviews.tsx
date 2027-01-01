@@ -1,11 +1,12 @@
 /** The phone's read-only overviews. The same blocks feed the sheet, the full page and the tile. */
 import { plural, relTime, tileParts, widgetOf, type Action, type Block, type Row as Entry, type Stat } from "@axe-os/client-core";
 import { goalStateWord } from "@axe-os/client-core/bot-manage";
-import { BREAKDOWNS, RANGES, costRead, decodeCost, topRows, usd, type CostBreakdown, type CostRange } from "@axe-os/client-core/cost";
+import { BREAKDOWNS, RANGES, costRead, decodeCost, topRows, usd, type CostRange } from "@axe-os/client-core/cost";
 import { OPEN, attentionQueue, budgetText, categoryLabel, goalCounts, goalFacts, goalTone, money, ownerName } from "@axe-os/client-core/overviews";
 import type { Goal, GoalEvent, PinSize, Result } from "@axe-os/api-types";
 import type { TouchScope, ViewStatus } from "@axe-os/data-hub";
 import { useCallback, useContext, useEffect, useState } from "react";
+import { useFilter } from "../canvas/filters";
 import { useAttended, useNow, useView } from "../hooks";
 import { rowsOf, type BlockContext } from "../item/blocks";
 import { Rows, Top, useSheet, type Row } from "../item/sheet";
@@ -109,8 +110,8 @@ function Page({ id, blocks, tile, tabs, extra = [], change }: {
 }
 
 function Goals({ inSight, tile, initialGoal }: Props & { initialGoal?: string }) {
-  const [filter, setFilter] = useState<"open" | "all">(initialGoal ? "all" : "open");
-  const [open, setOpen] = useState(initialGoal);
+  const [filter, setFilter] = useFilter("goals", initialGoal ? "all" : "open");
+  const [open, setOpen] = useFilter("goal", initialGoal ?? null);
   const [attempt, retry] = useState(0);
   const now = useNow(inSight && !tile ? 60_000 : null);
   const goals = useView({ kind: "goals.list" }, inSight);
@@ -118,11 +119,11 @@ function Goals({ inSight, tile, initialGoal }: Props & { initialGoal?: string })
   const progress = useProgress(selected, inSight, attempt);
   const change = useCallback((patch: Record<string, string | undefined>) => {
     if (patch.retry) retry((n) => n + 1);
-    else setOpen(patch.goal);
-  }, []);
+    else setOpen(patch.goal ?? null);
+  }, [setOpen]);
   const tabs: Row = {
     key: "filter",
-    el: () => <Tabs tabs={[{ id: "open", label: "Open" }, { id: "all", label: "All" }]} value={filter} onChange={(v) => { setFilter(v); setOpen(undefined); }} />,
+    el: () => <Tabs tabs={[{ id: "open", label: "Open" }, { id: "all", label: "All" }]} value={filter} onChange={(v) => { setFilter(v); setOpen(null); }} />,
   };
   const blocks: Block[] = [];
   const problem = missing(goals, "goals", "goals", tile);
@@ -175,7 +176,7 @@ function Attention({ inSight, tile, range, tabs }: Props & { range: CostRange; t
 }
 
 function Cost({ inSight, tile, range, tabs }: Props & { range: CostRange; tabs: Row }) {
-  const [by, setBy] = useState<CostBreakdown>("model");
+  const [by, setBy] = useFilter("by", "model");
   const cost = useView(costRead(range), inSight);
   const blocks: Block[] = [];
   const extra: Row[] = [];
@@ -201,7 +202,7 @@ function Cost({ inSight, tile, range, tabs }: Props & { range: CostRange; tabs: 
 }
 
 function Overview({ id, goal, ...props }: Props & { id: OverviewId; goal?: string }) {
-  const [range, setRange] = useState<CostRange>("7d");
+  const [range, setRange] = useFilter("range", "7d");
   if (id === "axe.goals") return <Goals {...props} initialGoal={goal} />;
   const tabs: Row = { key: "range", el: () => <Tabs tabs={RANGES} value={range} onChange={setRange} /> };
   return id === "axe.cost" ? <Cost {...props} range={range} tabs={tabs} /> : <Attention {...props} range={range} tabs={tabs} />;

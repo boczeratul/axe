@@ -7,6 +7,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Com
 import { BackHandler, FlatList, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { heldMenu, useBots, useLiveRuns, useRights } from "./bots";
+import { CanvasButton } from "./canvas/actions";
 import { Connect } from "./connect";
 import { useAttended, useInlineThreads, useNotSent, useNow, usePins, useSession, useView } from "./hooks";
 import { Choose, usePane, useWindowControls } from "./pane";
@@ -217,6 +218,7 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
   const [past, setPast] = useState(false);
   const chatsAt = useRef(0);
   const [arranging, setArranging] = useState(false);
+  const canvas = useContext(CanvasButton);
   const [holding, setHolding] = useState(false);
   const some = !!pins?.length;
   useEffect(() => {
@@ -379,10 +381,17 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
         <View style={s.foot} pointerEvents="box-none">
           {/* Rows fade out behind the bar: none shows below it. */}
           <Fade bottom size={bar + under + 24} solid={under + bar / 2} />
-          <Pressable accessibilityRole="search" accessibilityLabel="Search" onPress={openSearch} style={({ pressed }) => [s.search, ground, { minHeight: bar, borderRadius: bar / 2, marginBottom: under }, pressed && s.pressed]}>
-            <Glyph icon={actionIcons.search} size={20} color="textPrimary" />
-            <T maxFontSizeMultiplier={1.6}>Search</T>
-          </Pressable>
+          <View style={[s.tools, { marginBottom: under }]}>
+            <Pressable accessibilityRole="search" accessibilityLabel="Search" onPress={openSearch} style={({ pressed }) => [s.search, ground, { minHeight: bar, borderRadius: bar / 2 }, pressed && s.pressed]}>
+              <Glyph icon={actionIcons.search} size={20} color="textPrimary" />
+              <T maxFontSizeMultiplier={1.6}>Search</T>
+            </Pressable>
+            {canvas && !selected && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Canvas" onPress={canvas} style={({ pressed }) => [s.canvas, ground, { width: bar, height: bar, borderRadius: bar / 2 }, pressed && s.pressed]}>
+                <Glyph icon={kindIcons.widget} size={22} color="textPrimary" />
+              </Pressable>
+            )}
+          </View>
         </View>
       </View>
     </SafeAreaView>
@@ -409,7 +418,9 @@ const s = StyleSheet.create({
   done: { minHeight: controlHeight.touch, borderRadius: 22, justifyContent: "center", paddingHorizontal: 18 },
   foot: { position: "absolute", left: 0, right: 0, bottom: 0 },
   ground: { borderWidth: Platform.OS === "android" ? 0 : StyleSheet.hairlineWidth, boxShadow: "0 6px 20px rgba(0, 0, 0, 0.08)" },
-  search: { marginHorizontal: GUTTER, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 22 },
+  tools: { marginHorizontal: GUTTER, flexDirection: "row", gap: 10 },
+  canvas: { alignItems: "center", justifyContent: "center" },
+  search: { flex: 1, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 22 },
   chat: { flexDirection: "row", alignItems: "stretch" },
   main: { flex: 1, flexDirection: "row", alignItems: "center", gap: GAP, paddingLeft: GUTTER, paddingRight: GUTTER, paddingVertical: 8 },
   side: { alignItems: "flex-end", justifyContent: "center", gap: 3 },

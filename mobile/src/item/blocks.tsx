@@ -6,8 +6,9 @@
  */
 import { same, taskTone, type Action, type Bar, type Block, type BlockOf, type BlockType, type Card, type Filter, type Mark as Sign, type Row as Item, type Tone, type Values } from "@axe-os/client-core";
 import { actionIcons, controlHeight, headerIcons, radius, stateIcons, type Icon } from "@axe-os/tokens";
-import { Fragment, memo, useState, type ReactElement } from "react";
+import { Fragment, memo, useContext, useState, type ReactElement } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View, type GestureResponderEvent } from "react-native";
+import { Hold } from "../links";
 import { useTheme, type Theme } from "../theme";
 import { chevronIcon, Dot, Glyph, Mark, useScale } from "../ui/glyphs";
 import { Menu, usePick } from "../ui/menu";
@@ -213,6 +214,7 @@ function RowWords({ row: r }: { row: Item }) {
 
 const ListRow = memo(
   function ListRow({ row: r, act }: { row: Item; act: BlockContext["act"] }) {
+    const hold = useContext(Hold);
     const { action } = r;
     const says = [r.title, r.id, r.name, r.state, r.by, r.where, r.took, r.time?.text, r.detail].filter(Boolean).join(", ");
     if (!action)
@@ -228,6 +230,7 @@ const ListRow = memo(
         accessibilityLabel={says}
         accessibilityState={r.inside === undefined ? undefined : { expanded: r.inside !== null }}
         onPress={() => act(action)}
+        onLongPress={"open" in action && hold ? (e) => hold(e, action.open) : undefined}
         style={({ pressed }) => [s.row, pressed && s.pressed]}
       >
         <RowWords row={r} />

@@ -174,14 +174,16 @@ test("a pin whose item is gone says so and can be taken off", async () => {
   await waitFor(() => expect(pinned()).toEqual([PULSE]));
 });
 
-test("a server without the list shows its chats alone", async () => {
+test("a server without pins still offers local Canvas tabs", async () => {
   server.pins = null;
   await home();
   expect(tiles()).toEqual([]);
   expect(screen.queryByTestId("pin-more")).toBeNull();
   await act(async () => router.push({ pathname: "/open", params: { to: "axe.fleet" } }));
   expect(await screen.findByRole("header", { name: "Fleet" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "More" }));
+  expect(screen.queryByRole("menuitem", { name: "Pin to home" })).toBeNull();
+  expect(screen.getByRole("menuitem", { name: "New tab" })).toBeTruthy();
 });
 
 test("the menu of a held tile: another size, and off", async () => {

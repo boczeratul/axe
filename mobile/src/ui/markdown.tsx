@@ -33,7 +33,7 @@ function useEnv(): Env {
 
 /** Inside a block, bare `Text` keeps the size, weight and colour of the block. */
 const Link = ({ to, env, children }: { to: string; env: Env; children: ReactNode }) => (
-  <Text style={s.link} accessibilityRole="link" onPress={() => env.follow(to)} onLongPress={env.hold}>
+  <Text style={s.link} accessibilityRole="link" onPress={() => env.follow(to)} onLongPress={env.hold && ((e) => env.hold?.(e, to))}>
     {children}
   </Text>
 );

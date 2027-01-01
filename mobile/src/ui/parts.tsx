@@ -1,4 +1,4 @@
-import { actionIcons, controlHeight, headerIcons, radius, type Icon } from "@axe-os/tokens";
+import { actionIcons, controlHeight, headerIcons, kindIcons, radius, type Icon } from "@axe-os/tokens";
 import type { ConnState } from "@axe-os/client-core";
 import { useId, type ReactNode } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View, type PressableProps } from "react-native";
@@ -72,7 +72,7 @@ export function Round({ icon, label, onPress, testID }: { icon: Icon; label: str
 }
 
 /** A pushed screen's header, as high at every text size, as the system's own is: back, the title over its second line, and Search where it is offered. No line under it. */
-export function Header({ title, subtitle, onBack, onTitle, titleHint, onSearch }: { title: string; subtitle?: string; onBack?: () => void; /** Opens the title's menu. */ onTitle?: () => void; titleHint?: string; onSearch?: () => void }) {
+export function Header({ title, subtitle, onBack, onTitle, titleHint, onSearch, onCanvas }: { title: string; subtitle?: string; onBack?: () => void; /** Opens the title's menu. */ onTitle?: () => void; titleHint?: string; onSearch?: () => void; onCanvas?: () => void }) {
   const floating = useWindowControls();
   return (
     <View style={[s.header, floating && { paddingLeft: 24 + controlHeight.touch }]}>
@@ -90,6 +90,7 @@ export function Header({ title, subtitle, onBack, onTitle, titleHint, onSearch }
           </T>
         )}
       </Pressable>
+      {onCanvas && <Round icon={kindIcons.widget} label="Canvas" onPress={onCanvas} />}
       {onSearch ? <Round icon={actionIcons.search} label="Search" onPress={onSearch} /> : <View style={s.balance} />}
     </View>
   );

@@ -7,7 +7,7 @@ import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Image, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { keptFile } from "../files-kept";
 import { useView } from "../hooks";
-import { blobTarget, Follow, itemOf, type Item } from "../links";
+import { blobTarget, Follow, Hold, itemOf, type Item } from "../links";
 import { session } from "../session";
 import { GUTTER, useTheme } from "../theme";
 import { Glyph } from "../ui/glyphs";
@@ -60,6 +60,7 @@ export function Shown({ uri, label, tall, onError }: { uri: string; label: strin
 /** A picture in a doc: a stored one opens, one from the web only shows. */
 export function DocPicture({ src, alt }: { src: string; alt: string }) {
   const follow = useContext(Follow);
+  const hold = useContext(Hold);
   const item = itemOf(src);
   const blob = item?.kind === "blob" ? item : null;
   const got = useFile(blob?.sha256 ?? "", blob?.name ?? alt, !!blob);
@@ -77,7 +78,7 @@ export function DocPicture({ src, alt }: { src: string; alt: string }) {
   if (!uri) return <View style={{ height: 200 }} />;
   const picture = <Shown uri={uri} label={alt || "Image"} onError={() => setFailed(true)} />;
   return blob ? (
-    <Pressable accessibilityRole="imagebutton" accessibilityLabel={alt || "Image"} onPress={() => follow(blobTarget(blob.sha256, blob.name ?? alt))}>
+    <Pressable accessibilityRole="imagebutton" accessibilityLabel={alt || "Image"} onPress={() => follow(blobTarget(blob.sha256, blob.name ?? alt))} onLongPress={(e) => hold?.(e, blobTarget(blob.sha256, blob.name ?? alt))}>
       {picture}
     </Pressable>
   ) : (

@@ -3,7 +3,8 @@ import { pulseGraph, pulseLists, pulseOf, pulseReads, pulseStats, plural, PULSE_
 import type { PinSize } from "@axe-os/api-types";
 import type { TasksListSnapshot } from "@axe-os/data-hub";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { usePane } from "../pane";
+import { StyleSheet, View } from "react-native";
 import { useAttended, useNow, useView } from "../hooks";
 import { rowsOf, type BlockContext } from "../item/blocks";
 import { Problem, Rows, Top, useSheet, type Row } from "../item/sheet";
@@ -142,7 +143,7 @@ function EndWords({ end, side, width }: { end: PulseEnd; side: "left" | "right";
 }
 
 function FullGraph({ d, p, moving }: { d: PulseData; p: Pulse; moving: boolean }) {
-  const inner = useWindowDimensions().width - 2 * GUTTER;
+  const inner = usePane().width - 2 * GUTTER;
   const scale = useTileScale();
   const g = useMemo(() => pulseGraph(d, p, { few: 4, most: 8, nodes: 5 }), [d, p]);
   if (!g.bots.length && !g.nodes.length) return null;
