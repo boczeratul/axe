@@ -59,7 +59,7 @@ export default function Layout() {
           <Pane.Provider value={column}>
             <Stack screenOptions={({ route }) => ({ headerShown: false, contentStyle: { backgroundColor: theme.bg, ...(route.name !== "chat/[id]" && route.name !== "index" && margins) } })}>
               <Stack.Screen name="search" options={{ animation: "fade" }} />
-              <Stack.Screen name="open" options={sheet(DETENTS)} />
+              <Stack.Screen name="open" options={({ route }) => ({ ...sheet(DETENTS), sheetInitialDetentIndex: (route.params as { large?: string } | undefined)?.large === "1" ? 1 : 0 })} />
               <Stack.Screen name="new-bot" options={sheet(PINS_DETENTS)} />
               <Stack.Screen name="bot/[name]" options={sheet(PINS_DETENTS)} />
               <Stack.Screen name="pins" options={sheet(PINS_DETENTS)} />

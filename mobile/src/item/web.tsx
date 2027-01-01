@@ -99,7 +99,7 @@ export function WebViewItem({ item }: { item: WebItem }) {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { height: 0 },
-  bar: { flexDirection: "row", justifyContent: "space-around", borderTopWidth: StyleSheet.hairlineWidth },
-  button: { alignItems: "center", justifyContent: "center", width: controlHeight.touch, height: controlHeight.touch },
+  bar: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth },
+  button: { alignItems: "center", justifyContent: "center", flex: 1, minWidth: controlHeight.touch, height: controlHeight.touch + 4 },
   pressed: { opacity: 0.6 },
 });

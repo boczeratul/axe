@@ -150,7 +150,7 @@ const KEYBOARD_MS = 600;
  * still goes down is laid out for the room between them and stays that way:
  * its header ends up under the status bar, out of reach. So the keyboard goes first.
  */
-async function openSheet(to: string) {
+async function openSheet(to: string, kind: Item["kind"]) {
   if (Platform.OS === "android" && Keyboard.isVisible()) {
     await new Promise<void>((done) => {
       const gone = Keyboard.addListener("keyboardDidHide", () => finish());
@@ -163,7 +163,8 @@ async function openSheet(to: string) {
       Keyboard.dismiss();
     });
   }
-  router.push({ pathname: "/open", params: { to } });
+  const large = kind === "web" || kind === "portal" || kind === "tunnel";
+  router.push({ pathname: "/open", params: large ? { to, large: "1" } : { to } });
 }
 
 /** Two quick taps open one sheet. */
@@ -187,7 +188,7 @@ export async function follow(target: string, inside?: { push: (target: string) =
   if (again(inside && item?.kind === "blob" ? target : undefined)) return;
   if (l.kind === "external") return browse(l.url);
   if (l.kind === "portal" || l.kind === "web") target = l.url;
-  if (item) return inside ? inside.push(target) : openSheet(target);
+  if (item) return inside ? inside.push(target) : openSheet(target, item.kind);
   const chat = await chatOf(l);
   if (chat) (inside?.toChat ?? openChat)(chat.id, chat.parent);
 }
