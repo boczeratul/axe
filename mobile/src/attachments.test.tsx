@@ -11,7 +11,7 @@ import * as Native from "../modules/attach";
 import { NOT_ALLOWED, UNREADABLE } from "./attachments";
 import { NO_CAMERA, NO_CAMERA_RIGHT } from "./pick";
 import { Session, session } from "./session";
-import { getBox } from "./test/box";
+import { findBox, getBox } from "./test/box";
 import { NOW, Server } from "./test/server";
 
 const { saved } = Storage as unknown as { saved: Map<string, string> };
@@ -393,4 +393,118 @@ test("the field is the same one in an empty box, while writing and with files", 
   expect(row()).toBe(0);
   await fireEvent.changeText(box(), "");
   expect(row()).toBeLessThan(0);
+});
+
+async function questions() {
+  await renderRouter("./src/app");
+  await fireEvent.press(await screen.findByTestId("todos", undefined, { timeout: 4000 }));
+}
+async function question(key: string) {
+  await fireEvent.press(await screen.findByTestId("todo-" + key));
+  return findBox("Answer");
+}
+
+test("a pasted photo stays with its question, then Command+Return sends it alone to the original thread", async () => {
+  const q = server.says("bot:harbor", 21, "Send the sign?", { buttons: true });
+  await questions();
+  await question("m" + q.id);
+  let finish = () => {};
+  server.wait = (url) => url.endsWith("/api/blobs") ? new Promise<void>((resolve) => (finish = resolve)) : undefined;
+  await paste({ files: [photo()] });
+  await waitFor(() => expect(uploads()).toHaveLength(1));
+  await press("Back");
+  await question("t419");
+  expect(screen.queryByTestId("files")).toBeNull();
+  await press("Back");
+  const input = await question("m" + q.id);
+  await fireEvent(input, "sendCommand");
+  await fireEvent(input, "sendCommand");
+  expect(screen.getByTestId("file-note")).toHaveTextContent(/as soon as the upload is done/);
+  expect(posts()).toHaveLength(0);
+  await act(async () => finish());
+  await screen.findByText("Answered");
+  expect(posts()).toHaveLength(1);
+  expect(posts()[0]).toMatchObject({ text: "", reply_to: q.id, attachments: [{ name: "photo.jpg" }] });
+  expect(server.blobs[posts()[0].attachments[0].sha256]).toEqual(clean(1));
+  expect(server.messages(21).at(-1)?.reply_to).toBe(q.id);
+  expect(screen.getByText("photo.jpg")).toBeTruthy();
+  expect(copies()).toEqual([]);
+});
+
+test("a quoted answer retries after a lost response with one file, one key and one message", async () => {
+  await questions();
+  await fireEvent.changeText(await question("t419"), "Use this list");
+  const report = bytes("Week,Bookings\n1,412\n2,530\n");
+  disk.set("file:///picked/bookings.csv", report);
+  File.pickFileAsync.mockResolvedValueOnce({ canceled: false, result: [{ uri: "file:///picked/bookings.csv", name: "bookings.csv", type: "text/csv" }] });
+  await choose("files");
+  await screen.findByTestId("file-ready");
+  server.mute = true;
+  server.fail(/POST .*\/messages$/, "lose-answer", "lose-answer", "lose-answer");
+  await press("Send");
+  await pass(2000);
+  await screen.findByText("Retry");
+  expect(copies()).toHaveLength(1);
+  await press("Back");
+  expect((await question("t419")).props.value).toBe("Use this list");
+  await screen.findByTestId("file-ready");
+  server.fail(/POST .*\/messages$/, { status: 403, error: "Read only" });
+  await press("Send");
+  await fireEvent.press(await screen.findByText("Retry"));
+  await screen.findByText("Answered");
+  expect(screen.getByText("Use this list\nbookings.csv")).toBeTruthy();
+  expect(uploads()).toHaveLength(1);
+  expect(posts()).toHaveLength(5);
+  expect(new Set(posts().map((p) => p.idempotency_key)).size).toBe(1);
+  expect(server.messages(2).filter((m) => m.text.endsWith("Use this list"))).toHaveLength(1);
+  expect(posts()[0].text).toBe("> Should groups get the school rate?\n\nUse this list");
+  expect(server.blobs[posts()[0].attachments[0].sha256]).toEqual(report);
+  expect(copies()).toEqual([]);
+});
+
+test("answer retry survives restart and changing only the attachment changes the key", async () => {
+  await questions();
+  await question("t419");
+  await photos(photo());
+  await screen.findByTestId("file-ready");
+  const box = "todo.t419";
+  const answer = (s: Session) => s.writing.answer(box, 2, undefined, "Which sign?");
+  server.fail(/POST .*\/messages$/, ...Array(2).fill({ status: 403, error: "Read only" }));
+  await act(async () => { await answer(session); });
+  const again = new Session();
+  await act(() => again.open());
+  await waitFor(() => expect(again.getState().conn.status).toBe("connected"));
+  expect(again.writing.files(box)).toHaveLength(1);
+  expect(await answer(again)).toMatchObject({ ok: false, status: 403 });
+  expect(posts()[1]).toEqual(posts()[0]);
+  again.writing.removeFile(box, again.writing.files(box)[0].id);
+  again.writing.addFiles(box, [photo(2)]);
+  await waitFor(() => expect(again.writing.files(box)[0].status).toBe("ready"));
+  await act(async () => { await answer(again); });
+  expect(posts()[2].idempotency_key).not.toBe(posts()[0].idempotency_key);
+  expect(uploads()).toHaveLength(2);
+  await act(() => again.disconnect());
+});
+
+test("a second send during an answer is ignored and the next draft keeps its own files", async () => {
+  await questions();
+  const input = await question("t419");
+  await fireEvent.changeText(input, "First");
+  await photos(photo());
+  await screen.findByTestId("file-ready");
+  let finish = () => {};
+  server.wait = (url) => url.endsWith("/messages") ? new Promise<void>((resolve) => (finish = resolve)) : undefined;
+  await press("Send");
+  await waitFor(() => expect(posts()).toHaveLength(1));
+  await fireEvent(input, "sendCommand");
+  await fireEvent.changeText(input, "Next");
+  await photos(photo(2));
+  await waitFor(() => expect(screen.getAllByTestId("file-ready")).toHaveLength(2));
+  await act(async () => finish());
+  await screen.findByText("Answered");
+  expect(posts()).toHaveLength(1);
+  expect(posts()[0].attachments.map((a) => a.name)).toEqual(["IMG_1.jpg"]);
+  expect(getBox("Answer").props.value).toBe("Next");
+  expect(session.writing.files("todo.t419").map((a) => a.name)).toEqual(["IMG_2.jpg"]);
+  expect(copies()).toHaveLength(1);
 });

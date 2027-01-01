@@ -172,9 +172,9 @@ function Line({ text, danger = false, label, onPress }: { text: string; danger?:
 }
 
 /** Over the box: why nothing was added or sent. */
-export const FileNote = ({ text, settings = false, onCancel }: { text: string; settings?: boolean; /** It waits for something. */ onCancel?: () => void }) => (
+export const FileNote = ({ text, settings = false, onCancel, onRetry }: { text: string; settings?: boolean; onRetry?: () => void; /** It waits for something. */ onCancel?: () => void }) => (
   <View testID="file-note" style={s.note}>
-    <Line text={text} label={settings ? "Open Settings" : onCancel ? "Cancel" : undefined} onPress={settings ? () => void Linking.openSettings() : onCancel} />
+    <Line text={text} danger={!!onRetry} label={settings ? "Open Settings" : onCancel ? "Cancel" : onRetry ? "Retry" : undefined} onPress={settings ? () => void Linking.openSettings() : onCancel ?? onRetry} />
   </View>
 );
 

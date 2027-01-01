@@ -235,6 +235,7 @@ type ComposerProps = {
   me: string;
   label: string;
   sending: boolean;
+  error?: string;
   /** With the keyboard, from the start. */
   open?: boolean;
   /** A thread can start here. */
@@ -242,7 +243,7 @@ type ComposerProps = {
   onSend: () => void;
 };
 
-export function Composer({ chat, me, label, sending, open = false, threads = false, onSend }: ComposerProps) {
+export function Composer({ chat, me, label, sending, error, open = false, threads = false, onSend }: ComposerProps) {
   const text = useDraft(chat);
   const reply = useReply(chat);
   const thread = useThreadMode(chat) && threads;
@@ -311,6 +312,7 @@ export function Composer({ chat, me, label, sending, open = false, threads = fal
   return (
     <>
       {note && <VoiceNote note={note} />}
+      {!!error && !voice && !sending && !waiting && !heldBack(files) && (!!text.trim() || files.length > 0) && <FileNote text={error} onRetry={send} />}
       {waiting ? <FileNote text="It is sent as soon as the upload is done." onCancel={() => writing.hold(chat)} /> : filed && <FileNote {...filed} />}
       <Box
         label={thread ? `${label}, in a new thread` : label}

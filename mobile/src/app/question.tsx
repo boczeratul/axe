@@ -1,8 +1,8 @@
 import { flagsOf, isReadOnly, refsOf } from "@axe-os/api-types";
-import { displayThreadTitle, sendKeyFor, type SendKey } from "@axe-os/client-core";
+import { displayThreadTitle } from "@axe-os/client-core";
 import * as Clipboard from "expo-clipboard";
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Keyboard, KeyboardAvoidingView, Linking, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { back } from "../back";
@@ -20,7 +20,6 @@ import { Message } from "../ui/message";
 import { Header, Soft } from "../ui/parts";
 import { T } from "../ui/text";
 import { useTodos } from "../useTodos";
-import { newKey } from "../writing";
 
 type Inbox = NonNullable<ReturnType<typeof useTodos>>;
 
@@ -37,6 +36,7 @@ export default function Question() {
 
 function Detail({ inbox, row, removed }: { inbox: Inbox; row: Todo; removed: boolean }) {
   const { conn, server } = useSession();
+  const navigation = useNavigation();
   const { bot, chat, key, message, card } = row;
   const target = inbox.chats.find((c) => c.id === chat);
   const page = inbox.pages.find((p) => p.chatId === chat);
@@ -56,38 +56,19 @@ function Detail({ inbox, row, removed }: { inbox: Inbox; row: Todo; removed: boo
   const refs = [...new Set([...row.refs, ...(original ? refsOf(original) : [])])];
   const views = useView(refs.length ? { kind: "refs.batch", refs } : null);
   const [error, setError] = useState("");
-  const [sending, setSending] = useState(false);
-  const retry = useRef<SendKey | null>(null);
   const box = "todo." + key;
+  const sending = useSyncExternalStore(session.writing.subscribe, () => session.writing.answeringIn(box));
   const record = (text: string, choice?: string) => {
     inbox.drafts.record(key, { version: version(row), text: row.answer ? row.answer + "\n" + text : text, choice: choice ?? row.choice });
   };
   const send = async () => {
-    const draft = session.writing.draft(box);
-    if (!draft.trim() || sending) return;
-    setSending(true);
+    if (session.getState().server !== server) return;
     setError("");
-    try {
-      let id = chat;
-      if (!id) {
-        const paired = await act({ type: "pairChat", bot });
-        if (!paired.ok) return setError(paired.error);
-        if (session.getState().server !== server) return;
-        id = paired.value.id;
-      }
-      const text = original ? draft.trim() : "> " + (row.details ?? row.question).replace(/\s+/g, " ").trim().slice(0, 140) + "\n\n" + draft.trim();
-      const send = sendKeyFor(retry.current, text, original?.id, String(id), newKey);
-      retry.current = send;
-      const result = await act({ type: "sendMessage", chatId: id, text, attachments: [], replyTo: original?.id, idempotencyKey: send.key });
-      if (session.getState().server !== server) return;
-      if (!result.ok) return setError(result.error);
-      retry.current = null;
-      if (session.writing.draft(box) === draft) session.writing.setDraft(box, "");
-      Keyboard.dismiss();
-      record(draft);
-    } finally {
-      setSending(false);
-    }
+    const result = await session.writing.answer(box, chat ?? (() => act({ type: "pairChat", bot })), original?.id, row.details ?? row.question);
+    if (!result || session.getState().server !== server) return;
+    if (!result.ok) return setError(result.error);
+    if (navigation.isFocused()) Keyboard.dismiss();
+    record(result.value);
   };
   const visit = () => {
     if (!chat) return openNewChat(bot);
@@ -114,11 +95,10 @@ function Detail({ inbox, row, removed }: { inbox: Inbox; row: Todo; removed: boo
           {!loading && !!(chat || writable) && <Soft testID="original" label={original ? "Go to original message" : "Open conversation"} onPress={visit} />}
           {!!row.answer && <View style={{ gap: 6 }}><T color="accentBlue" weight="600">Answered</T><T selectable>{row.answer}</T></View>}
         </ScrollView>
-        {!!error && <View style={{ paddingHorizontal: GUTTER }}><T color="statusDanger">{error}</T><Soft label="Retry" onPress={send} /></View>}
         <T size="sub" color="textSecondary" style={{ marginHorizontal: GUTTER, marginVertical: 8 }}>
           {loading ? "Finding original…" : writable ? `Reply to ${bot} · ${direct ? "Direct chat" : displayThreadTitle(target)} · ${original ? "#" + original.id : "with quote"}` : "No writable destination"}
         </T>
-        {!!writable && !loading && <Composer chat={box} me={conn.principal} label="Answer" sending={sending} onSend={send} />}
+        {!!writable && !loading && <Composer chat={box} me={conn.principal} label="Answer" sending={sending} error={error} onSend={() => void send()} />}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

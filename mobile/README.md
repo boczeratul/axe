@@ -151,6 +151,11 @@ camera notes out of a JPEG, PNG or WebP without touching the picture; other phot
 are drawn anew as JPEG. The limits and what holds a message back are Desktop's
 (`packages/client-core/src/attachments.ts`).
 
+Each question in **待辦事項** has its own message box. Photos and files stay
+with its draft. **Send** and Command+Return wait for its uploads. Retry uses
+the same message key and the files already on the server, even after a restart.
+The answer shows the names of the files that went with it.
+
 The tests' made-up server keeps what is uploaded, and `screens.sh` fails when a
 picture that reached it still says where it was taken.
 

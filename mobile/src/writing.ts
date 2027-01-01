@@ -51,6 +51,7 @@ export class Writing {
   /** The boxes whose text starts a new thread, and those of them that start one now. */
   private threads: Record<string, true>;
   private starting = new Set<string>();
+  private answering = new Set<string>();
   /** The boxes that are sent once their files are uploaded, and how. */
   private waiting = new Map<string, () => void>();
   private listeners = new Set<() => void>();
@@ -223,6 +224,49 @@ export class Writing {
     this.book.flush();
     this.tell();
     void this.attempt(at, chat, { key, text, reply, files });
+  }
+
+  /** A question keeps its own draft and retry key, even when it opens a direct chat first. */
+  answeringIn = (box: Box) => this.answering.has(this.at(box));
+
+  async answer(box: Box, destination: number | (() => Promise<Result<Chat>>), reply: number | undefined, question: string): Promise<Result<string> | null> {
+    const at = this.at(box);
+    const draft = this.book.get(at);
+    const files = this.readyFiles(at);
+    if (!files || (!draft.trim() && !files.length) || this.answering.has(at)) return null;
+    this.answering.add(at);
+    this.tell();
+    try {
+      let chat = destination;
+      if (typeof chat !== "number") {
+        const paired = await chat();
+        if (!paired.ok) return paired;
+        if (this.at(box) !== at || this.book.get(at) !== draft || this.attachments.in(at) !== files) return null;
+        chat = paired.value.id;
+      }
+      const text = reply ? draft.trim() : "> " + question.replace(/\s+/g, " ").trim().slice(0, 140) + "\n\n" + draft.trim();
+      const attachments = sentAs(files);
+      const send = sendKeyFor(this.again[at] ?? null, text, reply, JSON.stringify([chat, attachments]), newKey);
+      this.again[at] = send;
+      this.save();
+      this.book.flush();
+      const result = await this.post(chat, text, attachments, send.key, reply);
+      if (this.again[at] !== send) return null;
+      if (!result.ok) return result;
+      // Only take what was sent. The next draft may already be in the box.
+      if (this.book.get(at) === draft) this.book.set(at, "");
+      this.book.flush();
+      this.attachments.handOver(at, files);
+      discard(files);
+      delete this.again[at];
+      this.save();
+      return { ok: true, value: [draft.trim(), ...files.map((f) => f.name)].filter(Boolean).join("\n") };
+    } catch (e) {
+      return { ok: false, status: 0, error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      this.answering.delete(at);
+      this.tell();
+    }
   }
 
   /**
