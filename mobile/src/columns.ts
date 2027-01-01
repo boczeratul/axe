@@ -1,5 +1,5 @@
 /** All distances in window points. The dividers sit over the edges, taking no space. */
-export type Fold = { x: number; y: number; width: number; height: number };
+export type Fold = { x: number; y: number; width: number; height: number; statusEnd?: number; windowWidth?: number };
 export type Column = { left: number; width: number };
 export type Split = { list: number; thread: number };
 export const DEFAULT: Split = { list: 340, thread: 0.5 };
@@ -59,4 +59,11 @@ export function columns(left: number, width: number, thread: boolean, saved: Spl
     replies = { left: left + width, width: size };
   }
   return { list, chat: { left, width }, replies, listMax, threadMax };
+}
+
+// Recheck the width: a rotation can reach React before the new reserved regions.
+export function statusControls(fold: Fold | undefined, width: number, height: number, right: number) {
+  if (!fold?.statusEnd || fold.windowWidth !== width || right < 48) return;
+  const top = fold.statusEnd + 8;
+  if (top + 104 <= height) return { top, right: (right - 48) / 2 };
 }

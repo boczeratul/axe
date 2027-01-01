@@ -1,11 +1,14 @@
-import { useIsFocused, useNavigation } from "expo-router";
+import { actionIcons } from "@axe-os/tokens";
+import { openSearch } from "./search";
+import { Round } from "./ui/parts";
+import { router, useIsFocused, useNavigation } from "expo-router";
 import { useNavigationState } from "expo-router/react-navigation";
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, useCompetingGestures, usePanGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { back, previousChat } from "./back";
-import { columns, DEFAULT, MIN, page, type Column, type Split } from "./columns";
+import { columns, DEFAULT, MIN, page, statusControls, type Column, type Split } from "./columns";
 import { Handle, useDivider, type Divider } from "./divider";
 import { Home } from "./home";
 import { useAttended } from "./hooks";
@@ -89,6 +92,7 @@ export function Panes({ id, parent, home, inline, conversation }: {
     if (focused) setSaved({ list: preference("list"), thread: preference("thread") });
   }, [focused]);
   const { list, chat, replies, listMax, threadMax } = columns(left, width - left - right, !!parent, { ...saved, ...drag }, fold);
+  const controls = statusControls(fold, width, height, right);
   const rail = list ?? (id === null ? chat : undefined);
   // A chat always occupies the same slot, even when it becomes the parent.
   const chatId = parent ?? id;
@@ -142,6 +146,12 @@ export function Panes({ id, parent, home, inline, conversation }: {
             </View>
           </KeyboardAvoidingView>
         </Choose.Provider>
+        {controls && focused && (
+          <View style={[{ position: "absolute", width: 48, alignItems: "center", gap: 8 }, controls]}>
+            {!!chatId && <Round icon={actionIcons.thread} label="Threads" onPress={() => router.push({ pathname: "/threads/[id]", params: { id: chatId } })} />}
+            <Round icon={actionIcons.search} label="Search chats and widgets" onPress={openSearch} />
+          </View>
+        )}
         <Handle divider={bots} active={!!drag.list || hover === "list"} />
         <Handle divider={thread} active={!!drag.thread || hover === "thread"} />
       </View>
