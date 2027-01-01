@@ -13,3 +13,8 @@ android {
     versionName '1.0.0'
   }
 }
+
+dependencies {
+  // React Native ships WindowManager, but Expo's module compile classpath omits it.
+  compileOnly "androidx.window:window:1.5.1"
+}
