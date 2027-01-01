@@ -1,5 +1,5 @@
 import { actionIcons } from "@axe-os/tokens";
-import { router, useIsFocused, useNavigation } from "expo-router";
+import { useIsFocused, useNavigation } from "expo-router";
 import { useNavigationState } from "expo-router/react-navigation";
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { BackHandler, I18nManager, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -10,9 +10,10 @@ import { columns, DEFAULT, MIN, page, statusControls, type Column, type Split } 
 import { Handle, useDivider, type Divider } from "./divider";
 import { Home } from "./home";
 import { useAttended, useView } from "./hooks";
-import { Choose, Division, EditorFocus, Pane, SideSearch, useRTLStatusBar, type Choice } from "./pane";
+import { Choose, Division, EditorFocus, Pane, SideSearch, ToggleThreads, useRTLStatusBar, type Choice } from "./pane";
 import { openSearch } from "./search";
 import { session } from "./session";
+import { ThreadList } from "./thread-list";
 import { store } from "./store";
 import { Dot } from "./ui/glyphs";
 import { Round } from "./ui/parts";
@@ -36,18 +37,19 @@ function preference(name: keyof Split) {
 }
 
 /** Each wide choice replaces the previous one. Back visits just its parent, then the list. */
-function useSelection(parent: number | null, inPlace: boolean, focused: boolean) {
+function useSelection(parent: number | null, inPlace: boolean, focused: boolean, dismiss?: () => void) {
   // Replace all the params together: a jump, a new bot or a draft root belongs to one choice.
   const navigation = useNavigation();
   const previous = useNavigationState((stack) => previousChat(stack, parent));
-  const local = inPlace && !previous;
+  const local = !!dismiss || (inPlace && !previous);
   const choose = useCallback((params?: Choice) => {
     navigation.dispatch({ type: "REPLACE_PARAMS", payload: { params: params ? { ...params, inline: "1" } : {} } });
   }, [navigation]);
   const leave = useCallback(() => {
-    if (local) choose(parent ? { id: String(parent) } : undefined);
+    if (dismiss) dismiss();
+    else if (local) choose(parent ? { id: String(parent) } : undefined);
     else back();
-  }, [local, choose, parent]);
+  }, [local, choose, parent, dismiss]);
 
   // A choice made in place has no stack entry for Android Back or the iOS edge swipe.
   useEffect(() => {
@@ -74,13 +76,13 @@ function useSelection(parent: number | null, inPlace: boolean, focused: boolean)
   return { choose, leave, edge };
 }
 
-function ThreadsButton({ id }: { id: number }) {
+function ThreadsButton({ id, showing, toggle }: { id: number; showing: boolean; toggle: () => void }) {
   const summary = useView({ kind: "chats.summary" });
   const unread = summary?.chats.find((chat) => chat.id === id)?.thread_summary?.unread ?? 0;
   return (
     <View>
       <Round icon={actionIcons.thread} label={unread ? `Threads, ${unread} unread` : "Threads"}
-        onPress={() => router.push({ pathname: "/threads/[id]", params: { id } })} />
+        expanded={showing} onPress={toggle} />
       {unread > 0 && <View pointerEvents="none" style={s.dot}><Dot color="accentBlue" size={7} /></View>}
     </View>
   );
@@ -91,13 +93,21 @@ export function Panes({ id, parent, home, inline, conversation }: {
   inline: boolean;
   id: number | null;
   parent: number | null;
-  conversation: (above: boolean, visible: boolean, onBack?: () => void) => ReactNode;
+  conversation: (above: boolean, visible: boolean, onBack?: () => void, picked?: number) => ReactNode;
 }) {
   const { width, height } = useWindowDimensions();
   const { left, right, bottom } = useSafeAreaInsets();
   const fold = useContext(Division);
   const focused = useIsFocused();
   const attended = useAttended() && focused;
+  // One list and at most one pick above the route. Resizing only moves their slots.
+  const [browse, setBrowse] = useState<"list" | number>();
+  const showing = browse === "list";
+  const picked = typeof browse === "number" ? browse : undefined;
+  const dismiss = useCallback(() => {
+    Keyboard.dismiss();
+    setBrowse((value) => typeof value === "number" ? "list" : undefined);
+  }, []);
   const [editing, setEditing] = useState<number | null>(null);
   const [hover, setHover] = useState<keyof Split>();
   const [drag, setDrag] = useState<Partial<Split>>({});
@@ -105,15 +115,21 @@ export function Panes({ id, parent, home, inline, conversation }: {
   useEffect(() => {
     if (focused) setSaved({ list: preference("list"), thread: preference("thread") });
   }, [focused]);
-  const { list, chat, replies, listMax, threadMax } = columns(left, width - left - right, !!parent, { ...saved, ...drag }, fold);
+  const toggleThreads = useCallback(() => {
+    Keyboard.dismiss();
+    setBrowse((value) => value === "list" ? undefined : "list");
+  }, []);
+  const { list, chat, replies, listMax, threadMax } = columns(left, width - left - right, !!parent || !!browse, { ...saved, ...drag }, fold);
   const rail = list ?? (id === null ? chat : undefined);
   // A chat always occupies the same slot, even when it becomes the parent.
   const chatId = parent ?? id;
   const controls = statusControls(fold, width, height - bottom, right, !!chatId);
-  const main = id !== null && (!parent || replies || editing === parent) ? chat : undefined;
-  const side = parent ? replies ?? (main ? undefined : chat) : undefined;
+  const target = replies ?? chat;
+  const primary = browse ? !!replies : !parent || !!replies || editing === parent;
+  const main = id !== null && primary ? chat : undefined;
+  const side = parent && (browse ? picked === id : !primary || replies) ? target : undefined;
   const viewing = main ? chatId ?? 0 : 0;
-  const current = side ? id ?? 0 : 0;
+  const current = side ? id ?? 0 : picked ?? 0;
   useEffect(() => {
     if (!attended) return;
     session.hub.setViewing([viewing, current].filter(Boolean));
@@ -134,7 +150,11 @@ export function Panes({ id, parent, home, inline, conversation }: {
   // On folding, an inline thread still belongs to this page. New chats use the phone stack.
   const split = !!list || (id !== null && width - left - right >= 2 * MIN) || (!!parent && inline);
   const inPlace = id !== null && (home || (!!parent && (inline || !!replies)));
-  const { choose, leave, edge } = useSelection(parent, inPlace, focused);
+  const { choose: select, leave, edge } = useSelection(parent, inPlace, focused, browse ? dismiss : undefined);
+  const choose = useCallback((params: Choice) => {
+    setBrowse(undefined);
+    select(params);
+  }, [select]);
   const gestures = useCompetingGestures(useDivider(bots), useDivider(thread), edge);
   const over = (x: number, d: Divider) => d.max && Math.abs(x - d.x) <= 22;
   return (
@@ -147,24 +167,28 @@ export function Panes({ id, parent, home, inline, conversation }: {
         onPointerLeave={() => setHover(undefined)}
       >
         <SideSearch.Provider value={!!controls}>
-          <Choose.Provider value={split ? choose : undefined}>
+          <Choose.Provider value={split || browse ? choose : undefined}>
             <Slot column={rail}><Home selected={list ? id ?? 0 : undefined} visible={!!rail} /></Slot>
             {/* A thread opened with the keyboard already up misses the show event. */}
-            <KeyboardAvoidingView behavior="padding" style={s.fill} pointerEvents="box-none">
-              <View style={s.fill} pointerEvents="box-none">
-                <Slot column={main}>
-                  <EditorFocus.Provider value={(on) => setEditing(on ? chatId : null)}>
-                    {id !== null && conversation(!!parent, !!main && attended, !parent ? leave : replies ? undefined : Keyboard.dismiss)}
-                  </EditorFocus.Provider>
-                </Slot>
-                <Slot column={side}>{!!parent && conversation(false, !!side && attended, leave)}</Slot>
-              </View>
-            </KeyboardAvoidingView>
+            <ToggleThreads.Provider value={toggleThreads}>
+              <KeyboardAvoidingView behavior="padding" style={s.fill} pointerEvents="box-none">
+                <View style={s.fill} pointerEvents="box-none">
+                  <Slot column={main}>
+                    <EditorFocus.Provider value={(on) => setEditing(on ? chatId : null)}>
+                      {id !== null && conversation(!!parent, !!main && attended, browse ? undefined : !parent ? leave : replies ? undefined : Keyboard.dismiss)}
+                    </EditorFocus.Provider>
+                  </Slot>
+                  <Slot column={side}>{!!parent && conversation(false, !!side && attended, leave)}</Slot>
+                  {picked && picked !== id && <Slot column={target}>{conversation(false, attended, leave, picked)}</Slot>}
+                </View>
+              </KeyboardAvoidingView>
+            </ToggleThreads.Provider>
+            {browse && chatId && <Slot column={showing ? target : undefined}><ThreadList id={chatId} onBack={leave} onPick={(thread) => { Keyboard.dismiss(); setBrowse(thread); }} /></Slot>}
           </Choose.Provider>
         </SideSearch.Provider>
         {controls && focused && (
           <View style={[s.controls, { top: controls.top }, I18nManager.isRTL ? { start: controls.right } : { end: controls.right }]}>
-            {!!chatId && <ThreadsButton id={chatId} />}
+            {!!chatId && <ThreadsButton id={chatId} showing={showing} toggle={toggleThreads} />}
             <Round icon={actionIcons.search} label="Search" onPress={openSearch} />
           </View>
         )}

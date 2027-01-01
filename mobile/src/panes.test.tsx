@@ -2,7 +2,8 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 import Storage from "expo-sqlite/kv-store";
-import { Dimensions } from "react-native";
+import { BackHandler, Dimensions } from "react-native";
+import * as layout from "./columns";
 import { session } from "./session";
 import { findBox, getBox } from "./test/box";
 import { NOW, Server } from "./test/server";
@@ -319,4 +320,82 @@ test("Archived stays in reach while Search is beside the status items", async ()
   await waitFor(() => expect(screen.queryByLabelText(/^Slow checkout, Archived/)).toBeNull());
   await fireEvent.press(screen.getByTestId("thread-21"));
   expect(await findBox("Reply in thread")).toBeTruthy();
+});
+
+test.each([390, 820])("Threads at %i points toggles in place and Back retraces only the last pick", async (width) => {
+  const controls = jest.spyOn(layout, "statusControls").mockReturnValue({ top: 180, right: 4 });
+  try {
+    await resize(width);
+    await renderRouter("./src/app");
+    await fireEvent.press(await screen.findByTestId("chat-c2", undefined, { timeout: 4000 }));
+    const chat = await findBox("Message harbor");
+    await fireEvent.changeText(chat, "Chat draft");
+    await fireEvent.press(await screen.findByText("1 reply"));
+    const reply = await findBox("Reply in thread");
+    await fireEvent.changeText(reply, "Thread draft");
+    const toggle = () => fireEvent.press(screen.getByLabelText(/^Threads(,|$)/));
+    for (let i = 0; i < 5; i++) await toggle();
+    const list = await screen.findByTestId("threads");
+    expect(screen.getByRole("button", { name: /^Threads(,|$)/, expanded: true })).toBeTruthy();
+    await resize(390);
+    expect(screen.queryByTestId("messages")).toBeNull();
+    await resize(820);
+    expect(screen.getByTestId("threads") === list).toBe(true);
+    expect(getBox("Message harbor").props.value).toBe("Chat draft");
+    await resize(width);
+    for (let i = 0; i < 3; i++) {
+      await fireEvent.press(await screen.findByTestId("thread-20"));
+      await screen.findByText("It ends a minute later now.");
+      if (i < 2) await toggle();
+    }
+    const back = () => fireEvent.press(screen.getByLabelText("Back"));
+    await back();
+    expect(screen.getByTestId("threads") === list).toBe(true);
+    await back();
+    expect(getBox("Reply in thread") === reply).toBe(true);
+    expect(reply.props.value).toBe("Thread draft");
+    await back();
+    expect((await findBox("Message harbor")).props.value).toBe("Chat draft");
+    await back();
+    expect(await screen.findByTestId("chat-c2")).toBeTruthy();
+  } finally {
+    controls.mockRestore();
+  }
+});
+
+test("All threads in the title keeps the chat beside the list", async () => {
+  await resize(820);
+  await renderRouter("./src/app", { initialUrl: "/chat/2" });
+  const chat = await findBox("Message harbor", { timeout: 4000 });
+  await fireEvent.press(screen.getByLabelText("harbor, 2 threads"));
+  await fireEvent.press(await screen.findByTestId("all-threads"));
+  await screen.findByTestId("threads");
+  expect(getBox("Message harbor") === chat).toBe(true);
+  await fireEvent.press(screen.getByLabelText("Back"));
+  expect(screen.queryByTestId("threads")).toBeNull();
+  expect(getBox("Message harbor") === chat).toBe(true);
+});
+
+test("Android Back takes a picked thread to the list, then to the chat", async () => {
+  const added = jest.spyOn(BackHandler, "addEventListener");
+  const hardwareBack = async () => {
+    const press = added.mock.calls.at(-1)![1];
+    await act(async () => expect((press as () => boolean)()).toBe(true));
+  };
+  try {
+    await resize(390);
+    await renderRouter("./src/app", { initialUrl: "/chat/2" });
+    await findBox("Message harbor", { timeout: 4000 });
+    await fireEvent.press(screen.getByLabelText("harbor, 2 threads"));
+    await fireEvent.press(await screen.findByTestId("all-threads"));
+    await fireEvent.press(await screen.findByTestId("thread-21"));
+    await findBox("Reply in thread");
+    await hardwareBack();
+    expect(screen.getByTestId("threads")).toBeTruthy();
+    await hardwareBack();
+    expect(screen.queryByTestId("threads")).toBeNull();
+    expect(getBox("Message harbor")).toBeTruthy();
+  } finally {
+    added.mockRestore();
+  }
 });

@@ -28,7 +28,7 @@ import { Alert, FlatList, Keyboard, Pressable, StyleSheet, useWindowDimensions, 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { previousChat } from "../../back";
 import { Panes } from "../../panes";
-import { Choose, SideSearch, type Choice } from "../../pane";
+import { Choose, SideSearch, ToggleThreads, type Choice } from "../../pane";
 import { act, useInlineThreads, useKeyboardShown, useNow, useSession, useStarting, useThreadMode, useUnsent, useView } from "../../hooks";
 import { askStopChat, useBots, useRights } from "../../bots";
 import { follow, openBot } from "../../links";
@@ -128,6 +128,7 @@ function useRoot(rootId: number | null, parentId: number | null): { root: ChatMe
 
 /** What the title opens: the chat's threads, its bot's runs and page, and what can be done with the open thread. */
 function TitleMenu({ chat, known, thread, at, editable, onProblem, onClose }: { chat: Chat; known: Chat[]; thread: Chat | null; at: number; editable?: Chat; onProblem: (problem: string) => void; onClose: () => void }) {
+  const toggleThreads = useContext(ToggleThreads);
   const open = useOpenThread(chat.id, !!thread);
   const threads = useInlineThreads(chat.id, known);
   const count = Math.max(chat.thread_summary?.total ?? 0, threads.length);
@@ -145,7 +146,7 @@ function TitleMenu({ chat, known, thread, at, editable, onProblem, onClose }: { 
             {threads.map((t) => (
               <ThreadRow key={t.id} t={t} now={now} onPress={() => pick(() => t.id !== thread?.id && open(t.id))} />
             ))}
-            {count > 0 && <AllThreadsRow count={count} inset={GUTTER + 26} onPress={() => pick(() => router.push({ pathname: "/threads/[id]", params: { id: chat.id } }))} />}
+            {count > 0 && <AllThreadsRow count={count} inset={GUTTER + 26} onPress={() => pick(toggleThreads)} />}
           </>
         )}
       </Picked>
@@ -190,8 +191,8 @@ export default function ChatScreen({ home = false }: { home?: boolean }) {
       parent={parent}
       home={home}
       inline={!!params.inline}
-      conversation={(above, visible, onBack) => (
-        <ConversationPane params={above ? { id: String(parent) } : params} attended={visible} onBack={onBack} />
+      conversation={(above, visible, onBack, picked) => (
+        <ConversationPane params={picked ? { id: String(picked), parent: String(parent ?? id) } : above ? { id: String(parent) } : params} attended={visible} onBack={onBack} />
       )}
     />
   );
