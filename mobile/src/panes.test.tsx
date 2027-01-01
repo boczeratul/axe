@@ -3,6 +3,7 @@ import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 import Storage from "expo-sqlite/kv-store";
 import { Dimensions } from "react-native";
+import * as layout from "./columns";
 import { session } from "./session";
 import { findBox, getBox } from "./test/box";
 import { NOW, Server } from "./test/server";
@@ -230,4 +231,28 @@ test("choosing another conversation leaves the draft, problem, reply and edit be
   await fireEvent.press(screen.getByTestId("chat-bfront-desk"));
   expect((await findBox("Message front-desk")).props.value).toBe("Who has the keys?");
   expect(screen.queryByText(/^Could not open a chat/)).toBeNull();
+});
+
+test("Duo shows only the side search on home and in a thread, then restores Search on the cover", async () => {
+  const controls = jest.spyOn(layout, "statusControls").mockReturnValue({ top: 193, right: 4 });
+  try {
+    await resize(830);
+    await renderRouter("./src/app");
+    await screen.findByTestId("chat-c2", undefined, { timeout: 4000 });
+    const one = () => {
+      expect(screen.getByLabelText("Search chats and widgets")).toBeTruthy();
+      expect(screen.queryByLabelText("Search")).toBeNull();
+    };
+    one();
+    if (!screen.queryByTestId("thread-21")) await fireEvent.press(screen.getByTestId("expand-c2"));
+    await fireEvent.press(await screen.findByTestId("thread-21"));
+    await findBox("Reply in thread");
+    one();
+    controls.mockReturnValue(undefined);
+    await resize(390);
+    expect(screen.queryByLabelText("Search chats and widgets")).toBeNull();
+    expect(screen.getByLabelText("Search")).toBeTruthy();
+  } finally {
+    controls.mockRestore();
+  }
 });

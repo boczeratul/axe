@@ -8,6 +8,8 @@ export type Choice = { id: string; parent?: string; root?: string; bot?: string;
 export const Choose = createContext<((params: Choice) => void) | undefined>(undefined);
 
 export const Division = createContext<Fold | undefined>(undefined);
+/** Search is already beside the system icons on Duo. */
+export const SideSearch = createContext(false);
 export const Pane = createContext<Column | undefined>(undefined);
 export const EditorFocus = createContext<(focused: boolean) => void>(() => {});
 

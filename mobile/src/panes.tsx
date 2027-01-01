@@ -12,7 +12,7 @@ import { columns, DEFAULT, MIN, page, statusControls, type Column, type Split } 
 import { Handle, useDivider, type Divider } from "./divider";
 import { Home } from "./home";
 import { useAttended } from "./hooks";
-import { Choose, Division, EditorFocus, Pane, type Choice } from "./pane";
+import { Choose, Division, EditorFocus, Pane, SideSearch, type Choice } from "./pane";
 import { session } from "./session";
 import { store } from "./store";
 
@@ -132,7 +132,7 @@ export function Panes({ id, parent, home, inline, conversation }: {
         }}
         onPointerLeave={() => setHover(undefined)}
       >
-        <Choose.Provider value={split ? choose : undefined}>
+        <SideSearch.Provider value={!!controls}><Choose.Provider value={split ? choose : undefined}>
           <Slot column={rail}><Home selected={list ? id ?? 0 : undefined} visible={!!rail} /></Slot>
           {/* A thread opened with the keyboard already up misses the show event. */}
           <KeyboardAvoidingView behavior="padding" style={s.fill} pointerEvents="box-none">
@@ -145,7 +145,7 @@ export function Panes({ id, parent, home, inline, conversation }: {
               <Slot column={side}>{!!parent && conversation(false, !!side && attended, leave)}</Slot>
             </View>
           </KeyboardAvoidingView>
-        </Choose.Provider>
+        </Choose.Provider></SideSearch.Provider>
         {controls && focused && (
           <View style={[{ position: "absolute", width: 48, alignItems: "center", gap: 8 }, controls]}>
             {!!chatId && <Round icon={actionIcons.thread} label="Threads" onPress={() => router.push({ pathname: "/threads/[id]", params: { id: chatId } })} />}
