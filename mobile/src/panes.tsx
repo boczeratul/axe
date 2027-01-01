@@ -1,4 +1,4 @@
-import { actionIcons } from "@axe-os/tokens";
+import { actionIcons, kindIcons } from "@axe-os/tokens";
 import { openSearch } from "./search";
 import { Round } from "./ui/parts";
 import { router, useIsFocused, useNavigation } from "expo-router";
@@ -7,6 +7,9 @@ import { useCallback, useContext, useEffect, useState, type ReactNode } from "re
 import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, useCompetingGestures, usePanGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { CanvasButton } from "./canvas/actions";
+import { Canvas } from "./canvas/canvas";
+import { useCanvasHost } from "./canvas/host";
 import { back, previousChat } from "./back";
 import { columns, DEFAULT, MIN, page, statusControls, type Column, type Split } from "./columns";
 import { Handle, useDivider, type Divider } from "./divider";
@@ -34,18 +37,19 @@ function preference(name: keyof Split) {
 }
 
 /** Each wide choice replaces the previous one. Back visits just its parent, then the list. */
-function useSelection(parent: number | null, inPlace: boolean, focused: boolean) {
+function useSelection(parent: number | null, inPlace: boolean, focused: boolean, closeCanvas?: () => void) {
   // Replace all the params together: a jump, a new bot or a draft root belongs to one choice.
   const navigation = useNavigation();
   const previous = useNavigationState((stack) => previousChat(stack, parent));
-  const local = inPlace && !previous;
+  const local = !!closeCanvas || (inPlace && !previous);
   const choose = useCallback((params?: Choice) => {
     navigation.dispatch({ type: "REPLACE_PARAMS", payload: { params: params ? { ...params, inline: "1" } : {} } });
   }, [navigation]);
   const leave = useCallback(() => {
-    if (local) choose(parent ? { id: String(parent) } : undefined);
+    if (closeCanvas) closeCanvas();
+    else if (local) choose(parent ? { id: String(parent) } : undefined);
     else back();
-  }, [local, choose, parent]);
+  }, [local, choose, parent, closeCanvas]);
 
   // A choice made in place has no stack entry for Android Back or the iOS edge swipe.
   useEffect(() => {
@@ -91,13 +95,17 @@ export function Panes({ id, parent, home, inline, conversation }: {
   useEffect(() => {
     if (focused) setSaved({ list: preference("list"), thread: preference("thread") });
   }, [focused]);
-  const { list, chat, replies, listMax, threadMax } = columns(left, width - left - right, !!parent, { ...saved, ...drag }, fold);
+  const room = width - left - right;
+  const { open, close, viewer, resizing, editor, toggle } = useCanvasHost(home, left, room, fold, editing);
+  const layout = columns(left, room, !!parent, { ...saved, ...drag }, fold);
+  const { list, chat, replies, listMax, threadMax } = open ? { ...layout, list: undefined, replies: undefined, listMax: 0, threadMax: 0 } : layout;
   const controls = statusControls(fold, width, height, right);
-  const rail = list ?? (id === null ? chat : undefined);
+  const rail = open ? (id === null ? open.writing : undefined) : list ?? (id === null ? chat : undefined);
   // A chat always occupies the same slot, even when it becomes the parent.
   const chatId = parent ?? id;
-  const main = id !== null && (!parent || replies || editing === parent) ? chat : undefined;
-  const side = parent ? replies ?? (main ? undefined : chat) : undefined;
+  const primary = !parent || !!replies || editor === parent;
+  const main = id !== null && primary ? (open ? open.writing : chat) : undefined;
+  const side = parent && (!primary || replies) ? (open ? open.writing : replies ?? chat) : undefined;
   const viewing = main ? chatId ?? 0 : 0;
   const current = side ? id ?? 0 : 0;
   useEffect(() => {
@@ -120,8 +128,8 @@ export function Panes({ id, parent, home, inline, conversation }: {
   // On folding, an inline thread still belongs to this page. New chats use the phone stack.
   const split = !!list || (id !== null && width - left - right >= 2 * MIN) || (!!parent && inline);
   const inPlace = id !== null && (home || (!!parent && (inline || !!replies)));
-  const { choose, leave, edge } = useSelection(parent, inPlace, focused);
-  const gestures = useCompetingGestures(useDivider(bots), useDivider(thread), edge);
+  const { choose, leave, edge } = useSelection(parent, inPlace, focused, open ? close : undefined);
+  const gestures = useCompetingGestures(useDivider(bots), useDivider(thread), useDivider(viewer), edge);
   const over = (x: number, d: Divider) => d.max && Math.abs(x - d.x) <= 22;
   return (
     <GestureDetector gesture={gestures}>
@@ -132,23 +140,34 @@ export function Panes({ id, parent, home, inline, conversation }: {
         }}
         onPointerLeave={() => setHover(undefined)}
       >
-        <SideSearch.Provider value={!!controls}><Choose.Provider value={split ? choose : undefined}>
-          <Slot column={rail}><Home selected={list ? id ?? 0 : undefined} visible={!!rail} /></Slot>
-          {/* A thread opened with the keyboard already up misses the show event. */}
-          <KeyboardAvoidingView behavior="padding" style={s.fill} pointerEvents="box-none">
-            <View style={s.fill} pointerEvents="box-none">
-              <Slot column={main}>
-                <EditorFocus.Provider value={(on) => setEditing(on ? chatId : null)}>
-                  {id !== null && conversation(!!parent, !!main && attended, !parent ? leave : replies ? undefined : Keyboard.dismiss)}
-                </EditorFocus.Provider>
-              </Slot>
-              <Slot column={side}>{!!parent && conversation(false, !!side && attended, leave)}</Slot>
-            </View>
-          </KeyboardAvoidingView>
-        </Choose.Provider></SideSearch.Provider>
+        <SideSearch.Provider value={!!controls}>
+        <CanvasButton.Provider value={controls || open ? undefined : toggle}>
+          <Choose.Provider value={split ? choose : undefined}>
+            <Slot column={rail}><Home selected={list ? id ?? 0 : undefined} visible={!!rail} /></Slot>
+            {/* A thread opened with the keyboard already up misses the show event. */}
+            <KeyboardAvoidingView behavior="padding" style={s.fill} pointerEvents="box-none">
+              <View style={s.fill} pointerEvents="box-none">
+                <Slot column={main}>
+                  <EditorFocus.Provider value={(on) => setEditing(on ? chatId : null)}>
+                    {id !== null && conversation(!!parent, !!main && attended, open || !parent ? leave : replies ? undefined : Keyboard.dismiss)}
+                  </EditorFocus.Provider>
+                </Slot>
+                <Slot column={side}>{!!parent && conversation(false, !!side && attended, leave)}</Slot>
+              </View>
+            </KeyboardAvoidingView>
+          </Choose.Provider>
+        </CanvasButton.Provider>
+        </SideSearch.Provider>
+        {open && attended && (
+          <Pane.Provider value={open.canvas}>
+            <Canvas column={open.canvas} back={close} />
+          </Pane.Provider>
+        )}
+        <Handle divider={viewer} active={resizing} />
         {controls && focused && (
           <View style={[{ position: "absolute", width: 48, alignItems: "center", gap: 8 }, controls]}>
             {!!chatId && <Round icon={actionIcons.thread} label="Threads" onPress={() => router.push({ pathname: "/threads/[id]", params: { id: chatId } })} />}
+            <Round icon={kindIcons.widget} label="Canvas" onPress={toggle} />
             <Round icon={actionIcons.search} label="Search chats and widgets" onPress={openSearch} />
           </View>
         )}

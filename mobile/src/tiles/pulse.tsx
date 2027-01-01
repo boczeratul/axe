@@ -4,8 +4,10 @@ import { pulseRuntimes, pulseSchedules } from "@axe-os/client-core/pulse-lists";
 import type { PinSize } from "@axe-os/api-types";
 import type { TasksListSnapshot } from "@axe-os/data-hub";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { usePane } from "../pane";
+import { StyleSheet, View } from "react-native";
 import { useAttended, useNow, useSession, useView } from "../hooks";
+import { useFilter } from "../canvas/filters";
 import { rowsOf, type BlockContext } from "../item/blocks";
 import { Problem, Rows, Top, useSheet, type Row } from "../item/sheet";
 import { useWidgetData } from "../item/widget";
@@ -149,7 +151,7 @@ function EndWords({ end, side, width }: { end: PulseEnd; side: "left" | "right";
 }
 
 function FullGraph({ d, p, moving }: { d: PulseData; p: Pulse; moving: boolean }) {
-  const inner = useWindowDimensions().width - 2 * GUTTER;
+  const inner = usePane().width - 2 * GUTTER;
   const scale = useTileScale();
   const g = useMemo(() => pulseGraph(d, p, { few: 4, most: 8, nodes: 5 }), [d, p]);
   if (!g.bots.length && !g.nodes.length) return null;
@@ -187,7 +189,7 @@ export function PulseView() {
   const inSight = useAttended() && shown;
   const follow = useContext(Follow);
   const connected = useSession().conn.status === "connected";
-  const [bot, setBot] = useState("");
+  const [bot, setBot] = useFilter("pulseBot", "");
   const [visible, setVisible] = useState(true);
   const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: { key: string }[] }) => {
     setVisible(viewableItems.some((v) => v.key === "graph"));
@@ -198,7 +200,7 @@ export function PulseView() {
   const p = useMemo(() => pulseOf(d, bot), [d, bot]);
   const beat = useNow(inSight ? 30_000 : null);
   const now = useMemo(() => Math.max(beat, Date.now()), [beat, d]);
-  const act = useCallback((a: Action) => ("reload" in a ? session.hub.touch(a.reload, { force: true }) : "open" in a ? follow(a.open) : setBot(a.set.bot ?? "")), [follow]);
+  const act = useCallback((a: Action) => ("reload" in a ? session.hub.touch(a.reload, { force: true }) : "open" in a ? follow(a.open) : setBot(a.set.bot ?? "")), [follow, setBot]);
   const ctx = useMemo<BlockContext>(() => ({ typed: NONE, act, type: () => {} }), [act]);
   const rows = useMemo<Row[]>(
     () => [

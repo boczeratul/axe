@@ -1,3 +1,4 @@
+import { useFilter } from "../canvas/filters";
 /** Pulse's last two weeks. Each day has room for a finger and reads out its value. */
 import { plural, type PulseData } from "@axe-os/client-core";
 import { usd } from "@axe-os/client-core/cost";
@@ -18,10 +19,9 @@ const metrics = [
   { id: "you", label: "Attention" },
   { id: "runs", label: "Runs" },
 ] as const;
-type Metric = (typeof metrics)[number]["id"];
 
 export function Activity({ d, history, bot, now, inSight }: { d: PulseData; history: StatsHistorySnapshot | null; bot: string; now: number; inSight: boolean }) {
-  const [metric, select] = useState<Metric>("spend");
+  const [metric, select] = useFilter("pulseMetric", "spend");
   const today = dayKey(now);
   const midnight = new Date(`${today}T00:00:00`).getTime();
   const since = lastDays(midnight)[0]!.toISOString().replace(/\.\d+Z$/, "Z");

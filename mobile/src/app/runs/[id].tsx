@@ -4,6 +4,7 @@ import { chatTitle } from "@axe-os/client-core";
 import { useLocalSearchParams } from "expo-router";
 import { FlatList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinkMenu } from "../../canvas/actions";
 import { back } from "../../back";
 import { useNow, useSession, useView } from "../../hooks";
 import { RunRow, runTitle } from "../../item/run-row";
@@ -31,7 +32,7 @@ export default function RunsScreen() {
       <ConnNote conn={conn} onRetry={session.retry} />
       {runs.length ? (
         <View style={s.fill}>
-          <FlatList testID="runs" data={runs} keyExtractor={(r) => String(r.id)} renderItem={({ item }) => <RunRow run={item} title={runTitle(item, known, conn.principal)} now={now} inset={GUTTER} />} contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 16 }} />
+          <LinkMenu><FlatList testID="runs" data={runs} keyExtractor={(r) => String(r.id)} renderItem={({ item }) => <RunRow run={item} title={runTitle(item, known, conn.principal)} now={now} inset={GUTTER} />} contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 16 }} /></LinkMenu>
           <Fade />
         </View>
       ) : (

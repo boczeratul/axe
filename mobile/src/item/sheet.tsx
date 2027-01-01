@@ -6,6 +6,7 @@ import * as Clipboard from "expo-clipboard";
 import { createContext, useContext, useEffect, useState, type ReactElement, type ReactNode, type Ref } from "react";
 import { BackHandler, FlatList, Platform, Pressable, StyleSheet, View, type FlatListProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Target, useCanvasActions } from "../canvas/actions";
 import { usePins, useSession } from "../hooks";
 import { copyOf, type Item } from "../links";
 import { NEW_SIZE, pinOf } from "../pins";
@@ -72,7 +73,8 @@ export function Top({ item, icon, title, subtitle, failed = false, state, menu =
     const t = setTimeout(() => setSaid(null), 1500);
     return () => clearTimeout(t);
   }, [said]);
-  const items: MenuItem[] = [...pin, ...menu, ...(copy ? [{ label: copy.label, icon: actionIcons.copy, onPress: () => void Clipboard.setStringAsync(copy.text).then(() => setSaid({ words: "Copied", failed: false })) }] : [])];
+  const canvas = useCanvasActions(useContext(Target));
+  const items: MenuItem[] = [...pin, ...canvas, ...menu, ...(copy ? [{ label: copy.label, icon: actionIcons.copy, onPress: () => void Clipboard.setStringAsync(copy.text).then(() => setSaid({ words: "Copied", failed: false })) }] : [])];
   const line = said ?? (subtitle ? { words: subtitle, failed } : null);
   return (
     <View style={s.over}>

@@ -79,7 +79,7 @@ function Detail({ inbox, row, removed }: { inbox: Inbox; row: Todo; removed: boo
     <SafeAreaView style={{ flex: 1 }}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, width: "100%", maxWidth: 720, alignSelf: "center" }}>
         <Header title={bot} subtitle={row.kind} onBack={back} />
-        <ScrollView keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, padding: GUTTER }}>
+        <ScrollView style={{ flex: 1 }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, padding: GUTTER }}>
           {(removed || row.closed) && <T color="textTertiary">No longer waiting</T>}
           {row.question !== original?.text && <Markdown text={row.question} />}
           {row.details && <Markdown text={row.details} />}

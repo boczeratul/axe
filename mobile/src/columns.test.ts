@@ -27,7 +27,8 @@ test("Duo actions follow the right status items and hide on rotation or without 
   const fold = { x: 390, y: 0, width: 8, height: 610, statusEnd: 185, windowWidth: 830 };
   expect(statusControls(fold, 830, 610, 56)).toEqual({ top: 193, right: 4 });
   expect(statusControls(fold, 610, 830, 56)).toBeUndefined();
-  expect(statusControls(fold, 830, 290, 56)).toBeUndefined();
+  expect(statusControls(fold, 830, 340, 56)).toBeUndefined();
+  expect(statusControls(fold, 830, 341, 56)).toEqual({ top: 193, right: 4 });
   expect(statusControls(fold, 830, 610, 47)).toBeUndefined();
   expect(statusControls(undefined, 830, 610, 56)).toBeUndefined();
 });

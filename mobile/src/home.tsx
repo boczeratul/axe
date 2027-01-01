@@ -7,6 +7,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Com
 import { BackHandler, FlatList, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { heldMenu, useBots, useLiveRuns, useRights } from "./bots";
+import { CanvasButton } from "./canvas/actions";
 import { Connect } from "./connect";
 import { useAttended, useInlineThreads, useNotSent, useNow, usePins, useSession, useView } from "./hooks";
 import { Choose, SideSearch, usePane, useWindowControls } from "./pane";
@@ -218,6 +219,7 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
   const [past, setPast] = useState(false);
   const chatsAt = useRef(0);
   const [arranging, setArranging] = useState(false);
+  const canvas = useContext(CanvasButton);
   const [holding, setHolding] = useState(false);
   const some = !!pins?.length;
   useEffect(() => {
@@ -275,6 +277,14 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
     </Pressable>
   );
   const ground = [s.ground, { backgroundColor: Platform.OS === "android" ? theme.surface3 : theme.surface1, borderColor: theme.borderColor }];
+  const paneWidth = usePane().width;
+  const archiveAbove = !sideSearch && !!canvas && !selected && paneWidth < 2 * GUTTER + 2 * bar + 200;
+  const archiveButton = (
+    <Pressable accessibilityRole="button" accessibilityLabel="Archived" onPress={() => router.push("/archived")}
+      style={({ pressed }) => [s.canvas, archiveAbove ? s.plus : [ground, { width: bar, height: bar, borderRadius: bar / 2 }], pressed && s.pressed]}>
+      <Glyph icon={actionIcons.archive} size={22} color="textPrimary" />
+    </Pressable>
+  );
   const status = conn.status !== "connected" && <Dot color={dot} />;
   return (
     <SafeAreaView style={s.fill} edges={["top"]}>
@@ -308,6 +318,7 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
             {plus}
           </>
         )}
+        {archiveAbove && !arranging && archiveButton}
         {arranging && (
           <Pressable testID="arrange-done" accessibilityRole="button" onPress={() => setArranging(false)} style={({ pressed }) => [s.done, { backgroundColor: theme.surface3 }, pressed && s.pressed]}>
             <T weight="600" maxFontSizeMultiplier={1.4}>
@@ -349,7 +360,7 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
             ) : <TodoRow />
           }
           keyExtractor={(l) => l.key}
-          contentContainerStyle={[s.list, { paddingBottom: sideSearch ? under : bar + under + 24 }, !lines.length && s.grow, !!pins && s.listTop]}
+          contentContainerStyle={[s.list, { paddingBottom: bar + under + 24 }, !lines.length && s.grow, !!pins && s.listTop]}
           indicatorStyle={theme === colors.light ? "black" : "white"}
           renderItem={({ item: l }) => (
             <View pointerEvents={arranging ? "none" : "auto"} style={arranging && s.dimmed}>
@@ -377,19 +388,22 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
         />
         {/* It would lie over the first tile's x. */}
         {!arranging && <Fade />}
-        {!sideSearch && <View style={s.foot} pointerEvents="box-none">
+        <View style={s.foot} pointerEvents="box-none">
           {/* Rows fade out behind the bar: none shows below it. */}
           <Fade bottom size={bar + under + 24} solid={under + bar / 2} />
-          <View style={[s.tools, { marginBottom: under }]}>
-            <Pressable accessibilityRole="search" accessibilityLabel="Search" onPress={openSearch} style={({ pressed }) => [s.search, ground, { minHeight: bar, borderRadius: bar / 2 }, pressed && s.pressed]}>
+          <View pointerEvents="box-none" style={[s.tools, { marginBottom: under, justifyContent: "flex-end" }]}>
+            {!sideSearch && <Pressable accessibilityRole="search" accessibilityLabel="Search" onPress={openSearch} style={({ pressed }) => [s.search, ground, { minHeight: bar, borderRadius: bar / 2 }, pressed && s.pressed]}>
               <Glyph icon={actionIcons.search} size={20} color="textPrimary" />
               <T maxFontSizeMultiplier={1.6}>Search</T>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Archived" onPress={() => router.push("/archived")} style={({ pressed }) => [s.archive, ground, { width: bar, height: bar, borderRadius: bar / 2 }, pressed && s.pressed]}>
-              <Glyph icon={actionIcons.archive} size={22} color="textPrimary" />
-            </Pressable>
+            </Pressable>}
+            {canvas && !selected && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Canvas" onPress={canvas} style={({ pressed }) => [s.canvas, ground, { width: bar, height: bar, borderRadius: bar / 2 }, pressed && s.pressed]}>
+                <Glyph icon={kindIcons.widget} size={22} color="textPrimary" />
+              </Pressable>
+            )}
+            {!archiveAbove && archiveButton}
           </View>
-        </View>}
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -415,8 +429,8 @@ const s = StyleSheet.create({
   done: { minHeight: controlHeight.touch, borderRadius: 22, justifyContent: "center", paddingHorizontal: 18 },
   foot: { position: "absolute", left: 0, right: 0, bottom: 0 },
   ground: { borderWidth: Platform.OS === "android" ? 0 : StyleSheet.hairlineWidth, boxShadow: "0 6px 20px rgba(0, 0, 0, 0.08)" },
-  tools: { marginHorizontal: GUTTER, flexDirection: "row", gap: 12 },
-  archive: { alignItems: "center", justifyContent: "center" },
+  tools: { marginHorizontal: GUTTER, flexDirection: "row", gap: 10 },
+  canvas: { alignItems: "center", justifyContent: "center" },
   search: { flex: 1, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 22 },
   chat: { flexDirection: "row", alignItems: "stretch" },
   main: { flex: 1, flexDirection: "row", alignItems: "center", gap: GAP, paddingLeft: GUTTER, paddingRight: GUTTER, paddingVertical: 8 },

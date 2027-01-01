@@ -19,7 +19,7 @@ export function page(width: number, height: number, fold?: Fold) {
   return {};
 }
 
-export function columns(left: number, width: number, thread: boolean, saved: Split, fold?: Fold) {
+export function columns(left: number, width: number, thread: boolean, saved: Split, fold?: Fold, pairOnly = false) {
   const end = left + width;
   const divide = fold && fold.height > fold.width && fold.x < end && fold.x + fold.width > left;
   const before = divide ? fold.x - left : 0;
@@ -31,10 +31,10 @@ export function columns(left: number, width: number, thread: boolean, saved: Spl
   let threadMax = 0;
   if (divide && before >= MIN && after >= MIN) {
     // Keep the hinge between columns. Only a side with room for two can split again.
-    if (pair && (width < 1000 || after < 2 * MIN)) {
+    if (pair && (pairOnly || width < 1000 || after < 2 * MIN)) {
       replies = { left: end - after, width: after };
       width = before;
-      if (width >= 2 * MIN && end - left >= 1000) listMax = width - MIN;
+      if (!pairOnly && width >= 2 * MIN && end - left >= 1000) listMax = width - MIN;
     } else {
       list = { left, width: before };
       left = end - after;
@@ -45,7 +45,7 @@ export function columns(left: number, width: number, thread: boolean, saved: Spl
       width = Math.max(before, after);
       if (after > before) left = end - width;
     }
-    if (width >= 1000) listMax = width - (thread ? 2 : 1) * MIN;
+    if (!pairOnly && width >= 1000) listMax = width - (thread ? 2 : 1) * MIN;
   }
   if (listMax) {
     list = { left, width: limit(saved.list, listMax) };
@@ -65,5 +65,5 @@ export function columns(left: number, width: number, thread: boolean, saved: Spl
 export function statusControls(fold: Fold | undefined, width: number, height: number, right: number) {
   if (!fold?.statusEnd || fold.windowWidth !== width || right < 48) return;
   const top = fold.statusEnd + 8;
-  if (top + 104 <= height) return { top, right: (right - 48) / 2 };
+  if (top + 148 <= height) return { top, right: (right - 48) / 2 };
 }

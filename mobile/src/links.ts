@@ -194,7 +194,7 @@ export async function follow(target: string, inside?: { push: (target: string) =
 }
 
 /** What holding a link does where it stands: in a chat, what holding its message does. */
-export const Hold = createContext<((e: GestureResponderEvent) => void) | undefined>(undefined);
+export const Hold = createContext<((e: GestureResponderEvent, target?: string) => void) | undefined>(undefined);
 
 /** How a link opens from where it stands. */
 export const Follow = createContext<(target: string) => void>((target) => void follow(target));

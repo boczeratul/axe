@@ -2,6 +2,7 @@
 import { widgetOf, type DescribedWidget } from "@axe-os/client-core";
 import { useMemo, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { LinkMenu, Target } from "../canvas/actions";
 import { itemOf, type Item } from "../links";
 import { useTheme } from "../theme";
 import { OverviewView } from "../tiles/overviews";
@@ -49,7 +50,9 @@ export function Layer({ target, ...rest }: { target: string } & LayerProps) {
   const item = useMemo<Item>(() => itemOf(target) ?? { kind: "other", ref: target.slice(0, 200) }, [target]);
   return (
     <Over {...rest}>
-      <ItemView item={item} />
+      <Target.Provider value={target}>
+        <LinkMenu><ItemView item={item} /></LinkMenu>
+      </Target.Provider>
     </Over>
   );
 }

@@ -25,6 +25,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ClosedWebView, sha256, type Closed, type ClosedWebViewRef } from "../../modules/closed-web-view";
 import { bytesOf } from "../files-kept";
 import { useAttended, useView } from "../hooks";
+import { Viewing } from "../canvas/filters";
+import { usePane } from "../pane";
 import { Follow, type Item } from "../links";
 import { session } from "../session";
 import { useTheme } from "../theme";
@@ -261,7 +263,8 @@ export function StoreWidgetView({ item }: { item: Extract<Item, { kind: "store" 
   const { id } = item;
   const { shown, full } = useSheet();
   const inSight = useAttended() && shown;
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width } = usePane();
+  const { height, fontScale } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   const path = storeWidgetManifestPath(id);
   const spec = useMemo(() => ({ kind: "doc.detail", path }) as const, [path]);
@@ -269,6 +272,11 @@ export function StoreWidgetView({ item }: { item: Extract<Item, { kind: "store" 
   const listed = useView(useMemo(() => ({ kind: "docs.list", prefix: path }) as const, [path]), inSight);
   const maker = widgetMaker(useView(useMemo(() => ({ kind: "doc.log", path }) as const, [path]), inSight)?.versions ?? []);
   const gone = (listed?.status === "ready" && !listed.docs.some((d) => d.path === path)) || (doc?.status === "error" && listed?.status === "ready" && !listed.docs.length);
+
+  const target = useContext(Viewing)?.target;
+  useEffect(() => {
+    if (target && listed?.status === "ready") session.canvas.missing(target, gone);
+  }, [target, listed?.status, gone]);
 
   /** Each try loads the manifest the server has then, and the bundle that manifest names. */
   const [round, setRound] = useState(0);

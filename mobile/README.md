@@ -100,6 +100,28 @@ skipped. On a narrow phone a new choice still pushes a page.
 `modules/fold/` reports a reserved division on iOS 27.1 and later and a
 separating or occluding fold on Android. No divider moves over it.
 
+## Canvas
+
+The grid beside Search on Home and in a conversation opens Canvas. On Duo
+look for it below the status items, between Threads and Search. Choose a
+widget or search for a task, document or file. A link such as `run:task/77`
+works there too. Tap **+** for another tab. Back closes Canvas and leaves
+the tabs for next time. The server's pins above the chats stay as they are.
+
+Hold a link or a reference in a message, or tap **More** in an opened item.
+**New tab** leaves the current tab intact. **Open in pane** adds a second
+pane or replaces the selected one. Tap a pane to select it. Where two
+panes fit (644 points), drag their divider to resize them. In less space
+tap their names to switch. The × in a viewer closes that pane, the one in
+the tab bar closes the tab.
+
+Canvas takes a page on a phone and stands beside the conversation at 640
+points. It uses the same slots, edge swipe and dividers as the chat and
+thread. Its panes show the same links as the sheet (`src/item/view.tsx`).
+Only visible panes mount their viewers. The device keeps the links, selected
+pane, overview filters and widths in SecureStore for this connection.
+Disconnect removes them.
+
 ## Bots
 
 The home screen lists the bots. Holding one opens its menu; its page

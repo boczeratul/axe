@@ -2,10 +2,11 @@
 import type { TaskEvent, TaskRun } from "@axe-os/api-types";
 import { ago, classifyRunState, duration, epochMs, formatTaskStateLabel, fullDate, nodeTitleOf, runHintsFromEvents, taskNodeOf, taskTone, type RefTone } from "@axe-os/client-core";
 import { controlHeight, refIcons, stateIcons } from "@axe-os/tokens";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { useFilter } from "../canvas/filters";
 import { useNow, useView } from "../hooks";
-import { Follow, leads } from "../links";
+import { Follow, Hold, leads } from "../links";
 import type { Theme } from "../theme";
 import { Glyph, Mark } from "../ui/glyphs";
 import { Block, readMarkdown } from "../ui/markdown";
@@ -21,19 +22,19 @@ const TABS = [
   { id: "events", label: "Events" },
   { id: "runs", label: "Runs" },
 ] as const;
-type Tab = (typeof TABS)[number]["id"];
 
 const words = (key: string, text: string): Row => ({ key, el: () => <T color="textTertiary">{text}</T> });
 
 function RunRow({ run, model }: { run: TaskRun; model?: string }) {
   const follow = useContext(Follow);
+  const hold = useContext(Hold);
   const now = useNow(run.ended_at ? undefined : 1000);
   const state = classifyRunState(run);
   const from = epochMs(run.started_at);
   const took = from === undefined ? "" : duration(Math.max(0, (epochMs(run.ended_at) ?? now) - from));
   const tone = state.tone === "running" ? "accentBlue" : state.tone === "failed" ? "statusDanger" : "textTertiary";
   return (
-    <Pressable testID={`run-${run.id}`} accessibilityRole="button" onPress={() => follow(`run:task/${run.id}`)} style={({ pressed }) => [s.run, pressed && s.pressed]}>
+    <Pressable testID={`run-${run.id}`} accessibilityRole="button" onPress={() => follow(`run:task/${run.id}`)} onLongPress={(e) => hold?.(e, `run:task/${run.id}`)} style={({ pressed }) => [s.run, pressed && s.pressed]}>
       <View style={s.line}>
         {state.tone === "running" ? <Mark working size={15} color="textPrimary" /> : null}
         <T weight="500">Run #{run.id}</T>
@@ -58,6 +59,7 @@ function RunRow({ run, model }: { run: TaskRun; model?: string }) {
 
 function EventRow({ e, artifact }: { e: TaskEvent; artifact: boolean }) {
   const follow = useContext(Follow);
+  const hold = useContext(Hold);
   const body = e.body || e.kind;
   const opens = artifact && leads(body);
   return (
@@ -65,7 +67,7 @@ function EventRow({ e, artifact }: { e: TaskEvent; artifact: boolean }) {
       <T size="small" color="textTertiary">
         {artifact ? fullDate(e.at) : `${e.actor}  ${fullDate(e.at)}`}
       </T>
-      <T selectable={!opens} numberOfLines={artifact ? undefined : 12} accessibilityRole={opens ? "link" : undefined} onPress={opens ? () => follow(body) : undefined} style={opens && s.link}>
+      <T selectable={!opens} numberOfLines={artifact ? undefined : 12} accessibilityRole={opens ? "link" : undefined} onPress={opens ? () => follow(body) : undefined} onLongPress={opens ? (e) => hold?.(e, body) : undefined} style={opens && s.link}>
         {body}
       </T>
     </View>
@@ -74,7 +76,7 @@ function EventRow({ e, artifact }: { e: TaskEvent; artifact: boolean }) {
 
 export function TaskView({ id }: { id: number }) {
   const { shown } = useSheet();
-  const [tab, setTab] = useState<Tab>("spec");
+  const [tab, setTab] = useFilter("section", "spec");
   const spec = { kind: "task.detail", taskId: id } as const;
   const view = useView(spec, shown);
   const nodes = useView({ kind: "nodes.list" }, shown)?.nodes;

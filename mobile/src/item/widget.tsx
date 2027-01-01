@@ -3,6 +3,7 @@ import { WidgetReads, type Action, type DescribedWidget, type DescribedWidgetId,
 import type { ViewSnapshot, ViewSpec } from "@axe-os/data-hub";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo } from "react-native";
+import { useFilter } from "../canvas/filters";
 import { useAttended, useNow, useSession } from "../hooks";
 import { Follow } from "../links";
 import { session } from "../session";
@@ -46,9 +47,9 @@ const TYPING_MS = 200;
 
 /** The filters while the sheet is open: as they are, and as the blocks follow them (typed words after a pause). */
 function useFilters() {
-  const latest = useRef<Values>({});
-  const [typed, setTyped] = useState<Values>({});
-  const [followed, setFollowed] = useState<Values>({});
+  const [typed, setTyped] = useFilter("widget", {});
+  const latest = useRef(typed);
+  const [followed, setFollowed] = useState<Values>(typed);
   useEffect(() => {
     const t = setTimeout(() => setFollowed(typed), TYPING_MS);
     return () => clearTimeout(t);
@@ -57,7 +58,7 @@ function useFilters() {
     latest.current = { ...latest.current, ...patch };
     setTyped(latest.current);
     if (!typing) setFollowed(latest.current);
-  }, []);
+  }, [setTyped]);
   return { typed, followed, set };
 }
 

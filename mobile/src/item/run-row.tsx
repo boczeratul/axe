@@ -4,7 +4,7 @@ import { ago, chatTitle, contextLabel, displayThreadTitle, duration, OUTCOME_LAB
 import type { RunsListItem } from "@axe-os/data-hub";
 import { useContext } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Follow } from "../links";
+import { Follow, Hold } from "../links";
 import { Dot, Mark, useScale } from "../ui/glyphs";
 import { T } from "../ui/text";
 
@@ -18,6 +18,8 @@ export function runTitle(r: RunsListItem, chats: readonly Chat[], me: string): s
 export function RunRow({ run, title, now, inset = 0 }: { /** The margin at both sides, where the list has none. */ inset?: number; run: RunsListItem; title: string; now: number }) {
   const scale = useScale();
   const go = useContext(Follow);
+  const hold = useContext(Hold);
+  const target = `run:${run.source}/${run.id}`;
   const outcome = runOutcome(run);
   const failed = outcome === "failed";
   const took = duration(Math.max(0, (run.ended_at ? Date.parse(run.ended_at) : now) - Date.parse(run.started_at)));
@@ -25,7 +27,7 @@ export function RunRow({ run, title, now, inset = 0 }: { /** The margin at both 
   const doing = run.live ? run.current_activity : null;
   const time = ago(run.started_at, now);
   return (
-    <Pressable testID={`run-${run.id}`} accessibilityRole="button" accessibilityLabel={[title, words, doing, time].filter(Boolean).join(", ")} onPress={() => go(`run:${run.source}/${run.id}`)} style={({ pressed }) => [s.row, { paddingHorizontal: inset }, pressed && s.pressed]}>
+    <Pressable testID={`run-${run.id}`} accessibilityRole="button" accessibilityLabel={[title, words, doing, time].filter(Boolean).join(", ")} onPress={() => go(target)} onLongPress={(e) => hold?.(e, target)} style={({ pressed }) => [s.row, { paddingHorizontal: inset }, pressed && s.pressed]}>
       <View style={[s.lead, { width: 20 * scale }]}>{outcome === "running" ? <Mark working size={16} /> : <Dot color={failed ? "statusDanger" : "textTertiary"} size={7} />}</View>
       <View style={s.fill}>
         <T numberOfLines={scale > 1.3 ? 2 : 1}>{title}</T>

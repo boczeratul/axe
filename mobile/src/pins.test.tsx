@@ -174,14 +174,16 @@ test("a pin whose item is gone says so and can be taken off", async () => {
   await waitFor(() => expect(pinned()).toEqual([PULSE]));
 });
 
-test("a server without the list shows its chats alone", async () => {
+test("a server without pins still offers local Canvas tabs", async () => {
   server.pins = null;
   await home();
   expect(tiles()).toEqual([]);
   expect(screen.queryByTestId("pin-more")).toBeNull();
   await act(async () => router.push({ pathname: "/open", params: { to: "axe.fleet" } }));
   expect(await screen.findByRole("header", { name: "Fleet" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "More" }));
+  expect(screen.queryByRole("menuitem", { name: "Pin to home" })).toBeNull();
+  expect(screen.getByRole("menuitem", { name: "New tab" })).toBeTruthy();
 });
 
 test("the menu of a held tile: another size, and off", async () => {
@@ -423,7 +425,7 @@ describe("the Pin tile", () => {
     await press("Find a doc or widget…");
     // VoiceOver reads the placeholder of an empty box: that is its name then.
     expect(screen.getByTestId("find-input").props.placeholder).toBe("Find a doc or widget…");
-    expect(screen.getByTestId("find-input").props.accessibilityLabel).toBeUndefined();
+    expect(screen.getByTestId("find-input").props.accessibilityLabel).toBe(Platform.OS === "ios" ? undefined : "Find a doc or widget");
     await fireEvent.changeText(screen.getByTestId("find-input"), "rel");
     expect(screen.getByTestId("find-input").props.accessibilityLabel).toBe("Find a doc or widget");
     await rest();
