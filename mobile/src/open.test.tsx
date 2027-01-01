@@ -232,6 +232,7 @@ test("a stored page is closed off: no script, no bridge, no way out but a tapped
   expect(p.source.headers).toBeUndefined();
   expect(p.source.html).not.toContain(server.key);
   expect(p.source.html).toMatch(/^<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; [^"]*script-src 'none'">/);
+  expect(p.source.html.split('content="')[1].split('"')[0]).not.toContain(" http:");
   expect(p.source.html).not.toMatch(/http-equiv="refresh"[^>]*>(?<!<x-meta[^>]*>)|<base/);
 
   await later();

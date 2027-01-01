@@ -8,6 +8,7 @@
  */
 import { frameCsp } from "@axe-os/client-core";
 import { useContext, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { Follow } from "../links";
@@ -26,7 +27,9 @@ export function closedPage(html: string): string {
     // Renamed, not cut out: what is left on both sides of a cut can be a new tag.
     .replace(/<(\/?)(meta|base|form)(?=[\s/>])/gi, "<$1x-$2")
     .replace(/(<a\b[^>]*?\shref\s*=\s*["']?)(\/(?:d|tasks|b)\/)/gi, `$1${OWN}$2`);
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${frameCsp()}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">${body}`;
+  // Keep the stored-file viewer HTTPS-only on iOS even though the ordinary browser can visit HTTP pages.
+  const policy = Platform.OS === "ios" ? frameCsp().replaceAll(" http:", "") : frameCsp();
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">${body}`;
 }
 
 /** A tap says so on iOS; on Android a page that moves by itself comes long after the last touch. */

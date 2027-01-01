@@ -2,7 +2,7 @@
  * Shared types and pure security/routing helpers for the bundled `axe.browser`
  * canvas preset (Phase 2 — Main-managed isolated `WebContentsView`).
  */
-import { isBlobOrigin, typedWebUrl, validateWebUrl } from "@axe-os/client-core";
+import { browserLinks, isBlobOrigin, typedWebUrl, validateWebUrl } from "@axe-os/client-core";
 
 export type BrowserBounds = {
   x: number;
@@ -239,85 +239,10 @@ export function browserPartitionForProfile(profileId: string | null | undefined)
 }
 
 const parseUrl = (url: string) => new URL(url);
+export const { extractTunnelIdFromUrl, parseTunnelAuthRedirect, validateTunnelHandoffLocation, canonicalOrigin, isControlPlaneUrl, extractSafeLoginNext } = browserLinks(parseUrl);
 /** client-core's rules for a web address, with this platform's parser. */
 export const validateBrowserUrl = (raw: string) => validateWebUrl(raw, parseUrl);
 export const normalizeCmdkBrowserUrl = (raw: string) => typedWebUrl(raw, parseUrl);
-
-/**
- * Extracts a tunnel ID from a tunnel host URL (`t-<id>.<D>` or `t-<id>-<D>`),
- * when `serverHost` is known.
- */
-export function extractTunnelIdFromUrl(rawUrl: string, serverHost?: string): string | null {
-  if (!serverHost) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  const host = parsed.hostname.toLowerCase();
-  const baseHost = serverHost
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/.*$/, "")
-    .replace(/:\d+$/, "")
-    .toLowerCase();
-  if (!baseHost) return null;
-
-  // LAN style: t-<id>.<baseHost>
-  if (host.endsWith(`.${baseHost}`)) {
-    const prefix = host.slice(0, host.length - baseHost.length - 1);
-    const m = /^t-([a-z0-9][a-z0-9-]*)$/.exec(prefix);
-    if (m) return m[1];
-  }
-  // Cloud style: t-<id>-<baseHost>
-  if (host.endsWith(`-${baseHost}`)) {
-    const prefix = host.slice(0, host.length - baseHost.length - 1);
-    const m = /^t-([a-z0-9][a-z0-9-]*)$/.exec(prefix);
-    if (m) return m[1];
-  }
-  return null;
-}
-
-/**
- * Checks whether a navigation/redirect URL is the active axe server's tunnel
- * auth handoff route (`/tunnel/auth?tunnel=<id>&next=<path>`).
- */
-export function parseTunnelAuthRedirect(rawUrl: string, serverUrl: string): { tunnelId: string; next: string } | null {
-  if (!serverUrl) return null;
-  let target: URL;
-  let server: URL;
-  try {
-    target = new URL(rawUrl);
-    server = new URL(serverUrl);
-  } catch {
-    return null;
-  }
-  if (target.origin !== server.origin) return null;
-  if (target.pathname !== "/tunnel/auth") return null;
-  const tunnelId = target.searchParams.get("tunnel")?.trim() ?? "";
-  if (!tunnelId || !/^[a-z0-9][a-z0-9-]*$/i.test(tunnelId)) return null;
-  const next = target.searchParams.get("next") || "/";
-  return { tunnelId, next: next.startsWith("/") && !next.startsWith("//") ? next : "/" };
-}
-
-/**
- * Validates the `Location` returned by `GET /tunnel/auth?tunnel=<id>&next=<path>`.
- * Accepts either the reserved `/__axe_tunnel_auth` handoff path (private tunnel)
- * or a direct `t-<id>` host URL (public tunnel), always `http:`/`https:` without credentials.
- */
-export function validateTunnelHandoffLocation(location: string, expectedTunnelId: string): { ok: true; url: string } | { ok: false; reason: string } {
-  const checked = validateBrowserUrl(location);
-  if (!checked.ok) return checked;
-  const { parsed } = checked;
-  const host = parsed.hostname.toLowerCase();
-  const idLower = expectedTunnelId.toLowerCase();
-  const hostMatches = host.startsWith(`t-${idLower}.`) || host.startsWith(`t-${idLower}-`);
-  if (!hostMatches && parsed.pathname !== "/__axe_tunnel_auth") {
-    return { ok: false, reason: "Tunnel auth handoff redirected to unexpected host" };
-  }
-  return { ok: true, url: checked.url };
-}
 
 /**
  * Derives the tunnel URL (`t-<id>.<D>` or `t-<id>-<D>`) from the active server URL.
@@ -340,35 +265,6 @@ export function deriveTunnelUrl(tunnelId: string, serverUrl: string): string | n
 
 const CONTROL_PLANE_COOKIE_NAMES = new Set(["axe_read", "__Host-axe_read"]);
 
-/**
- * Returns the canonical `scheme://host[:port]` origin for an `http:` or `https:`
- * URL with no embedded credentials, or `null` otherwise.
- */
-export function canonicalOrigin(rawUrl: string | null | undefined): string | null {
-  if (!rawUrl) return null;
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  if (parsed.username || parsed.password) return null;
-  return parsed.origin;
-}
-
-/**
- * Returns `true` iff `rawUrl` matches the exact canonical origin (scheme + host + port)
- * of the active profile's Control Plane `serverUrl`.
- */
-export function isControlPlaneUrl(rawUrl: string | null | undefined, serverUrl: string | null | undefined): boolean {
-  const target = canonicalOrigin(rawUrl);
-  const server = canonicalOrigin(serverUrl);
-  return !!target && !!server && target === server;
-}
-
 /** Whether `rawUrl` is on the active server's host for files (client-core's app-link.ts). */
 export const isActiveServerBlobOrigin = (rawUrl: string | null | undefined, serverUrl: string | null | undefined): boolean =>
   !!rawUrl && !!serverUrl && isBlobOrigin(rawUrl, serverUrl, (url) => new URL(url));
@@ -384,30 +280,6 @@ export function isControlPlaneLoginUrl(rawUrl: string | null | undefined, server
   } catch {
     return false;
   }
-}
-
-/**
- * Extracts a safe relative `next` path from a Control Plane `/login?next=...` URL.
- * Rejects cross-origin, protocol-relative, backslash, or control-character targets.
- */
-export function extractSafeLoginNext(rawUrl: string): string {
-  try {
-    const parsed = new URL(rawUrl);
-    const next = parsed.searchParams.get("next");
-    if (
-      next &&
-      next.startsWith("/") &&
-      !next.startsWith("//") &&
-      !next.startsWith("/\\") &&
-      next.length <= 2048 &&
-      !/[\x00-\x1f\x7f]/.test(next)
-    ) {
-      return next;
-    }
-  } catch {
-    // Fallback to root.
-  }
-  return "/";
 }
 
 /**

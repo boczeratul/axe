@@ -14,9 +14,14 @@ import { StoreWidgetView } from "./store-widget";
 import { SheetContext, type Sheet } from "./sheet";
 import { TaskView } from "./task";
 import { WidgetView } from "./widget";
+import { WebViewItem } from "./web";
 
 function ItemView({ item }: { item: Item }) {
   switch (item.kind) {
+    case "portal":
+    case "web":
+    case "tunnel":
+      return <WebViewItem item={item} />;
     case "task":
       return <TaskView id={item.id} />;
     case "run":
