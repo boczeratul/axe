@@ -27,6 +27,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import { Alert, FlatList, Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { previousChat } from "../../back";
+import { MIN } from "../../columns";
 import { Panes } from "../../panes";
 import { Choose, SideSearch, ToggleThreads, type Choice } from "../../pane";
 import { act, useInlineThreads, useKeyboardShown, useNow, useSession, useStarting, useThreadMode, useUnsent, useView } from "../../hooks";
@@ -411,7 +412,8 @@ function Conversation({ params, attended, onBack, chatBack, box, onCreated }: Co
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardShown();
   // At the largest text sizes the box needs the room of the line above it.
-  const large = useWindowDimensions().fontScale >= 2;
+  const { width, fontScale } = useWindowDimensions();
+  const large = fontScale >= 2;
   const rootHeld = held !== null && held.m.id === root?.id;
 
   return (
@@ -426,6 +428,10 @@ function Conversation({ params, attended, onBack, chatBack, box, onCreated }: Co
             ref={list}
             testID="messages"
             inverted
+            // On wide screens every mounted Markdown row reflows on each split resize.
+            // Keep one viewport on either side ready before the first frame.
+            windowSize={width >= 2 * MIN ? 3 : undefined}
+            initialNumToRender={width >= 2 * MIN ? 6 : undefined}
             // On iPad a tap above the widening list can send it back to the latest message.
             scrollsToTop={!choose}
             data={lines}

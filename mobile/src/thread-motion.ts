@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, I18nManager } from "react-native";
+import { AccessibilityInfo, I18nManager } from "react-native";
+import { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import type { Column } from "./columns";
 
 export function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
@@ -21,10 +24,10 @@ export function useReducedMotion() {
 }
 
 // Navigation owns the destination. Keep the outgoing layer just for painting.
-// Restarting timing on the same native value preserves its position on reversal.
-export function useThreadLayer<T>(destination: T | undefined, geometry: string, reduced: boolean) {
+// Restarting timing on the same shared value preserves its position on reversal.
+export function useThreadLayer<T>(destination: T | undefined, geometry: string, reduced: boolean, width: number) {
   const [retained, retain] = useState(destination);
-  const [progress] = useState(() => new Animated.Value(destination === undefined ? 0 : 1, { useNativeDriver: true }));
+  const progress = useSharedValue(destination === undefined ? 0 : 1);
   const previous = useRef({ destination, geometry, reduced });
   const [moving, setMoving] = useState(false);
   useLayoutEffect(() => {
@@ -32,39 +35,46 @@ export function useThreadLayer<T>(destination: T | undefined, geometry: string, 
     previous.current = { destination, geometry, reduced };
     const toValue = destination === undefined ? 0 : 1;
     if (geometry !== last.geometry || reduced !== last.reduced || destination === last.destination) {
-      progress.setValue(toValue);
+      progress.value = toValue;
       retain(destination);
       setMoving(false);
       return;
     }
     if (destination !== undefined) retain(destination);
     setMoving(true);
-    const animation = Animated.timing(progress, {
-      toValue,
-      duration: reduced ? 120 : toValue ? 300 : 250,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-      isInteraction: false,
-    });
     let current = true;
-    animation.start(() => {
+    const finish = () => {
       if (!current) return;
       retain(destination);
       setMoving(false);
+    };
+    progress.value = withTiming(toValue, {
+      duration: reduced ? 120 : toValue ? 300 : 250,
+      easing: Easing.out(Easing.cubic),
+      // The preference already selects a short fade instead of a slide.
+      reduceMotion: ReduceMotion.Never,
+    }, (finished) => {
+      if (finished) scheduleOnRN(finish);
     });
     return () => {
       current = false;
-      animation.stop();
+      cancelAnimation(progress);
     };
   }, [destination, geometry, progress, reduced]);
 
-  function style(width: number) {
-    if (reduced) return { opacity: progress };
-    const translateX = progress.interpolate({
-      inputRange: [0, 1],
-      outputRange: [I18nManager.isRTL ? -width : width, 0],
-    });
-    return { transform: [{ translateX }] };
-  }
-  return { value: destination ?? retained, moving: moving || destination !== retained, style };
+  const rtl = I18nManager.isRTL;
+  const style = useAnimatedStyle(() => reduced
+    ? { opacity: progress.value, transform: [{ translateX: 0 }] }
+    : { opacity: 1, transform: [{ translateX: (rtl ? -width : width) * (1 - progress.value) }] });
+  return { value: destination ?? retained, moving: moving || destination !== retained, style, progress };
+}
+
+// A saved bots width can be clamped when a third pane appears. Interpolate
+// both ends so its extra space also reaches the chat on the same frame.
+export function chatFrame(from: Column, to: Column, progress: number) {
+  "worklet";
+  return {
+    start: from.left + (to.left - from.left) * progress,
+    width: from.width + (to.width - from.width) * progress,
+  };
 }

@@ -2,7 +2,8 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 import Storage from "expo-sqlite/kv-store";
-import { AccessibilityInfo, Animated, BackHandler, Dimensions } from "react-native";
+import { AccessibilityInfo, BackHandler, Dimensions, StyleSheet } from "react-native";
+import { cancelAnimation, withTiming } from "react-native-reanimated";
 import * as layout from "./columns";
 import { session } from "./session";
 import { findBox, getBox } from "./test/box";
@@ -407,33 +408,62 @@ test("Android Back takes a picked thread to the list, then to the chat", async (
   }
 });
 
+function chatWidth() {
+  let node = screen.getAllByTestId("messages")[0].parent;
+  while (node) {
+    const style = StyleSheet.flatten(node.props.style);
+    if (style?.position === "absolute" && style.start !== undefined) return style.width;
+    node = node.parent;
+  }
+  throw new Error("Missing chat slot");
+}
+
+test("picking a thread and going back leave the split width alone", async () => {
+  await resize(820);
+  await renderRouter("./src/app", { initialUrl: "/chat/2" });
+  await findBox("Message harbor", { timeout: 4000 });
+  expect(chatWidth()).toBe(820);
+  await fireEvent.press(screen.getByLabelText("harbor, 2 threads"));
+  await fireEvent.press(await screen.findByTestId("all-threads"));
+  expect(chatWidth()).toBe(410);
+  await fireEvent.press(await screen.findByTestId("thread-21"));
+  expect(chatWidth()).toBe(410);
+  await fireEvent.press(screen.getAllByTestId("back").at(-1)!);
+  expect(chatWidth()).toBe(410);
+  await fireEvent.press(screen.getAllByLabelText("Back").at(-1)!);
+  await waitFor(() => expect(chatWidth()).toBe(820));
+});
+
 test("Threads reverses on the same value, hides the outgoing list and settles on resize", async () => {
   const controls = jest.spyOn(layout, "statusControls").mockReturnValue({ top: 180, right: 4 });
-  const originalTiming = Animated.timing;
-  const timing = jest.spyOn(Animated, "timing").mockImplementation((value, config) => {
-    const animation = originalTiming(value, config);
-    if (config.isInteraction !== false) return animation;
-    return { ...animation, start: () => {} };
-  });
+  const timing = jest.mocked(withTiming);
+  const normal = timing.getMockImplementation()!;
+  timing.mockImplementation(() => 0.5 as never);
   try {
     await resize(820);
     await renderRouter("./src/app", { initialUrl: "/chat/2" });
     await findBox("Message harbor", { timeout: 4000 });
     const toggle = () => fireEvent.press(screen.getByLabelText(/^Threads(,|$)/));
-    const transitions = () => timing.mock.calls.filter(([, config]) => config.isInteraction === false && (config.duration === 300 || config.duration === 250));
     await toggle();
     const list = await screen.findByTestId("threads");
-    const [progress] = transitions().at(-1)!;
-    await act(() => { (progress as Animated.Value).setValue(0.5); });
+    expect(chatWidth()).toBe(615);
+    expect(timing).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 300 }), expect.any(Function));
     await toggle();
-    expect(transitions().at(-1)![0] === progress).toBe(true);
-    expect(transitions().at(-1)![1].toValue).toBe(0);
+    expect(chatWidth()).toBe(615);
+    expect(jest.mocked(cancelAnimation).mock.calls.at(-1)![0].value).toBe(0.5);
+    expect(timing).toHaveBeenLastCalledWith(0, expect.objectContaining({ duration: 250 }), expect.any(Function));
     expect(screen.queryByTestId("threads")).toBeNull();
     let slot = list.parent;
     while (slot && !slot.props.accessibilityElementsHidden) slot = slot.parent;
     expect(slot?.props).toMatchObject({ pointerEvents: "none", importantForAccessibility: "no-hide-descendants" });
     for (let i = 0; i < 5; i++) await toggle();
     expect(screen.getByTestId("threads") === list).toBe(true);
+    await resize(960);
+    expect(chatWidth()).toBe(480);
+    await toggle();
+    await resize(820);
+    expect(chatWidth()).toBe(820);
+    await toggle();
     await resize(390);
     expect(screen.queryByTestId("messages")).toBeNull();
     await toggle();
@@ -443,7 +473,7 @@ test("Threads reverses on the same value, hides the outgoing list and settles on
     expect(getBox("Message harbor")).toBeTruthy();
   } finally {
     controls.mockRestore();
-    timing.mockRestore();
+    timing.mockImplementation(normal);
   }
 });
 
@@ -513,7 +543,8 @@ test.each(["list", "pick", "pushed", "link"])("left Back clears the whole stack 
 test("changing Reduce Motion switches from a slide to a short fade", async () => {
   const added = jest.mocked(AccessibilityInfo.addEventListener);
   added.mockClear();
-  const timing = jest.spyOn(Animated, "timing");
+  const timing = jest.mocked(withTiming);
+  timing.mockClear();
   try {
     await resize(820);
     await renderRouter("./src/app", { initialUrl: "/chat/2" });
@@ -526,12 +557,12 @@ test("changing Reduce Motion switches from a slide to a short fade", async () =>
     await act(() => change(true));
     await fireEvent.press(screen.getByLabelText("harbor, 2 threads"));
     await fireEvent.press(await screen.findByTestId("all-threads"));
-    expect(timing.mock.calls.some(([, config]) => config.duration === 120 && config.toValue === 1)).toBe(true);
+    expect(timing.mock.calls.some(([to, config]) => config?.duration === 120 && to === 1)).toBe(true);
     await act(() => change(false));
     await fireEvent.press(screen.getAllByLabelText("Back")[1]);
-    expect(timing.mock.calls.some(([, config]) => config.duration === 250 && config.toValue === 0)).toBe(true);
+    expect(timing.mock.calls.some(([to, config]) => config?.duration === 250 && to === 0)).toBe(true);
   } finally {
-    timing.mockRestore();
+    timing.mockClear();
     added.mockClear();
   }
 });
