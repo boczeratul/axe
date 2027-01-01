@@ -183,7 +183,7 @@ export class Session {
       server = readServer(saved);
       // Keep the old profile usable for rollback until an explicit disconnect.
       if (saved === null && legacy) {
-        server = await importConnection(() => legacy.read(), (s) => SecureStore.setItemAsync(STORE, JSON.stringify(s), KEEP));
+        server = await importConnection(legacy.read.bind(legacy), (s) => SecureStore.setItemAsync(STORE, JSON.stringify(s), KEEP));
       }
     } catch {
       // A locked keychain must not cause an older connection to override a newer one.
