@@ -272,7 +272,9 @@ built, run `native-tests/web/run.sh /path/to/simulator.app`. It runs the
 Swift checks and a disposable simulator on a private loopback server. Set
 `RESULT` to an absolute .xcresult path to keep pictures. Set `DEVICE` to
 `iPhone-Duo` or `iPad-Pro-11-inch-M5-12GB` and `DETAILED=0` for the shorter
-walk that checks both pages in light and dark and disconnects.
+walk that checks both pages and disconnects. Run once for light mode and
+again with `DARK=1` and a new `RESULT` for dark mode. The test checks the
+toolbar’s actual appearance before it keeps each picture.
 
 ## Addresses
 

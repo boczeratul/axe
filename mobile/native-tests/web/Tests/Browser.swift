@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 @MainActor
@@ -23,7 +24,25 @@ final class Browser: XCTestCase {
     try await Task.sleep(for: .milliseconds(700))
   }
 
+  // The simulator can report the new appearance before UIKit redraws.
+  // Sample the native Reload button, independent of the site's own theme.
+  func showsDarkChrome() -> Bool? {
+    let screenshot = control("Reload").screenshot().image
+    guard let image = screenshot.cgImage else { return nil }
+    guard let bitmap = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8,
+      bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+    else { return nil }
+    bitmap.interpolationQuality = .high
+    bitmap.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    return bitmap.data.map { $0.load(as: UInt8.self) < 128 }
+  }
+
   func photos(_ name: String, dark: Bool) async throws {
+    for _ in 0..<40 {
+      if showsDarkChrome() == dark { break }
+      try await Task.sleep(for: .seconds(1))
+    }
+    XCTAssertEqual(showsDarkChrome(), dark)
     let duo: Bool
     if #available(iOS 27.1, *) { duo = device.hinge != nil } else { duo = false }
     for folded in duo ? [false, true] : [false] {
@@ -69,28 +88,19 @@ final class Browser: XCTestCase {
   func testPages() async throws {
     continueAfterFailure = false
     connect()
-    // Change appearance between launches. UIKit can keep the old appearance
-    // while the form sheet is presented.
-    for dark in [false, true] {
-      if dark {
-        app.terminate()
-        device.appearance = .dark
-        try await Task.sleep(for: .seconds(15))
-        app.launch()
-      }
-      server()
-      tap("Control Plane")
-      try await page("Map the coastal trail")
-      try await photos("Portal", dark: dark)
-      tap("Close")
-      tap("Back")
-      tap("Search")
-      tap("search-input")
-      control("search-input").typeText("http://127.0.0.1:" + env["OUTSIDE_PORT"]!)
-      tap("result-open-browser-url")
-      try await page("Public trail guide")
-      try await photos("Browser", dark: dark)
-    }
+    let dark = env["DARK"] == "1"
+    server()
+    tap("Control Plane")
+    try await page("Map the coastal trail")
+    try await photos("Portal", dark: dark)
+    tap("Close")
+    tap("Back")
+    tap("Search")
+    tap("search-input")
+    control("search-input").typeText("http://127.0.0.1:" + env["OUTSIDE_PORT"]!)
+    tap("result-open-browser-url")
+    try await page("Public trail guide")
+    try await photos("Browser", dark: dark)
     if env["DETAILED"] == "1" {
       for name in ["Go back", "Go forward", "Reload", "More", "Close"] {
         let frame = control(name).frame

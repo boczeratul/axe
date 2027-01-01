@@ -40,6 +40,12 @@ export TEST_RUNNER_FIXTURE_KEY=$(cat "$work/key") TEST_RUNNER_DETAILED="${DETAIL
 device=$(xcrun simctl create "web-$$" "com.apple.CoreSimulator.SimDeviceType.${DEVICE:-iPhone-18-Pro}" \
   "com.apple.CoreSimulator.SimRuntime.${RUNTIME:-iOS-27-3}")
 xcrun simctl bootstatus "$device" -b
+export TEST_RUNNER_DARK="${DARK:-0}"
+if [[ "$TEST_RUNNER_DARK" == 1 ]]; then
+  xcrun simctl ui "$device" appearance dark
+else
+  xcrun simctl ui "$device" appearance light
+fi
 xcrun simctl install "$device" "$app"
 cp -R Tests project.yml "$work"
 cd "$work"
