@@ -191,14 +191,14 @@ export default function ChatScreen({ home = false }: { home?: boolean }) {
       parent={parent}
       home={home}
       inline={!!params.inline}
-      conversation={(above, visible, onBack, picked) => (
-        <ConversationPane params={picked ? { id: String(picked), parent: String(parent ?? id) } : above ? { id: String(parent) } : params} attended={visible} onBack={onBack} />
+      conversation={(above, visible, onBack, picked, chatBack) => (
+        <ConversationPane params={picked ? { id: String(picked), parent: String(parent ?? id) } : above ? { id: String(parent) } : params} attended={visible} onBack={onBack} chatBack={chatBack} />
       )}
     />
   );
 }
 
-type ConversationProps = { params: Choice; attended: boolean; onBack?: () => void };
+type ConversationProps = { params: Choice; attended: boolean; onBack?: () => void; chatBack?: (() => void) | null };
 type Created = { id: number; box: Box };
 
 /** A different choice gets a fresh conversation. The first send only gives this one an id. */
@@ -209,7 +209,7 @@ function ConversationPane(props: ConversationProps) {
   return <Conversation key={box === created?.id ? created.box : box} {...props} box={box} onCreated={setCreated} />;
 }
 
-function Conversation({ params, attended, onBack, box, onCreated }: ConversationProps & { box: Box; onCreated: (chat: Created) => void }) {
+function Conversation({ params, attended, onBack, chatBack, box, onCreated }: ConversationProps & { box: Box; onCreated: (chat: Created) => void }) {
   const choose = useContext(Choose);
   const sideSearch = useContext(SideSearch);
   const newBot = params.bot ?? null;
@@ -417,7 +417,7 @@ function Conversation({ params, attended, onBack, box, onCreated }: Conversation
   return (
     <View style={[s.fill, { paddingTop: insets.top }]}>
       <View onLayout={(e) => setHeader(e.nativeEvent.layout.height)}>
-        <Header title={title} subtitle={subtitle} onBack={onBack} onTitle={owner ? () => setMenu(true) : newBot !== null ? () => openBot(newBot) : undefined} titleHint={owner ? "Threads, runs and settings" : "Settings"} onSearch={onBack && !sideSearch ? openSearch : undefined} />
+        <Header title={title} subtitle={subtitle} onBack={chatBack === undefined ? onBack : chatBack ?? undefined} onTitle={owner ? () => setMenu(true) : newBot !== null ? () => openBot(newBot) : undefined} titleHint={owner ? "Threads, runs and settings" : "Settings"} onSearch={onBack && !sideSearch ? openSearch : undefined} />
       </View>
       <ConnNote conn={conn} onRetry={session.retry} />
       {lines.length || root ? (

@@ -14,7 +14,7 @@ import { ConnNote, Fade, Notice, Round } from "./ui/parts";
 import { boxName } from "./ui/field";
 import { T } from "./ui/text";
 
-export function ThreadList({ id, onBack, onPick }: { id: number; onBack: () => void; onPick: (thread: number) => void }) {
+export function ThreadList({ id, onBack, onPick, inline }: { inline?: boolean; id: number; onBack: () => void; onPick: (thread: number) => void }) {
   const floating = useWindowControls();
   const theme = useTheme();
   const { conn } = useSession();
@@ -34,7 +34,7 @@ export function ThreadList({ id, onBack, onPick }: { id: number; onBack: () => v
   const count = pluralThreads(total) + (archived && put ? `, ${put} archived` : "");
   const says = loading ? "Loading threads…" : (error ?? noThreads(query));
   return (
-    <KeyboardAvoidingView behavior="padding" style={[s.fill, { paddingTop: insets.top }]}>
+    <KeyboardAvoidingView enabled={!inline} behavior="padding" style={[s.fill, { paddingTop: insets.top }]}>
       <View style={[s.header, floating && { paddingLeft: 24 + controlHeight.touch }]}>
         <Round icon={headerIcons.back} label="Back" onPress={onBack} />
         <Tile name={title} working={false} />

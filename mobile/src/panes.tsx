@@ -1,9 +1,9 @@
 import { actionIcons } from "@axe-os/tokens";
 import { useIsFocused, useNavigation } from "expo-router";
 import { useNavigationState } from "expo-router/react-navigation";
-import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { BackHandler, I18nManager, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
-import { GestureDetector, useCompetingGestures, usePanGesture } from "react-native-gesture-handler";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, BackHandler, I18nManager, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { back, previousChat } from "./back";
 import { columns, DEFAULT, MIN, page, statusControls, type Column, type Split } from "./columns";
@@ -13,20 +13,38 @@ import { useAttended, useView } from "./hooks";
 import { Choose, Division, EditorFocus, Pane, SideSearch, ToggleThreads, useRTLStatusBar, type Choice } from "./pane";
 import { openSearch } from "./search";
 import { session } from "./session";
+import { useReducedMotion, useThreadLayer } from "./thread-motion";
+import { useTheme } from "./theme";
 import { ThreadList } from "./thread-list";
 import { store } from "./store";
 import { Dot } from "./ui/glyphs";
 import { Round } from "./ui/parts";
 
 /** Keep lists and editors mounted once seen. In particular a resize never changes the route. */
-function Slot({ column, children }: { column?: Column; children: ReactNode }) {
+function Slot({ column, children, inactive, layer, aboveList }: {
+  column?: Column;
+  children: ReactNode;
+  inactive?: boolean;
+  layer?: ReturnType<typeof useThreadLayer>;
+  aboveList?: boolean;
+}) {
+  const theme = useTheme();
   const rtlStrip = useRTLStatusBar();
   const [seen, setSeen] = useState(false);
   if (column && !seen) setSeen(true);
   if (!seen && !column) return null;
   return (
     <Pane.Provider value={column}>
-      <View style={[s.slot, column && rtlStrip ? { end: column.left, width: column.width } : column ?? s.hidden]}>{children}</View>
+      <View
+        pointerEvents={inactive ? "none" : "auto"}
+        accessibilityElementsHidden={inactive}
+        importantForAccessibility={inactive ? "no-hide-descendants" : "auto"}
+        style={[s.slot, column && rtlStrip ? { end: column.left, width: column.width } : column ?? s.hidden, aboveList && s.front]}
+      >
+        <Animated.View style={[s.fill, { backgroundColor: theme.bg }, column && layer?.style(column.width)]}>
+          {children}
+        </Animated.View>
+      </View>
     </Pane.Provider>
   );
 }
@@ -36,8 +54,8 @@ function preference(name: keyof Split) {
   return Number.isFinite(n) && n > 0 && (name === "list" || n < 1) ? n : DEFAULT[name];
 }
 
-/** Each wide choice replaces the previous one. Back visits just its parent, then the list. */
-function useSelection(parent: number | null, inPlace: boolean, focused: boolean, dismiss?: () => void) {
+/** Each wide choice replaces the previous one. Reuse a parent already on the stack. */
+function useSelection(parent: number | null, inPlace: boolean, focused: boolean, dismiss?: (toChat: () => void) => void) {
   // Replace all the params together: a jump, a new bot or a draft root belongs to one choice.
   const navigation = useNavigation();
   const previous = useNavigationState((stack) => previousChat(stack, parent));
@@ -45,11 +63,14 @@ function useSelection(parent: number | null, inPlace: boolean, focused: boolean,
   const choose = useCallback((params?: Choice) => {
     navigation.dispatch({ type: "REPLACE_PARAMS", payload: { params: params ? { ...params, inline: "1" } : {} } });
   }, [navigation]);
+  const toChat = useCallback(() => {
+    if (previous || !inPlace) back();
+    else choose(parent ? { id: String(parent) } : undefined);
+  }, [previous, inPlace, choose, parent]);
   const leave = useCallback(() => {
-    if (dismiss) dismiss();
-    else if (local) choose(parent ? { id: String(parent) } : undefined);
-    else back();
-  }, [local, choose, parent, dismiss]);
+    if (dismiss) dismiss(toChat);
+    else toChat();
+  }, [toChat, dismiss]);
 
   // A choice made in place has no stack entry for Android Back or the iOS edge swipe.
   useEffect(() => {
@@ -73,17 +94,28 @@ function useSelection(parent: number | null, inPlace: boolean, focused: boolean,
       if (!canceled && (translationX > 80 || velocityX > 600)) leave();
     },
   });
-  return { choose, leave, edge };
+  const exit = useCallback(() => {
+    Keyboard.dismiss();
+    // Discard the whole conversation stack, including a parent pushed before unfolding.
+    navigation.dispatch({ type: "RESET", payload: { ...navigation.getState(), index: 0, routes: [{ name: "index" }] } });
+  }, [navigation]);
+  return { choose, toChat, leave, edge, exit };
 }
 
 function ThreadsButton({ id, showing, toggle }: { id: number; showing: boolean; toggle: () => void }) {
   const summary = useView({ kind: "chats.summary" });
   const unread = summary?.chats.find((chat) => chat.id === id)?.thread_summary?.unread ?? 0;
+  // Recognize each tap natively, even while React is mounting a long list.
+  // Round still handles accessibility activation and keyboard input.
+  const tap = useTapGesture({ disableReanimated: true, onActivate: toggle });
   return (
     <View>
       <Round icon={actionIcons.thread} label={unread ? `Threads, ${unread} unread` : "Threads"}
         expanded={showing} onPress={toggle} />
       {unread > 0 && <View pointerEvents="none" style={s.dot}><Dot color="accentBlue" size={7} /></View>}
+      <GestureDetector gesture={tap}>
+        <View accessible={false} style={StyleSheet.absoluteFill} />
+      </GestureDetector>
     </View>
   );
 }
@@ -93,7 +125,7 @@ export function Panes({ id, parent, home, inline, conversation }: {
   inline: boolean;
   id: number | null;
   parent: number | null;
-  conversation: (above: boolean, visible: boolean, onBack?: () => void, picked?: number) => ReactNode;
+  conversation: (above: boolean, visible: boolean, onBack?: () => void, picked?: number, chatBack?: (() => void) | null) => ReactNode;
 }) {
   const { width, height } = useWindowDimensions();
   const { left, right, bottom } = useSafeAreaInsets();
@@ -104,10 +136,6 @@ export function Panes({ id, parent, home, inline, conversation }: {
   const [browse, setBrowse] = useState<"list" | number>();
   const showing = browse === "list";
   const picked = typeof browse === "number" ? browse : undefined;
-  const dismiss = useCallback(() => {
-    Keyboard.dismiss();
-    setBrowse((value) => typeof value === "number" ? "list" : undefined);
-  }, []);
   const [editing, setEditing] = useState<number | null>(null);
   const [hover, setHover] = useState<keyof Split>();
   const [drag, setDrag] = useState<Partial<Split>>({});
@@ -115,19 +143,39 @@ export function Panes({ id, parent, home, inline, conversation }: {
   useEffect(() => {
     if (focused) setSaved({ list: preference("list"), thread: preference("thread") });
   }, [focused]);
-  const toggleThreads = useCallback(() => {
-    Keyboard.dismiss();
-    setBrowse((value) => value === "list" ? undefined : "list");
-  }, []);
-  const { list, chat, replies, listMax, threadMax } = columns(left, width - left - right, !!parent || !!browse, { ...saved, ...drag }, fold);
+  const room = width - left - right;
+  const chatId = parent ?? id;
+  const pair = columns(left, room, true, { ...saved, ...drag }, fold);
+  const wide = !!pair.replies;
+  const expanded = wide ? !!parent || !!browse : showing;
+  const routeThread = wide && parent && !browse ? "route" : undefined;
+  // Keep the original params (including a draft root) while its route is leaving.
+  const lastThread = useRef<typeof conversation | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (parent) lastThread.current = conversation;
+  }, [parent, conversation]);
+  const geometry = JSON.stringify([width, height, left, right, fold, saved, drag, chatId, focused]);
+  const reduced = useReducedMotion();
+  const sheet = useThreadLayer(browse || routeThread !== undefined ? true : undefined, geometry, reduced);
+  const detail = useThreadLayer<number | "route">(picked ?? routeThread, geometry, reduced);
+  const splitChat = !!parent || !!sheet.value;
+  const { list, chat, replies, listMax, threadMax } = splitChat ? pair : columns(left, room, false, { ...saved, ...drag }, fold);
   const rail = list ?? (id === null ? chat : undefined);
   // A chat always occupies the same slot, even when it becomes the parent.
-  const chatId = parent ?? id;
   const controls = statusControls(fold, width, height - bottom, right, !!chatId);
   const target = replies ?? chat;
   const primary = browse ? !!replies : !parent || !!replies || editing === parent;
   const main = id !== null && primary ? chat : undefined;
   const side = parent && (browse ? picked === id : !primary || replies) ? target : undefined;
+  // The sheet masks the wide chat until it arrives. Reflow Markdown once,
+  // with the trailing part covered, and expand underneath it before closing.
+  const expanding = replies && sheet.moving;
+  const paintedChat = expanding
+    ? columns(left, width - left - right, false, { ...saved, ...drag }, fold).chat
+    : main ?? (!parent && sheet.moving ? target : undefined);
+  const selected = detail.value;
+  const pickingSide = selected === "route" || (selected !== undefined && selected === id);
+  const paintedSide = side ?? (pickingSide || (parent && sheet.moving) ? target : undefined);
   const viewing = main ? chatId ?? 0 : 0;
   const current = side ? id ?? 0 : picked ?? 0;
   useEffect(() => {
@@ -148,14 +196,34 @@ export function Panes({ id, parent, home, inline, conversation }: {
   const thread: Divider = { label: "Thread width", x: replies?.left ?? 0, size: replies?.width ?? 0, max: threadMax, right: true, change: (n, keep) => change("thread", n, keep) };
 
   // On folding, an inline thread still belongs to this page. New chats use the phone stack.
-  const split = !!list || (id !== null && width - left - right >= 2 * MIN) || (!!parent && inline);
+  const split = !!list || (id !== null && room >= 2 * MIN) || (!!parent && inline);
   const inPlace = id !== null && (home || (!!parent && (inline || !!replies)));
-  const { choose: select, leave, edge } = useSelection(parent, inPlace, focused, browse ? dismiss : undefined);
+  const dismiss = useCallback((toChat: () => void) => {
+    Keyboard.dismiss();
+    if (wide && parent && showing) toChat();
+    setBrowse((value) => typeof value === "number" || (wide && parent && !value) ? "list" : undefined);
+  }, [wide, parent, showing]);
+  const pop = browse || (wide && parent) ? dismiss : undefined;
+  const { choose: select, leave, edge, toChat, exit } = useSelection(parent, inPlace, focused, pop);
+  const toggleThreads = useCallback(() => {
+    Keyboard.dismiss();
+    if (wide && parent) {
+      toChat();
+      setBrowse(undefined);
+    } else {
+      setBrowse((value) => (wide ? !!value : value === "list") ? undefined : "list");
+    }
+  }, [wide, parent, toChat]);
+  const allThreads = useCallback(() => {
+    Keyboard.dismiss();
+    setBrowse("list");
+  }, []);
+  const chatBack = wide ? (list ? null : exit) : undefined;
   const choose = useCallback((params: Choice) => {
     setBrowse(undefined);
     select(params);
   }, [select]);
-  const gestures = useCompetingGestures(useDivider(bots), useDivider(thread), edge);
+  const gestures = useCompetingGestures(useDivider(bots), useDivider(sheet.moving ? { ...thread, max: 0 } : thread), edge);
   const over = (x: number, d: Divider) => d.max && Math.abs(x - d.x) <= 22;
   return (
     <GestureDetector gesture={gestures}>
@@ -170,30 +238,43 @@ export function Panes({ id, parent, home, inline, conversation }: {
           <Choose.Provider value={split || browse ? choose : undefined}>
             <Slot column={rail}><Home selected={list ? id ?? 0 : undefined} visible={!!rail} /></Slot>
             {/* A thread opened with the keyboard already up misses the show event. */}
-            <ToggleThreads.Provider value={toggleThreads}>
+            <ToggleThreads.Provider value={allThreads}>
               <KeyboardAvoidingView behavior="padding" style={s.fill} pointerEvents="box-none">
                 <View style={s.fill} pointerEvents="box-none">
-                  <Slot column={main}>
+                  <Slot column={paintedChat} inactive={!main}>
                     <EditorFocus.Provider value={(on) => setEditing(on ? chatId : null)}>
-                      {id !== null && conversation(!!parent, !!main && attended, browse ? undefined : !parent ? leave : replies ? undefined : Keyboard.dismiss)}
+                      {id !== null && conversation(!!parent, !!main && attended, browse ? undefined : !parent ? leave : replies ? undefined : Keyboard.dismiss, undefined, chatBack)}
                     </EditorFocus.Provider>
                   </Slot>
-                  <Slot column={side}>{!!parent && conversation(false, !!side && attended, leave)}</Slot>
-                  {picked && picked !== id && <Slot column={target}>{conversation(false, attended, leave, picked)}</Slot>}
+                  <Slot column={paintedSide} inactive={!side} aboveList={pickingSide} layer={pickingSide ? detail : undefined}>
+                    {parent ? conversation(false, !!side && attended, leave) : pickingSide && lastThread.current?.(false, false, leave)}
+                  </Slot>
+                  {sheet.value && chatId && (browse || (sheet.moving && !pickingSide)) && (
+                    <Slot column={target} inactive={!showing} layer={sheet}>
+                      <ThreadList inline id={chatId} onBack={leave} onPick={(thread) => { Keyboard.dismiss(); setBrowse(thread); }} />
+                    </Slot>
+                  )}
+                  {typeof selected === "number" && selected !== id && (
+                    <Slot column={target} inactive={!picked} layer={detail}>
+                      {conversation(false, !!picked && !!target && attended, leave, selected)}
+                    </Slot>
+                  )}
                 </View>
               </KeyboardAvoidingView>
             </ToggleThreads.Provider>
-            {browse && chatId && <Slot column={showing ? target : undefined}><ThreadList id={chatId} onBack={leave} onPick={(thread) => { Keyboard.dismiss(); setBrowse(thread); }} /></Slot>}
           </Choose.Provider>
         </SideSearch.Provider>
         {controls && focused && (
           <View style={[s.controls, { top: controls.top }, I18nManager.isRTL ? { start: controls.right } : { end: controls.right }]}>
-            {!!chatId && <ThreadsButton id={chatId} showing={showing} toggle={toggleThreads} />}
+            {!!chatId && <ThreadsButton id={chatId} showing={expanded} toggle={toggleThreads} />}
             <Round icon={actionIcons.search} label="Search" onPress={openSearch} />
           </View>
         )}
         <Handle divider={bots} active={!!drag.list || hover === "list"} />
-        <Handle divider={thread} active={!!drag.thread || hover === "thread"} />
+        <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, replies && sheet.style(replies.width)]}
+          accessibilityElementsHidden={!parent && !browse} importantForAccessibility={!parent && !browse ? "no-hide-descendants" : "auto"}>
+          <Handle divider={thread} active={!!drag.thread || hover === "thread"} />
+        </Animated.View>
       </View>
     </GestureDetector>
   );
@@ -201,6 +282,7 @@ export function Panes({ id, parent, home, inline, conversation }: {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
+  front: { zIndex: 1 },
   slot: { position: "absolute", top: 0, bottom: 0, overflow: "hidden" },
   controls: { position: "absolute", gap: 8 },
   dot: { position: "absolute", top: 6, right: 6 },
