@@ -36,9 +36,10 @@ case $platform in
 esac
 # It remembers what is read and written, as a server does: each walk gets a new one.
 server=
+again=
 stop() { [ -z "$server" ] || { kill "$server" && wait "$server"; } 2> /dev/null || true; }
 photos=$(mktemp -d)
-trap 'stop; rm -rf "$photos"' EXIT
+trap 'stop; [ -z "$again" ] || kill "$again"; rm -rf "$photos"' EXIT
 serve() {
   stop
   node "$here/server.mjs" &
@@ -63,6 +64,9 @@ case $platform in
     # The phone's own localhost:8787 is the made-up server, as on a simulator;
     # each time the connection to the phone breaks off, this is gone with it.
     reach() { timeout 60 adb wait-for-device && adb reverse tcp:8787 tcp:8787 > /dev/null; }
+    # Also in the middle of a walk.
+    while sleep 5; do adb reverse tcp:8787 tcp:8787 > /dev/null 2>&1 || true; done &
+    again=$!
     # Under reduced motion the working mark keeps still. Maestro waits for a
     # still screen before each step.
     adb shell settings put global animator_duration_scale 0
