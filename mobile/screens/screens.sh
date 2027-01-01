@@ -141,7 +141,7 @@ control() {
 attach() { # <light|dark> [<name in the pictures>]
   local got=$out/arrived-${2:-$1}.json
   copy
-  walk attach.yaml "$1" "log-attach-${2:-$1}" 480 "${2:-$1}"
+  walk attach.yaml "$1" "log-attach-${2:-$1}" 900 "${2:-$1}"
   curl -fsS http://localhost:8787/arrived | tee "$got"
   { [ "$platform" = ios ] && [ "${2:-$1}" != light ]; } || grep -q '"kind":"file"' "$got" || return 1
   grep -q '"kind":"[jp]' "$got" && ! grep -q '"place":true' "$got"

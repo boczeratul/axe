@@ -38,8 +38,8 @@ appId: io.axeos.mobile.edge
 - runScript: { file: scene.js, env: { SCENE: "uploads-work" } }
 - tapOn: "Retry"
 - extendedWaitUntil: { notVisible: { id: "file-failed" }, timeout: 30000 }
-# A file from the phone's own file picker. A simulator's comes up blank now and
-# then, so an iPhone opens it in one walk only.
+# A file from the phone's own file picker. A simulator can take minutes to start
+# it, so an iPhone opens it in one walk only.
 - runFlow:
     when: { platform: Android }
     commands:
