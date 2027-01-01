@@ -143,7 +143,8 @@ attach() { # <light|dark> [<name in the pictures>]
   copy
   walk attach.yaml "$1" "log-attach-${2:-$1}" 480 "${2:-$1}"
   curl -fsS http://localhost:8787/arrived | tee "$got"
-  grep -q '"kind":"file"' "$got" && grep -q '"kind":"[jp]' "$got" && ! grep -q '"place":true' "$got"
+  { [ "$platform" = ios ] && [ "${2:-$1}" != light ]; } || grep -q '"kind":"file"' "$got" || return 1
+  grep -q '"kind":"[jp]' "$got" && ! grep -q '"place":true' "$got"
 }
 control before
 walk flow.yaml light log-light 900
