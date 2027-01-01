@@ -112,6 +112,14 @@ text stays in the box with one key, so trying again never makes a second thread
 (`src/writing.ts`). Where a thread can start, and the command, are Desktop's
 rules, in `packages/client-core/src/commands.ts`.
 
+## Hardware keyboard
+
+Command+Return on iPhone and iPad and Ctrl+Enter on Android press **Send** or
+**Save** in the focused message box. Return alone adds a line. The view around
+the box (`modules/send-command/`) checks for unfinished text from the input
+method and leaves it in place. The button and the shortcut share the action in
+`src/ui/composer.tsx`.
+
 ## Dictation
 
 The microphone in the message box writes down what is said, at the cursor, while

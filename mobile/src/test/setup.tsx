@@ -95,6 +95,9 @@ jest.mock("../../modules/dictation", () => {
   return { mic, speech };
 });
 
+// A test gives the focused field its hardware shortcut through the view around it.
+jest.mock("../../modules/send-command", () => ({ SendCommand: require("react-native").View }));
+
 // React Native's own stand-in for the text field lacks this one.
 require("react-native").TextInput.prototype.setSelection = jest.fn();
 

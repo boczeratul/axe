@@ -95,6 +95,14 @@ owner's `axe chat prune --apply` deletes them (`GET` and `DELETE
 /api/chats/empty-threads`, `iam.admin`). Group chats are disabled: a chat with two
 other members, or a third member, is a 400.
 
+## Send from a keyboard on the phone
+
+With the cursor in the message box, press **Command+Return** on iPhone or iPad
+or **Ctrl+Enter** on Android to send. This works in a chat, in a thread and
+when starting a thread. When you edit a sent message, the shortcut saves it.
+Return alone starts a new line. If you are choosing characters, finish that
+first, then press the shortcut.
+
 ## Dictate on the phone
 
 In the phone app, the microphone in the message box writes down what you say.
