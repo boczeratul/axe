@@ -20,7 +20,8 @@ export function useCanvasHost(home: boolean, left: number, room: number, fold: F
   const share = useSyncExternalStore(store.subscribe, () => store.get().width);
   const [drag, resize] = useState<number>();
   const showing = host.route === key || (home && host.route === "home");
-  const open = showing ? beside(left, room, fold, drag ?? share) : undefined;
+  const layout = beside(left, room, fold, drag ?? share);
+  const open = showing ? layout : undefined;
   // Taking focus in the picker can blur the editor. Keep its slot until Canvas closes.
   const [writing, setWriting] = useState<number | null>();
   if (showing && writing === undefined) setWriting(editing);
@@ -29,12 +30,12 @@ export function useCanvasHost(home: boolean, left: number, room: number, fold: F
   useEffect(() => { if (page) Keyboard.dismiss(); }, [page]);
 
   const viewer: Divider = {
-    label: "Canvas width", x: open?.canvas.left ?? 0, size: open?.canvas.width ?? 0, max: open?.max ?? 0, right: true,
+    label: "Canvas width", x: layout.canvas.left, size: layout.canvas.width, max: layout.max, right: true,
     change: (n, keep) => {
       const width = n === null ? undefined : n / room;
       resize(keep ? undefined : width);
       if (keep) store.set({ ...store.get(), width });
     },
   };
-  return { open, close, viewer, resizing: drag !== undefined, editor: showing ? writing : editing, toggle: showing ? close : () => store.show(key) };
+  return { layout, open, close, viewer, resizing: drag !== undefined, editor: showing ? writing : editing, toggle: showing ? close : () => store.show(key) };
 }

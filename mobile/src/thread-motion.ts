@@ -25,7 +25,7 @@ export function useReducedMotion() {
 
 // Navigation owns the destination. Keep the outgoing layer just for painting.
 // Restarting timing on the same shared value preserves its position on reversal.
-export function useThreadLayer<T>(destination: T | undefined, geometry: string, reduced: boolean, width: number) {
+export function usePaneLayer<T>(destination: T | undefined, geometry: string, reduced: boolean, width: number) {
   const [retained, retain] = useState(destination);
   const progress = useSharedValue(destination === undefined ? 0 : 1);
   const previous = useRef({ destination, geometry, reduced });

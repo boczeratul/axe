@@ -570,6 +570,33 @@ test("a cold chat link has Home underneath before Back", async () => {
   expect(app.getRouterState()!.routes[0].state!.routes.map(({ key }) => key)).toEqual([routes[0].key]);
 });
 
+test("Canvas covers a visible Threads column and reveals the same list on close", async () => {
+  const controls = jest.spyOn(layout, "statusControls").mockReturnValue({ top: 180, right: 4 });
+  try {
+    await resize(820);
+    await renderRouter("./src/app", { initialUrl: "/chat/2" });
+    const chat = await findBox("Message harbor", { timeout: 4000 });
+    const threads = () => fireEvent.press(screen.getByLabelText(/^Threads(,|$)/));
+    const canvas = () => fireEvent.press(screen.getByLabelText("Canvas"));
+    await threads();
+    const list = await screen.findByTestId("threads");
+    await canvas();
+    expect(screen.queryByTestId("threads")).toBeNull();
+    expect(chatWidth()).toBe(410);
+    expect(getBox("Message harbor") === chat).toBe(true);
+    await canvas();
+    expect(screen.getByTestId("threads") === list).toBe(true);
+    await threads();
+    await canvas();
+    await threads();
+    expect(screen.getByTestId("threads")).toBeTruthy();
+    await threads();
+    expect(chatWidth()).toBe(410);
+  } finally {
+    controls.mockRestore();
+  }
+});
+
 test("the thread divider rests above the routed thread at its leading edge", async () => {
   await resize(1200);
   await renderRouter("./src/app", { initialUrl: "/chat/21?parent=2" });
@@ -577,7 +604,7 @@ test("the thread divider rests above the routed thread at its leading edge", asy
   const handle = screen.getByRole("adjustable", { name: "Thread width" });
   const overlay = StyleSheet.flatten(handle.parent!.props.style);
   expect(overlay.transform).toEqual([{ translateX: 0 }]);
-  expect(overlay.zIndex).toBeGreaterThan(1);
+  expect(StyleSheet.flatten(handle.parent!.parent!.props.style).zIndex).toBeGreaterThan(1);
 });
 
 test("Canvas keeps animated ownership of chat bounds and paints an opaque page", async () => {
@@ -596,6 +623,52 @@ test("Canvas keeps animated ownership of chat bounds and paints an opaque page",
     expect([colors.light.bg, colors.dark.bg]).toContain(StyleSheet.flatten(picker!.props.style).backgroundColor);
   } finally {
     animated.mockRestore();
+  }
+});
+
+test.each([false, true])("Canvas reverses over the same chat and settles on fold, reduced motion %s", async (reduced) => {
+  const controls = jest.spyOn(layout, "statusControls").mockReturnValue({ top: 180, right: 4 });
+  const timing = jest.mocked(withTiming);
+  const normal = timing.getMockImplementation()!;
+  const rtl = I18nManager.isRTL;
+  I18nManager.isRTL = true;
+  try {
+    await resize(1200);
+    await renderRouter("./src/app", { initialUrl: "/chat/2" });
+    await findBox("Message harbor", { timeout: 4000 });
+    if (reduced) await act(() => {
+      for (const [event, listener] of jest.mocked(AccessibilityInfo.addEventListener).mock.calls) {
+        if (event === "reduceMotionChanged") (listener as (value: boolean) => void)(true);
+      }
+    });
+    const toggle = () => fireEvent.press(screen.getByLabelText("Canvas"));
+    expect(chatWidth()).toBe(860);
+    timing.mockImplementation(() => 0.5 as never);
+    await toggle();
+    const layer = screen.getByTestId("canvas-layer");
+    expect(StyleSheet.flatten(layer.props.style)).toMatchObject({
+      opacity: reduced ? 0.5 : 1, transform: [{ translateX: reduced ? 0 : -390 }],
+    });
+    expect(chatWidth()).toBe(reduced ? 420 : 640);
+    expect(timing).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: reduced ? 120 : 300 }), expect.any(Function));
+    await toggle();
+    expect(chatWidth()).toBe(reduced ? 860 : 640);
+    expect(layer.props).toMatchObject({ pointerEvents: "none", accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" });
+    expect(timing).toHaveBeenLastCalledWith(0, expect.objectContaining({ duration: reduced ? 120 : 250 }), expect.any(Function));
+    await toggle();
+    expect(screen.getByTestId("canvas-layer") === layer).toBe(true);
+    expect(jest.mocked(cancelAnimation).mock.calls.at(-1)![0].value).toBe(0.5);
+    await resize(390);
+    expect(StyleSheet.flatten(layer.props.style).transform[0].translateX).toBeCloseTo(0);
+    await toggle();
+    expect(chatWidth()).toBe(390);
+    await resize(820);
+    expect(screen.queryByTestId("canvas-layer", { includeHiddenElements: true })).toBeNull();
+    expect(chatWidth()).toBe(820);
+  } finally {
+    timing.mockImplementation(normal);
+    I18nManager.isRTL = rtl;
+    controls.mockRestore();
   }
 });
 

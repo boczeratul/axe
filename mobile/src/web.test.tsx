@@ -1,3 +1,4 @@
+import { withTiming } from "react-native-reanimated";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
@@ -192,4 +193,29 @@ test("a first-page browser back swipe hides Canvas and keeps the tab", async () 
   expect(screen.queryByTestId("canvas-back")).toBeNull();
   await tap("Canvas");
   expect((await page()).props.source.profile).toBe("profile");
+});
+
+test("Canvas tab changes do not replay the slide and a leaving web page retains its source", async () => {
+  await renderRouter("./src/app");
+  await tap("Canvas");
+  const timing = jest.mocked(withTiming);
+  const normal = timing.getMockImplementation()!;
+  timing.mockClear();
+  try {
+    await tap("Control Plane");
+    await page();
+    await tap("New tab");
+    await tap("Cost & Usage");
+    await fireEvent.press(await screen.findByRole("tab", { name: "Control Plane" }));
+    const browser = await page();
+    const source = browser.props.source;
+    expect(timing).not.toHaveBeenCalled();
+    timing.mockImplementation(() => 0.5 as never);
+    await act(() => browser.props.onLeaveCanvas());
+    expect(screen.queryByTestId("web-page")).toBeNull();
+    expect(screen.getByTestId("web-page", { includeHiddenElements: true }) === browser).toBe(true);
+    expect(browser.props.source === source).toBe(true);
+  } finally {
+    timing.mockImplementation(normal);
+  }
 });

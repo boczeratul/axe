@@ -8,7 +8,7 @@ import type { Column } from "../columns";
 import { Handle, useDivider, type Divider } from "../divider";
 import { Layer } from "../item/view";
 import { itemOf } from "../links";
-import { Pane, useRTLStatusBar, useWindowControls } from "../pane";
+import { Pane, useWindowControls } from "../pane";
 import { session } from "../session";
 import { useTheme } from "../theme";
 import { Glyph, plusIcon } from "../ui/glyphs";
@@ -129,7 +129,12 @@ function Contents({ tab, column }: { tab: Tab; column: Column }) {
 
 export function Canvas({ column, back }: { column: Column; back: () => void }) {
   const theme = useTheme();
-  const rtlStrip = useRTLStatusBar();
+  // Commit the moving page and its chrome before mounting a browser or widget.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const layout = useSyncExternalStore(store.subscribe, store.get);
   const { picking, route } = useSyncExternalStore(store.subscribe, store.showing);
   // Resolve saved targets only after the server is current. An obsolete link
@@ -143,14 +148,14 @@ export function Canvas({ column, back }: { column: Column; back: () => void }) {
   const floating = useWindowControls();
   if (invalid) return null;
   return (
-    <KeyboardAvoidingView behavior="padding" style={[s.pane, rtlStrip ? { end: column.left, width: column.width } : column, { paddingTop: top, backgroundColor: theme.bg }]}>
+    <KeyboardAvoidingView behavior="padding" style={[s.pane, { start: column.left, width: column.width, paddingTop: top, backgroundColor: theme.bg }]}>
       <View style={[s.fill, floating && { paddingTop: controlHeight.touch }]}>
         {picking || !tab ? (
           <Picker choose={(target) => store.show(route, target, true)} close={back} />
         ) : (
           <>
             <Bar layout={layout} back={back} />
-            <Contents tab={tab} column={column} />
+            {ready && <Contents tab={tab} column={column} />}
           </>
         )}
       </View>
