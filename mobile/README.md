@@ -234,8 +234,8 @@ offered on Desktop instead.
 A ref or link in a message opens in one sheet over the chat (`src/app/open.tsx`,
 `src/item/`): a task and its runs, a doc, a run, a picture or another file. A
 link inside it opens on top, with Back. `src/links.ts` decides what a link is,
-by Desktop's rules in `packages/client-core`; a web address opens in the
-system's browser sheet. A kind this version does not show says so and offers
+by Desktop's rules in `packages/client-core`; a web address opens in the app on iOS and
+in the system’s browser sheet on Android. A kind this version does not show says so and offers
 the link.
 
 A stored HTML page opens in a web view of its own (`src/item/page.tsx`). No
@@ -244,6 +244,35 @@ key. It may load styles, pictures, fonts and media over HTTP and HTTPS, as in
 Desktop (`packages/client-core/src/html-csp.ts`), and nothing else: no request,
 frame or form. It cannot go to another page; a link in it opens only when
 tapped. iOS also refuses plain HTTP there.
+
+## Control Plane and browser on iOS
+
+Choose **Control Plane** in Search or on the Server page. Links to routines,
+goals, services and settings share its sign-in. **More** → **Sign out** leaves
+chat connected. Tap **Sign in** to return. An expired session renews once
+before the app asks. Disconnect ends the session, even after relaunch. If
+the server is unreachable the phone can only clear its own copy.
+
+The portal and ordinary pages are items (`src/item/web.tsx`). Both have Back,
+Forward and Reload, and **Open in Safari** and **Share** under **More**. Each
+browser has a temporary WebKit store of its own and no script bridge. A tunnel
+gets its own browser after the phone checks the handoff. Sealed forms open in
+the system browser. Stored files use the app’s preview. Export on a document
+opens Files.
+
+Only the portal has a private URL scheme (`modules/axe-web/ios`). Native code
+exchanges the key for an HttpOnly cookie and keeps it in Keychain, including
+the previous app’s session and sign-out choice. It checks the scheme, host and
+effective port on every request, refuses redirects and never gives WebKit
+the key or the cookie. Desktop and mobile use the same portal and tunnel
+address rules in `packages/client-core/src/browser-links.ts`.
+
+On an Apple silicon Mac with Xcode, XcodeGen and an `axe` with its portal
+built, run `native-tests/web/run.sh /path/to/simulator.app`. It runs the
+Swift checks and a disposable simulator on a private loopback server. Set
+`RESULT` to an absolute .xcresult path to keep pictures. Set `DEVICE` to
+`iPhone-Duo` or `iPad-Pro-11-inch-M5-12GB` and `DETAILED=0` for the shorter
+walk that checks both pages in light and dark and disconnects.
 
 ## Addresses
 
