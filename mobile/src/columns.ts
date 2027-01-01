@@ -61,9 +61,16 @@ export function columns(left: number, width: number, thread: boolean, saved: Spl
   return { list, chat: { left, width }, replies, listMax, threadMax };
 }
 
-// Recheck the width: a rotation can reach React before the new reserved regions.
-export function statusControls(fold: Fold | undefined, width: number, height: number, right: number) {
-  if (!fold?.statusEnd || fold.windowWidth !== width || right < 48) return;
+export const STATUS_SIZE = 48;
+
+// UIKit reserves the whole strip, including its outer padding. On both Duo
+// displays the clock and ring sit 48 pt from the edge, even when an item widens.
+const STATUS_CENTER = 48;
+
+export function statusControls(fold: Fold | undefined, width: number, bottom: number, right: number, threads: boolean) {
+  if (!fold?.statusEnd || fold.windowWidth !== width || right < STATUS_SIZE) return;
   const top = fold.statusEnd + 8;
-  if (top + 148 <= height) return { top, right: (right - 48) / 2 };
+  const count = threads ? 3 : 2;
+  if (top + count * STATUS_SIZE + (count - 1) * 8 > bottom) return;
+  return { top, right: Math.min(STATUS_CENTER - STATUS_SIZE / 2, right - STATUS_SIZE) };
 }

@@ -4,30 +4,31 @@ import { Round } from "./ui/parts";
 import { router, useIsFocused, useNavigation } from "expo-router";
 import { useNavigationState } from "expo-router/react-navigation";
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { BackHandler, I18nManager, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, useCompetingGestures, usePanGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CanvasButton } from "./canvas/actions";
 import { Canvas } from "./canvas/canvas";
 import { useCanvasHost } from "./canvas/host";
 import { back, previousChat } from "./back";
-import { columns, DEFAULT, MIN, page, statusControls, type Column, type Split } from "./columns";
+import { columns, DEFAULT, MIN, page, statusControls, STATUS_SIZE, type Column, type Split } from "./columns";
 import { Handle, useDivider, type Divider } from "./divider";
 import { Home } from "./home";
 import { Dot } from "./ui/glyphs";
 import { useAttended, useView } from "./hooks";
-import { Choose, Division, EditorFocus, Pane, SideSearch, type Choice } from "./pane";
+import { Choose, Division, EditorFocus, Pane, SideSearch, useRTLStatusBar, type Choice } from "./pane";
 import { session } from "./session";
 import { store } from "./store";
 
 /** Keep lists and editors mounted once seen. In particular a resize never changes the route. */
 function Slot({ column, children }: { column?: Column; children: ReactNode }) {
+  const rtlStrip = useRTLStatusBar();
   const [seen, setSeen] = useState(false);
   if (column && !seen) setSeen(true);
   if (!seen && !column) return null;
   return (
     <Pane.Provider value={column}>
-      <View style={[s.slot, column ?? s.hidden]}>{children}</View>
+      <View style={[s.slot, column && rtlStrip ? { end: column.left, width: column.width } : column ?? s.hidden]}>{children}</View>
     </Pane.Provider>
   );
 }
@@ -82,7 +83,7 @@ function ThreadsButton({ id }: { id: number }) {
   const unread = summary?.chats.find((chat) => chat.id === id)?.thread_summary?.unread ?? 0;
   return (
     <View>
-      <Round icon={actionIcons.thread} label={unread ? `Threads, ${unread} unread` : "Threads"}
+      <Round size={STATUS_SIZE} icon={actionIcons.thread} label={unread ? `Threads, ${unread} unread` : "Threads"}
         onPress={() => router.push({ pathname: "/threads/[id]", params: { id } })} />
       {unread > 0 && <View pointerEvents="none" style={{ position: "absolute", top: 6, right: 6 }}><Dot color="accentBlue" size={7} /></View>}
     </View>
@@ -97,7 +98,7 @@ export function Panes({ id, parent, home, inline, conversation }: {
   conversation: (above: boolean, visible: boolean, onBack?: () => void) => ReactNode;
 }) {
   const { width, height } = useWindowDimensions();
-  const { left, right } = useSafeAreaInsets();
+  const { left, right, bottom } = useSafeAreaInsets();
   const fold = useContext(Division);
   const focused = useIsFocused();
   const attended = useAttended() && focused;
@@ -112,10 +113,10 @@ export function Panes({ id, parent, home, inline, conversation }: {
   const { open, close, viewer, resizing, editor, toggle } = useCanvasHost(home, left, room, fold, editing);
   const layout = columns(left, room, !!parent, { ...saved, ...drag }, fold);
   const { list, chat, replies, listMax, threadMax } = open ? { ...layout, list: undefined, replies: undefined, listMax: 0, threadMax: 0 } : layout;
-  const controls = statusControls(fold, width, height, right);
   const rail = open ? (id === null ? open.writing : undefined) : list ?? (id === null ? chat : undefined);
   // A chat always occupies the same slot, even when it becomes the parent.
   const chatId = parent ?? id;
+  const controls = statusControls(fold, width, height - bottom, right, !!chatId);
   const primary = !parent || !!replies || editor === parent;
   const main = id !== null && primary ? (open ? open.writing : chat) : undefined;
   const side = parent && (!primary || replies) ? (open ? open.writing : replies ?? chat) : undefined;
@@ -178,10 +179,10 @@ export function Panes({ id, parent, home, inline, conversation }: {
         )}
         <Handle divider={viewer} active={resizing} />
         {controls && focused && (
-          <View style={[{ position: "absolute", width: 48, alignItems: "center", gap: 8 }, controls]}>
+          <View style={[{ position: "absolute", gap: 8, top: controls.top }, I18nManager.isRTL ? { start: controls.right } : { end: controls.right }]}>
             {!!chatId && <ThreadsButton id={chatId} />}
-            <Round icon={kindIcons.widget} label="Canvas" onPress={toggle} />
-            <Round icon={actionIcons.search} label="Search chats and widgets" onPress={openSearch} />
+            <Round size={STATUS_SIZE} icon={kindIcons.widget} label="Canvas" onPress={toggle} />
+            <Round size={STATUS_SIZE} icon={actionIcons.search} label="Search chats and widgets" onPress={openSearch} />
           </View>
         )}
         <Handle divider={bots} active={!!drag.list || hover === "list"} />
