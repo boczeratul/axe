@@ -19,6 +19,7 @@ import {
   since,
   type TaskGroups,
 } from "@axe-os/client-core";
+import { withoutHints } from "@axe-os/client-core/node-manage";
 import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import type { NodeSeries, NodeSummary, RoutineSummary, RuntimeReport, ServiceSummary, TaskSummary } from "@axe-os/api-types";
 import { serviceFailing, serviceState, type NodeMetricsSnapshot, type RoutinesListSnapshot, type ServicesListSnapshot } from "@axe-os/data-hub";
@@ -26,7 +27,7 @@ import { TaskDot } from "@axe-os/ui";
 import { useFindFold } from "../../find/folds";
 import { loadOf, type PulseData } from "./pulse-data";
 import { count, Empty, Heatmap, hourLabel, hourTotals, Meter, MoreList, shortDay, StackedDays, usd } from "./pulse-parts";
-import { DAYS, doneByDay, heatOf, spendByDay, stackDays, sum, type Lens } from "./pulse-stats";
+import { DAYS, doneByDay, heatOf, spendByDay, stackDays, sum, type Lens } from "@axe-os/client-core/pulse-stats";
 import { requestRuntimes } from "../../settings-request";
 import styles from "./pulse-preset.module.css";
 
@@ -514,6 +515,7 @@ function serviceRow(s: ServiceSummary, nodes: readonly NodeSummary[], nodesReady
       ["Schedule", s.schedule],
       ["Node", node && nodeName(nodes, placeOf(nodes, nodesReady, node) ?? node)],
       ["State", state],
+      ["Waits", s.waiting && withoutHints(s.waiting)],
       ["Started", clock(time(status.started_at))],
       ["Finished", clock(time(status.finished_at))],
       ["Last exit", status.last_exit],

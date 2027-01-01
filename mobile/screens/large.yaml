@@ -5,6 +5,7 @@ appId: io.axeos.mobile.edge
 - launchApp
 - extendedWaitUntil: { visible: "Search", timeout: 60000 }
 - extendedWaitUntil: { visible: { id: "pin-widget:axe.pulse" }, timeout: 15000 }
+- runFlow: { file: doc.yaml, env: { MODE: large } }
 - takeScreenshot: 29-chats-large
 - runFlow:
     file: archived.yaml
@@ -106,12 +107,14 @@ appId: io.axeos.mobile.edge
 - tapOn: "Back|Close search"
 - tapOn: { id: "pin-widget:axe.pulse" }
 - extendedWaitUntil: { visible: { id: "tab-widget:axe.pulse" }, timeout: 10000 }
+- runFlow: { file: pulse.yaml, env: { MODE: "large" } }
 - repeat: { times: 4, commands: [{ swipe: { start: "85%,93%", end: "15%,93%", duration: 400 } }] }
 - tapOn: { id: "tab-widget:calendar-load" }
 - extendedWaitUntil: { visible: "Bookings opened per hour, today", timeout: 150000 }
 - extendedWaitUntil: { notVisible: { id: "store-widget-loading" }, timeout: 15000 }
 - takeScreenshot: 21-widget-pin-large
 - tapOn: "Close"
+- runFlow: { file: overviews.yaml, env: { SIZE: "large" } }
 - runScript: { file: scene.js, env: { SCENE: "tiles" } }
 - extendedWaitUntil: { visible: "Services, .*payments.*", timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 5000 }

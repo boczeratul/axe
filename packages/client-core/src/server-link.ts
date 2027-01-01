@@ -17,6 +17,7 @@
  * bumps the epoch: anything the old socket or old requests still deliver is
  * dropped.
  */
+import type { DocCommentWrite, DocCommentResult } from "./doc-comments";
 import {
   botsFrom,
   nodesFrom,
@@ -29,7 +30,9 @@ import {
   type BotView,
   type FormState,
   type FormSubmitted,
+  type Ask,
   type Goal,
+  type GoalEvent,
   type StatsData,
   type StatsQuery,
   type Tunnel,
@@ -85,6 +88,7 @@ import {
   type NodeMetricsQuery,
   type RunKey,
   type RunsQuery,
+  type AsksQuery,
   type GoalsQuery,
   type RoutinesQuery,
   type ServicesQuery,
@@ -872,6 +876,19 @@ export class ServerLink<R extends LinkReply = LinkReply, B = string> {
     return r.ok ? { ok: true, value: runtimesFrom(r.value) } : r;
   }
 
+  /** Escalations and cards in a window (the server's default is 7 days). */
+  async listAsks(q?: AsksQuery, signal?: AbortSignal): Promise<Result<Ask[]>> {
+    const at = query([["since", q?.since || undefined], ["unrated", q?.unrated ? 1 : undefined], ["bot", q?.bot || undefined], ["label", q?.label || undefined]]);
+    const r = await this.request<unknown>("GET", `/api/asks${at}`, undefined, signal);
+    return r.ok ? { ok: true, value: Array.isArray(r.value) ? (r.value as Ask[]) : [] } : r;
+  }
+
+  /** The latest entries in a goal's trajectory, newest first. */
+  async goalProgress(name: string, signal: AbortSignal): Promise<Result<GoalEvent[]>> {
+    const r = await this.request<GoalEvent[]>("GET", `/api/goals/${encodeURIComponent(name)}/events?trajectory=1&limit=10`, undefined, signal);
+    return r.ok ? { ok: true, value: Array.isArray(r.value) ? r.value.reverse() : [] } : r;
+  }
+
   /** `GET /api/goals`: goals with their bots and budget (`?state=`, `?bot=`, `?label=`). */
   async listGoals(q?: GoalsQuery, signal?: AbortSignal): Promise<Result<Goal[]>> {
     const r = await this.request<unknown>("GET", `/api/goals${query([["state", q?.state || undefined], ["bot", q?.bot || undefined], ["label", q?.label || undefined]])}`, undefined, signal);
@@ -944,6 +961,37 @@ export class ServerLink<R extends LinkReply = LinkReply, B = string> {
   async getDocLog(path: string, signal?: AbortSignal): Promise<Result<DocVersion[]>> {
     const r = await this.request<unknown>("GET", `/api/docs/log${query([["path", path]])}`, undefined, signal);
     return r.ok ? { ok: true, value: Array.isArray(r.value) ? (r.value as DocVersion[]) : [] } : r;
+  }
+
+  docComment(write: DocCommentWrite): Promise<Result<DocCommentResult>> {
+    const url = "/api/docs/comments";
+    switch (write.op) {
+      case "ask":
+        return this.request("POST", `/api/bots/${encodeURIComponent(write.bot)}/wakes`, {
+          now: true, note: write.note, client: this.deps.client, client_version: this.deps.clientVersion || undefined,
+        });
+      case "add":
+        return this.request("POST", url, {
+          path: write.path, version: write.version, body: write.body,
+          kind: write.anchor ? "line" : "general", anchor: write.anchor ?? {},
+        });
+      case "delete":
+        return this.request("DELETE", `${url}/${write.id}`, { reply: write.reply });
+      default:
+        return this.request("POST", `${url}/${write.id}/${write.op}`, write.op === "reply" ? { body: write.body } : {});
+    }
+  }
+
+  async getDocComments(path: string, version?: string, signal?: AbortSignal): Promise<Result<import("@axe-os/api-types").DocCommentList>> {
+    const p = query([["path", path], ["state", "all"], ["version", version || undefined]]);
+    const r = await this.request<unknown>("GET", `/api/docs/comments${p}`, undefined, signal);
+    if (!r.ok) return r;
+    const v = r.value as { comments?: unknown; version?: unknown } | unknown[];
+    if (Array.isArray(v)) {
+      return { ok: true, value: { comments: v as import("@axe-os/api-types").DocComment[], version } };
+    }
+    const comments = Array.isArray(v?.comments) ? (v.comments as import("@axe-os/api-types").DocComment[]) : [];
+    return { ok: true, value: { comments, version: typeof v?.version === "string" ? v.version : version } };
   }
 
   async getBlobMeta(sha256: string, signal?: AbortSignal): Promise<Result<BlobMeta>> {

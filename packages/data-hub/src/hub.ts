@@ -337,6 +337,7 @@ type CanvasViewSlice = {
   data: unknown;
   status: ViewStatus;
   error: string | null;
+  errorStatus?: number;
   /** The last answer was 403 or 404. */
   refused?: boolean;
   updatedAt: number;
@@ -4224,6 +4225,7 @@ export class AxeDataHub {
           status: slice?.status ?? "idle",
           tasks,
           total,
+          ...(slice?.errorStatus !== undefined ? { errorStatus: slice.errorStatus } : {}),
           error: slice?.error ?? null,
         };
         return snap;
@@ -4244,6 +4246,7 @@ export class AxeDataHub {
           ...spec,
           status: slice?.status ?? "idle",
           asks: sortAsks((slice?.data as AsksListSnapshot["asks"]) ?? [], spec),
+          ...(slice?.errorStatus !== undefined ? { errorStatus: slice.errorStatus } : {}),
           error: slice?.error ?? null,
         };
         return snap;
@@ -4324,6 +4327,7 @@ export class AxeDataHub {
           ...spec,
           status: slice?.status ?? "idle",
           goals: sortGoals((slice?.data as GoalsListSnapshot["goals"]) ?? []),
+          ...(slice?.errorStatus !== undefined ? { errorStatus: slice.errorStatus } : {}),
           error: slice?.error ?? null,
         };
         return snap;
@@ -4379,6 +4383,7 @@ export class AxeDataHub {
           ...(spec.stepDays !== undefined ? { stepDays: spec.stepDays } : {}),
           status: slice?.status ?? "idle",
           data: (slice?.data as StatsCostSnapshot["data"]) ?? null,
+          ...(slice?.errorStatus !== undefined ? { errorStatus: slice.errorStatus } : {}),
           error: slice?.error ?? null,
         };
         return snap;
@@ -5057,6 +5062,7 @@ export class AxeDataHub {
       const res = await call;
       if (this.disposed || epoch !== this.epoch || slice.inFlight?.controller !== controller) return;
       const loadedAt = this.settle(slice, controller, () => this.fetchCanvasView(spec, false));
+      slice.errorStatus = res.ok ? undefined : res.status;
       if (res.ok) {
         slice.data = res.value;
         slice.status = "ready";

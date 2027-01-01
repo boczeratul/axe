@@ -3,9 +3,10 @@ import { isReadOnly, isThread, type Chat } from "@axe-os/api-types";
 import { ACTION_WORDS, ago, allThreadsLabel, botInitials, botState, chatTitle, displayThreadTitle } from "@axe-os/client-core";
 import { actionIcons, controlHeight } from "@axe-os/tokens";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useCallback, useContext, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { act, useSession } from "./hooks";
+import { Choose } from "./pane";
 import { GUTTER, useTheme } from "./theme";
 import { Dot, Glyph, Mark, useScale } from "./ui/glyphs";
 import { Menu, MenuItem } from "./ui/menu";
@@ -17,6 +18,16 @@ export const GAP = 12;
 export const MOST = 1.55;
 
 export const openChat = (id: number, parent?: number | null) => router.push({ pathname: "/chat/[id]", params: parent ? { id, parent } : { id } });
+
+/** In the title of a thread, switching threads replaces it on the phone stack. */
+export function useOpenThread(parent: number, replace = false) {
+  const choose = useContext(Choose);
+  return useCallback((id: number) => {
+    if (choose) choose({ id: String(id), parent: String(parent) });
+    else if (replace) router.replace({ pathname: "/chat/[id]", params: { id, parent } });
+    else openChat(id, parent);
+  }, [choose, parent, replace]);
+}
 
 /** The chat with a bot that has none yet: empty, and made with its first message. */
 export const openNewChat = (bot: string) => router.push({ pathname: "/chat/[id]", params: { id: "new", bot } });
@@ -67,7 +78,8 @@ export function ThreadActions({ chat, onProblem }: { chat: Chat; onProblem: (pro
 }
 
 /** `inset`: the room before its name, where the dot of an unread one sits. */
-export function ThreadRow({ t, now, inset = GUTTER, manage = false, context, onPress }: { t: Chat; now: number; inset?: number; manage?: boolean; /** In Archived, the chat it belongs to. */ context?: string; onPress: () => void }) {
+export function ThreadRow({ t, now, inset = GUTTER, manage = false, selected = false, context, onPress }: { selected?: boolean; t: Chat; now: number; inset?: number; /** Held, it offers what Desktop's row does. */ manage?: boolean; /** In Archived, the chat it belongs to. */ context?: string; onPress: () => void }) {
+  const theme = useTheme();
   const me = useSession().conn.principal;
   const [menu, setMenu] = useState<number | null>(null);
   const [problem, setProblem] = useState("");
@@ -80,6 +92,7 @@ export function ThreadRow({ t, now, inset = GUTTER, manage = false, context, onP
   return (
     <>
       <Pressable
+        accessibilityState={{ selected }}
         testID={isThread(t) ? `thread-${t.id}` : `archived-chat-${t.id}`}
         accessibilityRole="button"
         accessibilityLabel={[title, context ?? (t.archived_at && "Archived"), working && "Working", unread && `${t.unread} unread`, time].filter(Boolean).join(", ")}
@@ -87,7 +100,7 @@ export function ThreadRow({ t, now, inset = GUTTER, manage = false, context, onP
         onAccessibilityAction={held ? () => setMenu(200) : undefined}
         onPress={onPress}
         onLongPress={held ? (e) => setMenu(e.nativeEvent.pageY) : undefined}
-        style={({ pressed }) => [s.thread, { minHeight: controlHeight.touch * scale }, pressed && s.pressed]}
+        style={({ pressed }) => [s.thread, selected && { backgroundColor: theme.surface1 }, { minHeight: controlHeight.touch * scale }, pressed && s.pressed]}
       >
         <View style={[s.dot, { width: inset }]}>{unread && <Dot color="accentBlue" size={7} />}</View>
         <View style={s.fill}>

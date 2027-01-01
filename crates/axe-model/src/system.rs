@@ -12,8 +12,8 @@
 //! With tasks only ([`System::of_tasks`]) more is done with them: that part
 //! is in [`crate::tasks`].
 //!
-//! It leaves out: which node is best for a piece of work; what a removed
-//! node still runs (it is told nothing any more).
+//! It leaves out: which node is best for a piece of work; the tasks and bots
+//! that a removed node still runs (it is told nothing of them any more).
 use crate::coverage::{Coverage, Declared};
 use crate::holder::{Event, Holder, State as Hold};
 use crate::link::{Got, Link, State as Conn};
@@ -287,6 +287,9 @@ pub struct Peer {
     stale: bool,
     /// Or until then: the server crashed, and one it knew gets 60 s.
     spared: Secs,
+    /// Services it holds from before its owner said that nothing of it is
+    /// alive, and was not given since: its program never had them.
+    past: BTreeSet<usize>,
     pub runs: BTreeMap<Work, Proc>,
     pub services: BTreeMap<usize, Process>,
     /// Services it was told of and does not run, by the number they had.
@@ -404,6 +407,11 @@ pub enum Step {
     /// The bot that owns the services may use every node from now on
     /// ([`System::alone_on`]).
     Allow,
+    /// It begins with a bot that owns the services and may use this node only.
+    Alone(Node),
+    /// As [`Step::Move`], and the owner says, rightly, that the node it was
+    /// on runs it no more.
+    MoveSure(usize, Node),
 }
 
 impl fmt::Display for Step {
@@ -446,6 +454,10 @@ impl fmt::Display for Step {
             Step::Wake(b) => write!(f, "bot {b} is woken"),
             Step::StopBot(b) => write!(f, "the owner stops bot {b}"),
             Step::Move(s, n) => write!(f, "the owner moves service {s} to node {n}"),
+            Step::MoveSure(s, n) => write!(
+                f,
+                "the owner moves service {s}, sure that it stopped, to node {n}"
+            ),
             Step::Turn(s, on) => {
                 write!(
                     f,
@@ -478,6 +490,7 @@ impl fmt::Display for Step {
             Step::Trigger(r, k) => write!(f, "routine {r} is to make a task now (request {k})"),
             Step::Routines => write!(f, "the server looks which routines are due"),
             Step::Allow => write!(f, "the owner lets bot 0 use every node"),
+            Step::Alone(n) => write!(f, "bot 0 may use node {n} only, and its services are there"),
         }
     }
 }
@@ -495,8 +508,9 @@ impl Step {
 pub struct Passed {
     /// What went out to each node, in order.
     pub sent: [Vec<Msg>; NODES],
-    /// Who holds each service now, under which number, and until when.
-    pub services: [Option<(Node, i64, Secs)>; SERVICES],
+    /// Who holds each service now, under which number, until when, and
+    /// whether that node may keep it.
+    pub services: [Option<(Node, i64, Secs, bool)>; SERVICES],
     /// What it now takes each service to do.
     pub known: [Option<Seen>; SERVICES],
     /// `services` was read when the messages had gone out, which makes the
@@ -525,6 +539,8 @@ pub struct System {
     pub(crate) took: Secs,
     /// The only node bot 0, which owns the services, may use.
     pub alone: Option<Node>,
+    /// A node dialled: it is late for [`Step::Alone`].
+    dialled: bool,
     started: Secs,
     pub hold: BTreeMap<Work, Holder>,
     pub tasks: Vec<Task>,
@@ -557,6 +573,9 @@ pub struct System {
 }
 
 type Res<T = ()> = Result<T, String>;
+const MOVES: &str = "a service moves: its node is not away with it";
+const SURE: &str = "its node is away with it, and the owner is sure that it stopped: it moves";
+
 /// Where each service should run, and the number of its hold.
 type Placement = Vec<(bool, Option<Node>, Option<i64>)>;
 
@@ -589,6 +608,7 @@ impl System {
             void: false,
             stale: false,
             spared: 0,
+            past: BTreeSet::new(),
             runs: BTreeMap::new(),
             services: BTreeMap::new(),
             stopped: BTreeMap::new(),
@@ -603,6 +623,7 @@ impl System {
         System {
             now: 0,
             alone: None,
+            dialled: false,
             real: false,
             most: None,
             only_tasks: false,
@@ -698,7 +719,12 @@ impl System {
 
     /// The nodes the services' owner may use.
     pub(crate) fn several(&self) -> bool {
-        self.alone.is_none() && self.nodes.iter().filter(|n| !n.removed).count() > 1
+        self.alone.is_none() && self.two()
+    }
+
+    /// Neither node was removed.
+    fn two(&self) -> bool {
+        self.nodes.iter().all(|n| !n.removed)
     }
 
     /// Whether the owner of `w` may use node `n`.
@@ -709,6 +735,13 @@ impl System {
             Kind::Service => 0,
         };
         owner != 0 || self.alone.is_none_or(|a| a == n)
+    }
+
+    /// The node that may still run service `s` for as long as it is away, and
+    /// nobody knows: the service does not go to `to`.
+    pub fn may_still_run(&self, s: usize, to: Node) -> Option<Node> {
+        let held = self.hold[&Work(Kind::Service, s)].kept_by();
+        held.filter(|n| *n != to && !self.nodes[*n].link.connected())
     }
 
     /// The bot that owns the services may use node `n` only, and they are
@@ -803,7 +836,7 @@ impl System {
         let l = &mut self.nodes[n].link;
         let from = l.name();
         let lost = l.cut();
-        self.cov.moved("link", from, action, "down");
+        self.cov.moved("link", from, action, l.name());
         // A last word on its services still counts.
         if self.nodes[n].side.report.is_some() {
             let side = self.nodes[n].side.clone();
@@ -925,8 +958,8 @@ impl System {
         let mut must: [Vec<Msg>; NODES] = Default::default();
         self.answers();
         for w in self.works() {
-            let due =
-                matches!(self.hold[&w].state, Hold::Held { open: true, until, .. } if until <= now);
+            let due = matches!(self.hold[&w].state,
+                Hold::Held { open: true, keeps: false, until, .. } if until <= now);
             if due {
                 match w.0 {
                     Kind::Task => {
@@ -941,6 +974,12 @@ impl System {
                 }
             }
             let open = self.open(w);
+            let left = matches!(self.hold[&w].state, Hold::Left { until, .. } if until <= now);
+            if left {
+                self.cov
+                    .guard("a removed node's service is free: the server was up", take);
+                self.look = true;
+            }
             let e = self.holder(w, "time runs out", |h| h.pass(now, take));
             if let (Some(Event::TakenAway { node }), Some(o)) = (e, open) {
                 must[node].extend(self.cancel(node, w, o.run, Why::Fenced));
@@ -1096,13 +1135,19 @@ impl System {
                     node,
                     number,
                     until,
+                    keeps,
                     ..
-                } => Some((node, number, until)),
+                } => Some((node, number, until, keeps)),
+                Hold::Left {
+                    node,
+                    number,
+                    until,
+                } => Some((node, number, until, false)),
                 _ => None,
             };
             need!(
                 *got == want,
-                "service {i} is held by (node, number, until) {got:?}, not {want:?}"
+                "service {i} is held by (node, number, until, may keep it) {got:?}, not {want:?}"
             );
             let (got, want) = (seen.known[i], self.services[i].seen);
             need!(
@@ -1180,6 +1225,11 @@ impl System {
                     self.hold.get_mut(&w)?.heard(n, now);
                 }
             }
+            // The last list it read says whether it may run it on alone.
+            let own = |t: &Told| t.service == i && t.on && t.number.is_none();
+            if settled && !side.sent.iter().flatten().any(own) && self.hold[&w].node() == Some(n) {
+                self.hold.get_mut(&w)?.keep(false);
+            }
         }
         for i in 0..self.services.len() {
             let w = Work(Kind::Service, i);
@@ -1204,7 +1254,7 @@ impl System {
                 None => {
                     // Which number is the server's to choose, above all before.
                     let number = seen.services[i]
-                        .map(|(_, f, _)| f)
+                        .map(|(_, f, ..)| f)
                         .filter(|f| *f > self.floor)?;
                     self.last = self.last.max(number);
                     self.cov.guard("a service goes to its node", true);
@@ -1212,6 +1262,10 @@ impl System {
                     self.announced(w, e);
                 }
             }
+            if !self.several() {
+                self.hold.get_mut(&w)?.keep(true);
+            }
+            self.nodes[n].past.remove(&i);
             list.push(Told {
                 service: i,
                 on: true,
@@ -1403,7 +1457,7 @@ impl System {
     fn report(&mut self, n: Node) {
         let now = self.now;
         let p = &mut self.nodes[n];
-        if !p.link.connected() {
+        if !p.link.open() {
             return;
         }
         let r = Report {
@@ -1455,7 +1509,7 @@ impl System {
             Msg::Beat => {}
             Msg::Offer { work, number } => {
                 let p = &mut self.nodes[n];
-                if take && !p.runs.contains_key(&work) {
+                if take && !p.removed && !p.runs.contains_key(&work) {
                     let p0 = Proc {
                         number,
                         run: None,
@@ -1572,6 +1626,12 @@ impl System {
     fn heard(&mut self, n: Node, m: Msg, old: bool) -> Vec<Msg> {
         let now = self.now;
         let mut out = vec![];
+        if self.nodes[n].removed {
+            if let Msg::Report(r) = m {
+                self.last_word(n, &r);
+            }
+            return out;
+        }
         match m {
             Msg::Read if !old => self.nodes[n].known = (now + 60, now + 60),
             Msg::Answer {
@@ -1664,6 +1724,30 @@ impl System {
                 .moved("link", "catching up", "said where it stands", "live");
         }
         out
+    }
+
+    /// The removed node `n` says what it still runs. Once it has read that no
+    /// service is its own, what it does not run is free for the other node. It
+    /// speaks for its own program: what one before it held runs out.
+    fn last_word(&mut self, n: Node, r: &Report) {
+        let read = r.seq == self.nodes[n].side.seq;
+        self.cov
+            .guard("a removed node's word counts: it read its last list", read);
+        if !read {
+            return;
+        }
+        let past = self.nodes[n].past.clone();
+        let may = |i: &usize| !r.runs.contains_key(i) && !past.contains(i);
+        for i in (0..self.services.len()).filter(may) {
+            let w = Work(Kind::Service, i);
+            if self.hold[&w].left_by(n) {
+                self.holder(w, "its removed node stopped", |h| h.stopped(n));
+                self.look = true;
+            }
+        }
+        if r.runs.is_empty() {
+            self.cut(n, "it runs no service any more");
+        }
     }
 
     /// The task or bot ended something: its hold goes with it, unless
@@ -1929,6 +2013,8 @@ impl System {
             Ask::Key => here && s.on,
             _ => h.node().is_some(),
         };
+        // A removed node's word of it does not count any more.
+        let holds = holds && !h.left_by(n);
         let ok = match call.ask {
             Ask::Key => holds && here && s.on && !self.nodes[n].removed,
             _ => holds,
@@ -2094,10 +2180,12 @@ impl System {
     pub fn hangs_up(&mut self, n: Node) -> Res {
         let p = &self.nodes[n];
         need!(
-            p.link.overdue(self.now + 1) || p.removed || p.stale,
+            p.link.overdue(self.now + 1) || p.stale || !p.link.open(),
             "the server ended the connection of node {n}, which owed it no answer"
         );
-        self.cut(n, "no answer");
+        if p.link.open() {
+            self.cut(n, "no answer");
+        }
         Ok(())
     }
 
@@ -2124,10 +2212,19 @@ impl System {
         self.cut(n, "breaks");
     }
 
-    /// The owner said that nothing of what `n` ran is alive: all it held is
-    /// free, its tasks wait for the owner.
+    /// The owner said so on the machine of `n`, whose program is gone: the one
+    /// that starts next never had the services that `n` holds.
+    pub fn anew(&mut self, n: Node) {
+        let held = |i: &usize| self.hold[&Work(Kind::Service, *i)].node() == Some(n);
+        self.nodes[n].past = (0..self.services.len()).filter(held).collect();
+        self.reconciled(n);
+    }
+
+    /// The owner said that nothing of what `n` ran is alive: every run it held
+    /// is free, its tasks wait for the owner. Its services stay held: nobody
+    /// asked about them.
     pub fn reconciled(&mut self, n: Node) {
-        for w in self.works() {
+        for w in self.works().filter(|w| w.0 != Kind::Service) {
             if self.hold[&w].node() != Some(n) {
                 continue;
             }
@@ -2166,6 +2263,7 @@ impl System {
     pub fn take(&mut self, step: &Step) -> Vec<(Node, Msg)> {
         let now = self.now;
         let refused = self.refuses(step).is_some();
+        self.dialled |= matches!(step, Step::Dial(_));
         match *step {
             Step::Pass | Step::Later(_) | Step::Arrive(..) => unreachable!("has its own method"),
             Step::Restart => {
@@ -2176,9 +2274,7 @@ impl System {
                     if now < p.known.1 {
                         (p.known.1, p.spared) = (now, now + 60);
                     }
-                    if self.nodes[n].link.connected()
-                        || self.nodes[n].link.state == Conn::Connecting
-                    {
+                    if self.nodes[n].link.open() || self.nodes[n].link.state == Conn::Connecting {
                         self.cut(n, "the server restarts");
                     }
                     self.nodes[n].old = None;
@@ -2352,7 +2448,20 @@ impl System {
                     o.stopping = true;
                 }
             }
-            Step::Move(s, n) => {
+            Step::Move(s, n) | Step::MoveSure(s, n) => {
+                let w = Work(Kind::Service, s);
+                if self.may_still_run(s, n).is_some() {
+                    let sure = matches!(step, Step::MoveSure(..));
+                    self.cov.guard(MOVES, sure);
+                    if !sure {
+                        return vec![];
+                    }
+                    self.cov.join(SURE);
+                    let e = self.holder(w, "is said to have stopped", |h| h.disowned());
+                    self.announced(w, e);
+                } else {
+                    self.cov.guard(MOVES, true);
+                }
                 let from = self.services[s].on_node.replace(n);
                 self.services[s].key = None;
                 from.into_iter()
@@ -2377,7 +2486,11 @@ impl System {
                     self.bots[b].woken |= told;
                 }
             }
-            Step::Remove(n, force) => self.remove(n, force),
+            Step::Remove(n, force) => {
+                let last = self.remove(n, force);
+                return last.into_iter().map(|m| (n, m)).collect();
+            }
+            Step::Alone(n) => self.alone_on(n),
             Step::Allow => {
                 self.alone = None;
                 self.look = true;
@@ -2420,22 +2533,40 @@ impl System {
             .is_some_and(|o| !on || !(o.stopping || o.cut))
     }
 
-    /// Whether the owner may remove `n`.
+    /// Whether the owner may remove `n`: not as easily while a bot has no
+    /// other node.
     pub fn removes(&self, n: Node, force: bool) -> bool {
-        force || !self.unresolved(n)
+        force || !(self.unresolved(n) || self.alone == Some(n))
     }
 
-    fn remove(&mut self, n: Node, force: bool) {
+    /// What the server still tells `n`: to stop its services.
+    fn remove(&mut self, n: Node, force: bool) -> Option<Msg> {
         let may = self.removes(n, force);
         self.cov.guard("a node is removed", may);
         if !may {
-            return;
+            return None;
         }
         self.removing(n);
+        if self.nodes[n]
+            .link
+            .up
+            .iter()
+            .any(|m| matches!(m.message, Msg::Runs(..)))
+        {
+            // Nobody heeds it any more.
+            self.list_lost(n);
+        }
+        let now = self.now;
+        let told = self.nodes[n].link.connected().then_some(now);
+        // That word is for its program, and for what that one may run.
+        let past = self.nodes[n].past.clone();
         // Only what is open is settled at once; an offer runs out.
         let all = self.unresolved(n);
         for w in self.works().filter(|w| all || w.0 == Kind::Service) {
-            let e = self.holder(w, "its node is removed", |h| h.removed(n));
+            let e = self.holder(w, "its node is removed", |h| match w.0 {
+                Kind::Service => h.leaves(n, told.filter(|_| !past.contains(&w.1))),
+                _ => h.removed(n),
+            });
             if e.is_some() {
                 self.cov
                     .join(format!("node removed, taken away: {}", w.0.name()));
@@ -2456,28 +2587,42 @@ impl System {
             }
         }
         self.ended.retain(|(m, _)| *m != n);
-        let l = &mut self.nodes[n].link;
-        let from = l.name();
-        let lost = l.refuse();
-        self.cov
-            .moved("link", from, "the node is removed", "refused");
-        self.link_lost(n, lost);
         let p = &mut self.nodes[n];
+        let from = p.link.name();
+        // Later than that, no word of it frees anything.
+        p.link.part(now + GRACE);
+        self.cov
+            .moved("link", from, "the node is removed", p.link.name());
         p.removed = true;
         p.runs.clear();
-        p.services.clear();
         match self.only_tasks {
             // What it says of a run that ended may still be on its way.
             true => p.calls.retain(|c| c.ending.is_some()),
             false => p.calls.clear(),
         }
+        p.old = None;
+        // Nothing but its answer to this counts any more.
+        p.side = Side {
+            seq: p.side.seq + 1,
+            ..Side::default()
+        };
         self.look = true;
+        told?;
+        let last = Msg::Services {
+            seq: p.side.seq,
+            list: vec![],
+        };
+        p.link.tell(last.clone(), now, true);
+        Some(last)
     }
 
     /// Whether `step` can be taken now.
     pub fn can(&self, step: &Step) -> bool {
         let peer = |n: Node| &self.nodes[n];
-        let reach = |n: Node| !peer(n).link.silent && !peer(n).removed;
+        let reach = |n: Node| {
+            let p = peer(n);
+            !p.link.silent && (!p.removed || p.link.open())
+        };
         let awake = |n: Node| peer(n).asleep.is_none();
         // What a sleeping node runs does nothing.
         let stage = |n: Node, w: &Work| {
@@ -2547,7 +2692,8 @@ impl System {
             Step::Relist(n) => reach(n) && peer(n).link.state == Conn::Live,
             Step::Stopped(n, s) => awake(n) && peer(n).services.get(&s).is_some_and(|p| p.stopping),
             Step::ServiceKey(n, s) | Step::Notice(n, s) => {
-                awake(n) && peer(n).services.contains_key(&s) && quiet(n, Work(Kind::Service, s))
+                let on = peer(n).services.contains_key(&s) && !peer(n).removed;
+                awake(n) && on && quiet(n, Work(Kind::Service, s))
             }
             Step::Put(t, to, agent) => {
                 let v = &self.tasks[t];
@@ -2570,13 +2716,24 @@ impl System {
                 let w = Work(Kind::Service, s);
                 self.services[s].on_node != Some(n) && !peer(n).removed && self.allowed(w, n)
             }
-            Step::Allow => self.alone.is_some(),
+            // The owner does not lie: that node runs it no more, and will not.
+            Step::MoveSure(s, n) => {
+                let held = self.may_still_run(s, n);
+                self.can(&Step::Move(s, n))
+                    && held.is_some_and(|m| !peer(m).services.contains_key(&s))
+            }
+            // There must be another one to allow, and it takes new work.
+            Step::Allow => self.alone.is_some_and(|a| {
+                let busy = |(n, p): (Node, &Peer)| n != a && !p.removed && p.draining;
+                (self.two() || peer(a).removed) && !self.nodes.iter().enumerate().any(busy)
+            }),
+            Step::Alone(_) => self.now == 0 && self.alone.is_none() && !self.dialled,
             Step::Turn(s, on) => self.services[s].on != on,
             Step::Drain(n, on) => {
                 let p = peer(n);
                 p.draining != on && !p.removed && p.drained < self.now
             }
-            Step::Remove(n, _) => !peer(n).removed && self.several(),
+            Step::Remove(..) => self.two(),
             Step::Block(n, w) => stage(n, &w) == Some(Stage::Claimed) && quiet(n, w),
             Step::Skip(n, w) => {
                 let claimed = stage(n, &w) == Some(Stage::Claimed) && quiet(n, w);
@@ -2606,6 +2763,18 @@ impl System {
             let mut on = self.nodes[n].runs.iter();
             on.any(|(w, p)| w.0 == Kind::Task && p.stage == Stage::Running)
         };
+        // The server restarts while a removed node's services wait, or while a
+        // node is away whose work is taken from it in time.
+        let left = self.hold.values().any(|h| h.name() == "left");
+        let away = self.hold.iter().any(|(w, h)| {
+            let of = h.node().filter(|_| h.is_open() && h.kept_by().is_none());
+            w.0 != Kind::Task && of.is_some_and(|n| !self.nodes[n].link.connected())
+        });
+        // A node is removed with work it said yes to and did not claim.
+        let held = |n: Node| {
+            let mut all = self.hold.values();
+            all.any(|h| h.name() == "held" && h.node() == Some(n))
+        };
         let mut all: Vec<(u64, Step)> = vec![
             (30, Step::Pass),
             (8, Step::Later(1)),
@@ -2613,7 +2782,16 @@ impl System {
             (long, Step::Later(15)),
             (long, Step::Later(47)),
             (if forgot { 12 } else { long / 3 }, Step::Later(125)),
-            (1, Step::Restart),
+            (
+                if away {
+                    6
+                } else if left {
+                    3
+                } else {
+                    1
+                },
+                Step::Restart,
+            ),
         ];
         for n in 0..NODES {
             let dial = match self.nodes[n].link.state {
@@ -2643,7 +2821,7 @@ impl System {
             for w in self.works().filter(|w| w.0 != Kind::Service) {
                 all.extend([
                     (24, Step::Start(n, w)),
-                    (3, Step::SayYes(n, w)),
+                    (4, Step::SayYes(n, w)),
                     (3, Step::ClaimAgain(n, w)),
                     (2, Step::GiveBack(n, w)),
                     (4, Step::Activity(n, w)),
@@ -2663,6 +2841,7 @@ impl System {
                     (6, Step::ServiceKey(n, s)),
                     (5, Step::Notice(n, s)),
                     (1, Step::Move(s, n)),
+                    (4, Step::MoveSure(s, n)),
                 ]);
             }
         }
@@ -2684,12 +2863,19 @@ impl System {
         for b in 0..self.bots.len() {
             all.extend([(4, Step::Wake(b)), (2, Step::StopBot(b))]);
         }
+        // About every second sequence begins so, and the node has time to run
+        // its services before another one may.
+        all.extend((0..NODES).map(|n| (50, Step::Alone(n))));
+        all.push((if self.now > 30 { 6 } else { 1 }, Step::Allow));
         for s in 0..self.services.len() {
             all.extend([(1, Step::Turn(s, false)), (3, Step::Turn(s, true))]);
         }
         if self.now > 100 {
             for n in 0..NODES {
-                all.extend([(1, Step::Remove(n, false)), (1, Step::Remove(n, true))]);
+                all.extend([
+                    (1, Step::Remove(n, false)),
+                    (if held(n) { 4 } else { 1 }, Step::Remove(n, true)),
+                ]);
             }
         }
         all.retain(|(_, s)| self.can(s));
@@ -2764,16 +2950,27 @@ impl System {
         }
         for i in 0..self.services.len() {
             let h = &self.hold[&Work(Kind::Service, i)];
+            // A removed node may still run it: so nobody else does.
             let on: Vec<Node> = (0..NODES)
                 .filter(|n| {
                     self.nodes[*n].asleep.is_none() && self.nodes[*n].services.contains_key(&i)
                 })
                 .collect();
-            need!(on.len() < 2, "service {i} runs on both nodes");
+            // A removed node that had it to itself and whose link ended before
+            // it read the last word cannot know: then the owner was told to
+            // stop it there. While that word is on its way, nobody else runs it.
+            let unaware = |n: &Node| {
+                let p = &self.nodes[*n];
+                p.removed && p.link.state != Conn::Parting && p.services[&i].number.is_none()
+            };
+            need!(
+                on.len() < 2 || on.iter().any(unaware),
+                "service {i} runs on both nodes"
+            );
             for n in on {
                 if let Some(number) = self.nodes[n].services[&i].number {
                     need!(
-                        h.counts(n, number),
+                        h.counts(n, number) || (self.nodes[n].removed && h.left_by(n)),
                         "node {n} runs service {i} under number {number}; it is {:?}",
                         h.state
                     );
@@ -2804,10 +3001,12 @@ pub fn declared() -> Declared {
             "holder: offered",
             "holder: held",
             "holder: open",
+            "holder: left",
             "link: down",
             "link: connecting",
             "link: catching up",
             "link: live",
+            "link: parting",
             "link: refused",
         ]),
         transitions: own(&[
@@ -2827,11 +3026,15 @@ pub fn declared() -> Declared {
             "holder: open --ends--> free",
             "holder: open --is put elsewhere--> held",
             "holder: open --its node is removed--> free",
+            "holder: open --its node is removed--> left",
+            "holder: open --is said to have stopped--> free",
+            "holder: left --its removed node stopped--> free",
+            "holder: left --time runs out--> free",
             "holder: open --time runs out--> free",
             "link: catching up --no answer--> down",
             "link: catching up --said where it stands--> live",
             "link: catching up --the node dies--> down",
-            "link: catching up --the node is removed--> refused",
+            "link: catching up --the node is removed--> parting",
             "link: catching up --the server restarts--> down",
             "link: connecting --connects--> catching up",
             "link: connecting --gives up--> down",
@@ -2843,7 +3046,10 @@ pub fn declared() -> Declared {
             "link: live --connects--> catching up",
             "link: live --no answer--> down",
             "link: live --the node dies--> down",
-            "link: live --the node is removed--> refused",
+            "link: live --the node is removed--> parting",
+            "link: parting --it runs no service any more--> refused",
+            "link: parting --no answer--> refused",
+            "link: parting --the server restarts--> refused",
             "link: live --the server restarts--> down",
         ]),
         guards: own(&[
@@ -2855,6 +3061,8 @@ pub fn declared() -> Declared {
             "a number counts: bot",
             "a number counts: service",
             "a number counts: task",
+            "a removed node's service is free: the server was up",
+            "a removed node's word counts: it read its last list",
             "a report counts: service",
             "a run goes on after a new connection: bot",
             "a run goes on after a new connection: task",
@@ -2862,6 +3070,7 @@ pub fn declared() -> Declared {
             "a service goes to its node",
             "a service is given up: its last list was read",
             "a service is given up: that list is without it",
+            MOVES,
             "a step that must not be cut starts: no end waits",
             "a task is put elsewhere: no abort waits",
             "taken from a silent node: bot",
@@ -2906,6 +3115,7 @@ pub fn declared() -> Declared {
             "given up, taken by the other node: service",
             "given up, taken by the other node: task",
             "slept too long, it stops what may be taken",
+            SURE,
             "taken away, its key ends: service",
             "taken away, its wake waits again: bot",
             "taken away, taken by the other node: bot",

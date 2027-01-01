@@ -46,7 +46,14 @@ requested_node?: string,
  * The node its first run stamped (v60): it runs only there until
  * `axe task set --unpin-node --reset-session` (OD-2, OD-3).
  */
-pinned_node?: string, };
+pinned_node?: string, 
+/**
+ * Derived: why it waits for its wake time, in the words of whoever set
+ * it or, for the node's own retries, in plain English. Only while that
+ * time is all it waits for ([`Task::waits_for_time`]). Plain text, in a
+ * list only its start.
+ */
+wait_reason?: string, };
 
 export type TaskSummary = { id: number, title: string, state: string, agent: string | null, claimed_by: string | null, runs: number, created_at: string, updated_at: string, not_before: string | null, status: string, waiting_on: Array<number>, deps: Deps, owner: string | null, repos: Array<string> | null, labels: Array<string>, 
 /**
@@ -56,7 +63,11 @@ requested_node?: string,
 /**
  * [`Task::pinned_node`].
  */
-pinned_node?: string, };
+pinned_node?: string, 
+/**
+ * [`Task::wait_reason`].
+ */
+wait_reason?: string, };
 
 export type TaskList = { cursor: number, full: boolean, tasks: Array<TaskSummary>, };
 
@@ -379,7 +390,13 @@ allow_nodes?: Array<string>,
 /**
  * Nodes to remove from its allowed nodes; one must stay.
  */
-disallow_nodes?: Array<string>, };
+disallow_nodes?: Array<string>, 
+/**
+ * With [`Edit::node`]: the owner says that the node it leaves runs its
+ * services no more, though that node is away
+ * (`service::MayStillRun`).
+ */
+old_node_stopped?: boolean, };
 
 export type BotArchiveChange = { bot: string, 
 /**
@@ -905,6 +922,16 @@ node?: string,
  * time. Never sent to a node that did not ask for leases.
  */
 fence?: number, 
+/**
+ * Why its node does not start it yet: the node it was on may still run
+ * it. Never sent to a node ([`sync`]).
+ */
+waiting?: string, 
+/**
+ * The node that is not connected and may still run it: a move to another
+ * one is refused ([`MayStillRun`]). Never sent to a node.
+ */
+may_still_run?: string, 
 /**
  * A shell command (`sh -c`).
  */
@@ -1586,7 +1613,12 @@ runtimes: Array<string>,
 /**
  * Those the target node lacks.
  */
-missing: Array<string>, live_run: number | null, ok: boolean, problems: Array<string>, };
+missing: Array<string>, live_run: number | null, 
+/**
+ * Its services that the node it leaves may still run, as that node is
+ * not connected: each could run twice after the move.
+ */
+may_still_run?: Array<string>, ok: boolean, problems: Array<string>, };
 
 export type NodeMigration = { from: string, to: string, dry_run: boolean, bots: Array<BotMove>, 
 /**
