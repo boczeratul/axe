@@ -37,6 +37,9 @@ const config: ExpoConfig = {
       NSLocalNetworkUsageDescription: "Axe connects to the server whose address you enter, which can be on your own network.",
       LSApplicationQueriesSchemes: ["tg"],
       NSPhotoLibraryAddUsageDescription: "Axe adds a picture to your photos when you choose Save Image.",
+      NSCameraUsageDescription: "Axe uses the camera only while you take a picture for a message.",
+      // Never asked: the system's own picker hands over only the photos you choose. Apple wants the words all the same.
+      NSPhotoLibraryUsageDescription: "Axe sends only the photos you choose.",
       NSMicrophoneUsageDescription: "Axe listens while you dictate a message. No recording is kept or sent.",
       NSSpeechRecognitionUsageDescription: "Axe writes down what you dictate. Your iPhone turns the speech into text itself: it is not sent to Apple or anyone else.",
       ITSAppUsesNonExemptEncryption: false,
@@ -46,6 +49,8 @@ const config: ExpoConfig = {
     versionCode: build,
     package: id,
     allowBackup: false,
+    // The picker's package brings it, for its old way of picking.
+    blockedPermissions: ["android.permission.READ_EXTERNAL_STORAGE"],
     adaptiveIcon: { foregroundImage: "./assets/icon-foreground.png", monochromeImage: "./assets/icon-foreground.png", backgroundColor: "#0b0c0d" },
   },
   plugins: [
