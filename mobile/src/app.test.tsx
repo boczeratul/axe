@@ -661,6 +661,7 @@ test("waiting questions open the right message, keep a draft and send to the ori
   await fireEvent.press(screen.getByTestId("todos"));
   await fireEvent.press(await screen.findByTestId("todo-m" + q.id));
   await fireEvent.changeText(await findBox("Answer"), "After lunch");
+  expect(screen.getByText("Reply to harbor · Slow checkout · #" + q.id)).toBeTruthy();
   await fireEvent.press(screen.getByTestId("original"));
   expect(await screen.findByTestId("message-" + q.id)).toBeTruthy();
   await fireEvent.press(screen.getByTestId("back"));

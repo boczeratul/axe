@@ -1,5 +1,5 @@
 import { flagsOf, isReadOnly, refsOf } from "@axe-os/api-types";
-import { sendKeyFor, type SendKey } from "@axe-os/client-core";
+import { displayThreadTitle, sendKeyFor, type SendKey } from "@axe-os/client-core";
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -116,7 +116,7 @@ function Detail({ inbox, row, removed }: { inbox: Inbox; row: Todo; removed: boo
         </ScrollView>
         {!!error && <View style={{ paddingHorizontal: GUTTER }}><T color="statusDanger">{error}</T><Soft label="Retry" onPress={send} /></View>}
         <T size="sub" color="textSecondary" style={{ marginHorizontal: GUTTER, marginVertical: 8 }}>
-          {loading ? "Finding original…" : writable ? `Reply to ${bot} · ${direct ? "Direct chat" : target.title || "Chat #" + chat} · ${original ? "#" + original.id : "with quote"}` : "No writable destination"}
+          {loading ? "Finding original…" : writable ? `Reply to ${bot} · ${direct ? "Direct chat" : displayThreadTitle(target)} · ${original ? "#" + original.id : "with quote"}` : "No writable destination"}
         </T>
         {!!writable && !loading && <Composer chat={box} me={conn.principal} label="Answer" sending={sending} onSend={send} />}
       </KeyboardAvoidingView>
