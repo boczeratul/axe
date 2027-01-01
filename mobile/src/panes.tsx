@@ -109,7 +109,7 @@ export function Panes({ id, parent, home, inline, conversation }: {
   const rail = list ?? (id === null ? chat : undefined);
   // A chat always occupies the same slot, even when it becomes the parent.
   const chatId = parent ?? id;
-  const controls = statusControls(fold, width, height - bottom, right, !!chatId);
+  const controls = statusControls(fold, width, height - bottom, right);
   const main = id !== null && (!parent || replies || editing === parent) ? chat : undefined;
   const side = parent ? replies ?? (main ? undefined : chat) : undefined;
   const viewing = main ? chatId ?? 0 : 0;
@@ -164,7 +164,11 @@ export function Panes({ id, parent, home, inline, conversation }: {
         </SideSearch.Provider>
         {controls && focused && (
           <View style={[s.controls, { top: controls.top }, I18nManager.isRTL ? { start: controls.right } : { end: controls.right }]}>
-            {!!chatId && <ThreadsButton id={chatId} />}
+            {!!chatId ? (
+              <ThreadsButton id={chatId} />
+            ) : (
+              <View accessible={false} pointerEvents="none" style={{ height: STATUS_SIZE }} />
+            )}
             <Round size={STATUS_SIZE} icon={actionIcons.search} label="Search" onPress={openSearch} />
           </View>
         )}
