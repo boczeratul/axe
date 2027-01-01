@@ -36,6 +36,8 @@ wakes the asker there, in that chat's own context.
 In the phone app, open a thread on a tablet or unfolded phone to read it beside
 its chat. In a wider window the **Bots** list stays on the left. Narrow the
 window to read one conversation at a time. Each message box keeps its draft.
+Opening a thread keeps your place in the chat. Back closes the thread, then
+leaves the chat. It skips earlier choices made in the same pane.
 
 Drag the divider to give either side more room. The app remembers the split
 on this device. Double-tap the divider to reset it. With VoiceOver or TalkBack,

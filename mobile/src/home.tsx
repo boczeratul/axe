@@ -3,18 +3,18 @@ import { actionIcons, colors, controlHeight, kindIcons } from "@axe-os/tokens";
 import { unchatted, type BotSummary, type Chat } from "@axe-os/api-types";
 import { ago, chatRailItems, chatSubtitle, railBot, withBots, type ChatRailItem } from "@axe-os/client-core";
 import { router, useIsFocused } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { BackHandler, FlatList, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { heldMenu, useBots, useLiveRuns, useRights } from "./bots";
 import { Connect } from "./connect";
 import { useAttended, useInlineThreads, useNotSent, useNow, usePins, useSession, useView } from "./hooks";
-import { usePane, useWindowControls } from "./pane";
+import { Choose, usePane, useWindowControls } from "./pane";
 import { session } from "./session";
 import { openNewBot } from "./links";
 import { openSearch } from "./search";
 import { GUTTER, useTheme } from "./theme";
-import { AllThreadsRow, GAP, MOST, openChat, openNewChat, ThreadRow, TILE, Tile, Unread } from "./threads";
+import { AllThreadsRow, GAP, MOST, openChat, openNewChat, ThreadRow, TILE, Tile, Unread, useOpenThread } from "./threads";
 import { HomePins } from "./tiles/home-pins";
 import { Dot, Glyph, Mark, plusIcon, useScale } from "./ui/glyphs";
 import { Menu, MenuItem } from "./ui/menu";
@@ -28,13 +28,14 @@ const BAR = 54;
 /** Which chats show their threads; kept while the app runs. */
 const opened = new Set<number>();
 
-function Threads({ parent, total, known, now }: { parent: number; total: number; known: Chat[]; now: number }) {
+function Threads({ parent, total, known, now, selected }: { selected?: number; parent: number; total: number; known: Chat[]; now: number }) {
+  const open = useOpenThread(parent);
   const threads = useInlineThreads(parent, known);
   const inset = GUTTER + TILE * useScale() + GAP;
   return (
     <>
       {threads.map((t) => (
-        <ThreadRow key={t.id} t={t} now={now} inset={inset} manage onPress={() => openChat(t.id, parent)} />
+        <ThreadRow key={t.id} t={t} now={now} inset={inset} manage selected={selected === t.id} onPress={() => open(t.id)} />
       ))}
       <AllThreadsRow count={Math.max(total, threads.length)} inset={inset} onPress={() => router.push({ pathname: "/threads/[id]", params: { id: parent } })} />
     </>
@@ -97,6 +98,7 @@ function BotMenu({ b, at, onClose, children }: { b: BotSummary; at: { y: number;
 
 function ChatRow({ item, bot: b, chats, now, selected }: { selected?: number; item: ChatRailItem; /** The bot it is the chat of; held, the row offers its menu. */ bot: BotSummary | undefined; chats: Chat[]; now: number }) {
   const theme = useTheme();
+  const choose = useContext(Choose);
   const current = selected === item.chatId;
   const row = useRef<ComponentRef<typeof View>>(null);
   const [held, setHeld] = useState<{ y: number; height: number } | null>(null);
@@ -115,7 +117,7 @@ function ChatRow({ item, bot: b, chats, now, selected }: { selected?: number; it
   const notSent = useNotSent(written);
 
   const press = () => {
-    if (selected !== undefined) router.replace({ pathname: "/chat/[id]", params: chatId !== null ? { id: chatId } : { id: "new", bot: bot! } });
+    if (choose) choose(chatId !== null ? { id: String(chatId) } : { id: "new", bot: bot! });
     else if (chatId !== null) openChat(chatId);
     else if (bot !== null) openNewChat(bot);
   };
@@ -177,7 +179,7 @@ function ChatRow({ item, bot: b, chats, now, selected }: { selected?: number; it
           {face}
         </BotMenu>
       )}
-      {expanded && <Threads parent={chatId} total={item.threadTotal} known={known} now={now} />}
+      {expanded && <Threads selected={selected} parent={chatId} total={item.threadTotal} known={known} now={now} />}
     </View>
   );
 }
@@ -273,7 +275,7 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
   const ground = [s.ground, { backgroundColor: Platform.OS === "android" ? theme.surface3 : theme.surface1, borderColor: theme.borderColor }];
   const status = conn.status !== "connected" && <Dot color={dot} />;
   return (
-    <SafeAreaView style={s.fill} edges={selected === undefined ? ["top", "left", "right"] : ["top"]}>
+    <SafeAreaView style={s.fill} edges={["top"]}>
       <View style={[s.bar, floating && { paddingLeft: 24 + controlHeight.touch }]}>
         {top ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`Server ${conn.host}, ${label}`} onPress={() => router.push("/server")} style={({ pressed }) => [s.server, pressed && s.pressed]}>
@@ -317,6 +319,7 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
         <FlatList
           ref={list}
           testID="home"
+          keyboardShouldPersistTaps={selected === undefined ? "never" : "handled"}
           data={waits ? [] : lines}
           extraData={arranging}
           scrollEnabled={!holding}

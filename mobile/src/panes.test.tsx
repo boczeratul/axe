@@ -80,3 +80,96 @@ test("folding while writing in the parent leaves that editor in sight", async ()
   expect(await screen.findByText("Is it safe?")).toBeTruthy();
   expect(screen.queryByTestId("thread-button")).toBeNull();
 });
+
+test("opening, changing and closing a thread keep the list, chat and editor in place", async () => {
+  await resize(1200);
+  await renderRouter("./src/app", { initialUrl: "/chat/2" });
+  const input = await findBox("Message harbor", { timeout: 4000 });
+  await fireEvent.changeText(input, "Still writing");
+  await fireEvent(input, "focus");
+  const home = screen.getByTestId("home");
+  const messages = screen.getByTestId("messages");
+  const unchanged = () => {
+    expect(screen.getByTestId("home") === home).toBe(true);
+    expect(screen.getAllByTestId("messages")[0] === messages).toBe(true);
+    expect(getBox("Message harbor") === input).toBe(true);
+    expect(input.props.value).toBe("Still writing");
+  };
+  if (!screen.queryByTestId("thread-21")) await fireEvent.press(screen.getByTestId("expand-c2"));
+  await fireEvent.press(await screen.findByText("1 reply"));
+  await findBox("Reply in thread");
+  unchanged();
+  expect(screen.getByTestId("thread-21").props.accessibilityState.selected).toBe(true);
+  await fireEvent.press(screen.getByTestId("thread-20"));
+  await screen.findByText("It ends a minute later now.");
+  unchanged();
+  expect(screen.getByTestId("thread-20").props.accessibilityState.selected).toBe(true);
+  await fireEvent.press(screen.getByTestId("back"));
+  unchanged();
+  expect(screen.getAllByTestId("messages")).toHaveLength(1);
+});
+
+test("choosing another chat keeps the list and folding skips earlier wide selections", async () => {
+  await resize(1200);
+  await renderRouter("./src/app");
+  await fireEvent.press(await screen.findByTestId("chat-c1"));
+  await findBox("Message ledger");
+  const home = screen.getByTestId("home");
+  await fireEvent.press(screen.getByTestId("chat-c2"));
+  await findBox("Message harbor");
+  expect(screen.getByTestId("home") === home).toBe(true);
+  await fireEvent.press(await screen.findByText("1 reply"));
+  await findBox("Reply in thread");
+  await resize(390);
+  await fireEvent.press(screen.getByTestId("back"));
+  await screen.findByText("Checkout is back to 0.3 s.");
+  await fireEvent.press(screen.getByTestId("back"));
+  expect(await screen.findByTestId("home") === home).toBe(true);
+  expect(screen.queryByTestId("messages")).toBeNull();
+});
+
+test("the first choice starts beside the list, even when it is a thread", async () => {
+  await resize(1000);
+  await renderRouter("./src/app");
+  const home = await screen.findByTestId("home");
+  await screen.findByTestId("chat-c2");
+  expect(screen.getByLabelText("Bots list width").props.accessibilityValue.text).toBe("340 points");
+  expect(screen.queryByTestId("messages")).toBeNull();
+  if (!screen.queryByTestId("thread-21")) await fireEvent.press(screen.getByTestId("expand-c2"));
+  await fireEvent.press(await screen.findByTestId("thread-21"));
+  await findBox("Reply in thread");
+  expect(screen.getByTestId("home") === home).toBe(true);
+  await fireEvent.press(screen.getByTestId("back"));
+  expect(screen.getByTestId("chat-c2").props.accessibilityState.selected).toBe(true);
+  await fireEvent.press(screen.getByTestId("back"));
+  expect(screen.getByTestId("home") === home).toBe(true);
+});
+
+test("in two panes the title menu opens a thread beside the same chat", async () => {
+  await resize(640);
+  await renderRouter("./src/app");
+  await fireEvent.press(await screen.findByTestId("chat-c2"));
+  await findBox("Message harbor");
+  const messages = screen.getByTestId("messages");
+  await fireEvent.press(screen.getByLabelText("harbor, 2 threads"));
+  await fireEvent.press(await screen.findByTestId("thread-21"));
+  await screen.findByText("Is it safe?");
+  expect(screen.getAllByTestId("messages")[0] === messages).toBe(true);
+  await resize(390);
+  await fireEvent.press(screen.getByTestId("back"));
+  expect(screen.getByTestId("messages") === messages).toBe(true);
+  await fireEvent.press(screen.getByTestId("back"));
+  await screen.findByTestId("home");
+});
+
+test("unfolding a pushed thread does not put its chat on the stack twice", async () => {
+  await renderRouter("./src/app");
+  await fireEvent.press(await screen.findByTestId("chat-c2"));
+  await fireEvent.press(await screen.findByText("1 reply"));
+  await screen.findByText("Is it safe?");
+  await resize(820);
+  await fireEvent.press(screen.getByTestId("back"));
+  await screen.findByText("Checkout is back to 0.3 s.");
+  await fireEvent.press(screen.getByTestId("back"));
+  await screen.findByTestId("home");
+});

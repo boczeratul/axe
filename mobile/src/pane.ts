@@ -3,6 +3,10 @@ import { Dimensions, Platform, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Column, Fold } from "./columns";
 
+/** In a split view a choice changes this page's params. Elsewhere it opens a page. */
+export type Choice = { id: string; parent?: string; root?: string; bot?: string; at?: string; jump?: string };
+export const Choose = createContext<((params: Choice) => void) | undefined>(undefined);
+
 export const Division = createContext<Fold | undefined>(undefined);
 export const Pane = createContext<Column | undefined>(undefined);
 export const EditorFocus = createContext<(focused: boolean) => void>(() => {});

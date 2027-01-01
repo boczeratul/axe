@@ -33,7 +33,7 @@ export default function Layout() {
       <FoldObserver pointerEvents="none" style={StyleSheet.absoluteFill} onFold={(e) => setFold(e.nativeEvent)} />
       <Division.Provider value={fold}>
         <Pane.Provider value={column}>
-          <Stack screenOptions={({ route }) => ({ headerShown: false, contentStyle: { backgroundColor: theme.bg, ...(route.name !== "chat/[id]" && margins) } })}>
+          <Stack screenOptions={({ route }) => ({ headerShown: false, contentStyle: { backgroundColor: theme.bg, ...(route.name !== "chat/[id]" && route.name !== "index" && margins) } })}>
             <Stack.Screen name="search" options={{ animation: "fade" }} />
             <Stack.Screen name="open" options={sheet(DETENTS)} />
             <Stack.Screen name="new-bot" options={sheet(PINS_DETENTS)} />

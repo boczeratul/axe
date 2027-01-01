@@ -73,11 +73,14 @@ the Bots list stays on the left too. Drag a divider to move it, double-tap to
 reset it, or adjust **Bots list width** or **Thread width** with a screen reader.
 The phone keeps the list width in points and the thread's share of the rest.
 
-The same `/chat/[id]` route names the open chat or thread at every width.
-For a thread, `parent` names its chat even before the list arrives, or `root`
-names the message in the chat where a new thread will start. A resize changes
-which panes are in sight, without pushing a page or replacing the message boxes
-(`src/panes.tsx`). Back and the edge swipe follow the stack as on a phone.
+Links and search open `/chat/[id]`. For a thread, `parent` names its chat even
+before the list arrives, or `root` names the message where a new thread will
+start. When panes fit side by side, choosing in one changes the current page's
+params, including on the home page. The list, chat and thread each have their
+own place in `src/panes.tsx`. Back and the edge swipe close the thread first,
+then leave the chat, even after folding. Earlier choices in the same pane are
+skipped. On a narrow phone a new choice still pushes a page.
+
 `modules/fold/` reports a reserved division on iOS 27.1 and later and a
 separating or occluding fold on Android. No divider moves over it.
 
