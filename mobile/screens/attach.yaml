@@ -58,7 +58,8 @@ appId: io.axeos.mobile.edge
       - waitForAnimationToEnd: { timeout: 5000 }
       - longPressOn: "Message .*"
       - tapOn: "Paste"
-      - extendedWaitUntil: { visible: { id: "file-ready", index: 3 }, timeout: 30000 }
+      # The box shows its last ones: at the largest text not all four.
+      - extendedWaitUntil: { visible: "Remove photo.*", timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 5000 }
 - takeScreenshot: 50-attached-several-${MODE}
 - tapOn: "Message .*"

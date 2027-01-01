@@ -120,6 +120,8 @@ walk() { # <flow> <light|dark> <log dir> <seconds> [<name in its pictures>]
       "$tool/maestro/bin/maestro" --device "$device" test -e MODE="${5:-$2}" --debug-output "$out/$3" --flatten-debug-output "$here/$1" || end=$?
     [ "$end" = 142 ] || { [ "$end" != 0 ] && grep -q "DeviceServerDiedException" "$out/$3/maestro.log"; } || break
     echo "$1 lost the phone (try $try)" >&2
+    # It may be gone for a moment, and back.
+    sleep 20
   done
   [ "$end" = 0 ] || return "$end"
   mv "$out/$3"/*/takeScreenshot/*.png "$out"

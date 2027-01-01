@@ -11,7 +11,16 @@ appId: io.axeos.mobile.edge
 - runFlow:
     when: { platform: iOS }
     commands:
-      # Its own process draws it, some time after it is up.
+      # Its own process draws it, some time after it is up. On a simulator it
+      # now and then loads for good: then it is opened again.
+      - extendedWaitUntil: { visible: "Photo, .*", timeout: 45000, optional: true }
+      - runFlow:
+          when: { notVisible: "Photo, .*" }
+          commands:
+            - tapOn: "Cancel"
+            - extendedWaitUntil: { visible: { id: "attach-button" }, timeout: 20000 }
+            - tapOn: { id: "attach-button" }
+            - tapOn: { id: "attach-photos" }
       - extendedWaitUntil: { visible: "Photo, .*", timeout: 120000 }
       - waitForAnimationToEnd: { timeout: 5000 }
       - tapOn: { text: "Photo, .*", index: "${WHICH}" }
