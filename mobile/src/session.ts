@@ -15,6 +15,7 @@ import { speech } from "../modules/dictation";
 import { version } from "../package.json";
 import { Dictation } from "./dictation";
 import { forgetFiles } from "./files-kept";
+import { importConnection, legacy } from "./legacy";
 import { Pins } from "./pins";
 import { Presses } from "./presses";
 import { openSocket, type Sign } from "./socket";
@@ -176,7 +177,18 @@ export class Session {
   /** Reads the saved server and connects to it; then follows the app in and out of the background. */
   async open() {
     forgetFiles();
-    const server = readServer(await SecureStore.getItemAsync(STORE, KEEP).catch(() => null));
+    let server: Server | null = null;
+    try {
+      const saved = await SecureStore.getItemAsync(STORE, KEEP);
+      server = readServer(saved);
+      // Keep the old profile usable for rollback until an explicit disconnect.
+      if (saved === null && legacy) {
+        server = await importConnection(() => legacy.read(), (s) => SecureStore.setItemAsync(STORE, JSON.stringify(s), KEEP));
+      }
+    } catch {
+      // A locked keychain must not cause an older connection to override a newer one.
+      Alert.alert("Couldn’t read the saved connection", "Unlock the device and reopen Axe, or connect again.");
+    }
     this.set({ ready: true, server });
     if (server) this.use(server);
     AppState.addEventListener("change", (s) => this.onAppState(s));
@@ -201,6 +213,7 @@ export class Session {
     this.dictation.leave();
     if (this.snapshot.server) this.writing.forget(this.snapshot.server.url);
     forgetFiles();
+    await legacy?.forget();
     await SecureStore.deleteItemAsync(STORE, KEEP);
     this.pins.forget();
     this.link.stop();
