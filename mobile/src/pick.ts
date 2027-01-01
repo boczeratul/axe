@@ -17,6 +17,8 @@ export type PickNote = { text: string; settings?: boolean };
 export const NO_CAMERA_RIGHT = "Axe may not use the camera. Allow it in Settings. Photos and files still work.";
 export const NO_CAMERA = "This phone has no camera Axe can use. Photos and files still work.";
 export const NOT_PICKED = "That could not be read. Try again, or choose another one.";
+/** An iPhone gives out what another device copied for some minutes only. */
+export const NOT_PASTED = "That could not be pasted. Copy it again, then paste it.";
 
 // Android's picker keeps the real name to itself and gives a number, its camera an id.
 const photo = (a: Picker.ImagePickerAsset): Picked => ({ uri: a.uri, name: a.fileName?.replace(/^(\d+|[\da-f]{8}-[\da-f-]{27})(?=\.|$)/i, "photo"), mime: a.mimeType, photo: true, temp: true });

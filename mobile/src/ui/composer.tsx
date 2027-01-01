@@ -9,7 +9,7 @@ import { PasteView } from "../../modules/attach";
 import type { Attached } from "../attachments";
 import type { Voice } from "../dictation";
 import { useDictation, useDraft, useFiles, useReply, useThreadMode, useWaiting } from "../hooks";
-import { NOT_PICKED, pickFor, type PickNote, type Source } from "../pick";
+import { NOT_PASTED, pickFor, type PickNote, type Source } from "../pick";
 import { session } from "../session";
 import { store } from "../store";
 import { useTheme } from "../theme";
@@ -290,7 +290,7 @@ export function Composer({ chat, me, label, sending, open = false, threads = fal
   const paste = (text: string) => void writing.addText(chat, text).then(say);
   const pasted: With["onPasted"] = ({ nativeEvent: { files: pictures = [], text: long, failed } }) => {
     if (long !== undefined) return paste(long);
-    say(writing.addFiles(chat, pictures.map((p) => ({ ...p, photo: true, temp: true }))) ?? (failed ? NOT_PICKED : null));
+    say(writing.addFiles(chat, pictures.map((p) => ({ ...p, photo: true, temp: true }))) ?? (failed ? NOT_PASTED : null));
   };
   const latest = useRef(send);
   latest.current = send;

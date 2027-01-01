@@ -135,7 +135,7 @@ test("a pasted picture stands in the box, and a long text beside it can go back 
   await waitFor(() => expect(box().props.value).toBe(`Look:\n${long}`));
   expect(files()).toHaveLength(1);
   await paste({ files: [], failed: true });
-  expect(screen.getByTestId("file-note")).toHaveTextContent(/could not be read/);
+  expect(screen.getByTestId("file-note")).toHaveTextContent(/could not be pasted. Copy it again/);
 });
 
 test("a long text a keyboard pastes as if typed becomes a file, and the draft stays", async () => {
