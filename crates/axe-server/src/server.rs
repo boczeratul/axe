@@ -210,6 +210,9 @@ struct State {
     cost: axe_core::usage::CostCache,
     /// Each node's last admission report and when it arrived, by node id.
     admission: Mutex<HashMap<String, (serde_json::Value, Instant)>>,
+    /// The runtime alerts Telegram did not take, which are in the Inbox, and
+    /// when each was last tried ([`runtime_alert`]).
+    untaken: Mutex<HashMap<String, Instant>>,
     /// When each node in `admission` was last heard (`node_seen`).
     heard: Mutex<HashMap<String, crate::node_watch::Heard>>,
     /// Each node's current pause episode of task admission, by node id.
@@ -1230,7 +1233,7 @@ fn runtime_config_view(
             &push,
             &plan,
             &res,
-            task,
+            task.map(|id| (id, &layers)),
             config.max_resumes,
             now,
         )?),
@@ -1261,7 +1264,7 @@ fn runtime_config_view(
 
 /// What becomes of work no tuple can run now (`axe rule explain`):
 /// `then` is `resume` (a task's session goes on, on `runtime` of `node`,
-/// whatever its entries), `escalate` (`node` is offered the task, has no
+/// if its own `--use` allows it), `escalate` (`node` is offered the task, has no
 /// runtime for any entry and escalates it, `Dispatcher::missing`) or `wait`;
 /// `nodes`, each node it may go to with its `state`; and `fits`, whether any
 /// entry has a runtime on them by their last reports.
@@ -1270,7 +1273,7 @@ fn unplaced(
     push: &[String],
     plan: &axe_core::placement::Plan,
     res: &scheduler::Resolved,
-    task: Option<i64>,
+    task: Option<(i64, &crate::runtime_config::Layers)>,
     max_resumes: Option<u64>,
     now: i64,
 ) -> Result<serde_json::Value> {
@@ -1296,7 +1299,7 @@ fn unplaced(
     // The node it is offered to, which escalates only tasks (a bot's wakes
     // wait there).
     let offered = nodes.iter().find(|(_, s)| s.view.live && s.view.room);
-    let (Some(id), Some((node, seen))) = (task, offered) else {
+    let (Some((id, layers)), Some((node, seen))) = (task, offered) else {
         return Ok(v);
     };
     // As the node resumes it (`Dispatcher::admit_claimed`).
@@ -1306,7 +1309,8 @@ fn unplaced(
         let list = seen.view.runtimes.as_deref().unwrap_or_default();
         crate::runtime::resolve_listed(list, &s.agent)
             .filter(|r| {
-                crate::runtime::listed_runs(r, None, now)
+                layers.task_allows_resume(|u| crate::runtime::listed_serves(r, u))
+                    && crate::runtime::listed_runs(r, None, now)
                     && !crate::runtime::listed_limits(r)
                         .iter()
                         .any(|l| l.holds(plan.model_on(node, r, None).as_deref(), now))
@@ -2598,6 +2602,7 @@ pub fn run(opts: Options, mut cfg: Config, stop: Arc<AtomicBool>) -> Result<()> 
         rc: Arc::default(),
         cost: Default::default(),
         admission: Mutex::default(),
+        untaken: Mutex::default(),
         heard: Mutex::default(),
         pause: Mutex::default(),
         telegram: Some(Arc::new(Gateway::new(
@@ -5729,11 +5734,15 @@ fn server_notice(st: &State, bot: &str, about: About, text: &str) -> serde_json:
         Ok(d) => d,
         Err(e) => return json!({"sent": false, "reason": format!("{e:#}")}),
     };
-    if dest == Delivery::Telegram {
+    let banner = dest != Delivery::Telegram;
+    let result = writing(|| notices::owner(&mut st.conn(), about, text, banner));
+    st.changes.nudge_notifications();
+    if !banner {
+        if let Err(e) = result {
+            axe_core::warn!("axe server: notice not logged: {e:#}");
+        }
         return telegram_alert(st, bot, text);
     }
-    let result = writing(|| notices::owner(&mut st.conn(), about, text));
-    st.changes.nudge_notifications();
     let desktop = match result {
         Ok(()) => json!({"sent":true}),
         Err(e) => json!({"sent":false, "reason":format!("{e:#}")}),
@@ -5822,8 +5831,13 @@ fn archive_notes(st: &State, b: &bot::Bot, actor: &str, text: &str) -> Result<se
     }
 }
 
+/// An alert that comes again within this time is the same one, tried again.
+const UNTAKEN: Duration = Duration::from_secs(60);
+
 /// A login started in Telegram answers that chat, irrespective of the
-/// notice destination. Recovery still retires any earlier Desktop warning.
+/// notice destination; the Inbox has the answer too. Recovery still retires
+/// any earlier Desktop warning. The node sends an alert that Telegram did not
+/// take every few seconds: it is logged the first time.
 fn runtime_alert(st: &State, node: &str, b: &serde_json::Value) -> Result<serde_json::Value> {
     use crate::core::Axe;
     use axe_core::runtime_views::{alert_text, Clock};
@@ -5831,20 +5845,38 @@ fn runtime_alert(st: &State, node: &str, b: &serde_json::Value) -> Result<serde_
     let dest = notices::destination(&st.conn())?;
     let origin = st.telegram.as_ref().and_then(|gw| gw.take_login_origin(b));
     let desktop = origin.is_none() && dest != Delivery::Telegram;
-    let text = if desktop && b["class"] != crate::runtime::CREDIT_OK {
+    let text = if b["class"] != crate::runtime::CREDIT_OK {
         let routing = st.routing(b["node"].as_str())?;
         let clock = Clock::new("", remote::epoch());
         Some(alert_text(b, &routing, None, &clock))
     } else {
         None
     };
-    let sent = notices::runtime(&mut st.conn(), node, b, text.as_deref())?;
+    let of = format!("{node} {} ", b["runtime"]);
+    let alert = format!("{of}{b}");
+    let untaken = || st.untaken.lock().unwrap_or_else(|e| e.into_inner());
+    let again = {
+        let mut tried = untaken();
+        // After it worked, the same alert is news.
+        let over =
+            |k: &String| b["state"] == crate::runtime::OK && *k != alert && k.starts_with(&of);
+        tried.retain(|k, at| at.elapsed() < UNTAKEN && !over(k));
+        !desktop && tried.contains_key(&alert)
+    };
+    let sent = !again && notices::runtime(&mut st.conn(), node, b, text.as_deref(), desktop)?;
     st.changes.nudge_notifications();
     if desktop && dest == Delivery::Desktop {
         return Ok(json!({"sent":sent}));
     }
     let telegram = match &st.telegram {
-        Some(gw) => gw.runtime_alert(st, b, origin)?,
+        Some(gw) => {
+            let taken = gw.runtime_alert(st, b, origin);
+            match &taken {
+                Err(_) if !desktop => drop(untaken().insert(alert, Instant::now())),
+                _ => drop(untaken().remove(&alert)),
+            }
+            taken?
+        }
         None => json!({"sent": false, "reason": "telegram is not configured on this server"}),
     };
     Ok(if desktop {
@@ -6325,6 +6357,31 @@ fn prune_node_metrics(st: &State) {
     }
 }
 
+/// Drops notifications past their time, giving the writer up between batches.
+fn prune_notifications(st: &State) {
+    use axe_core::notification::inbox;
+    let (runtimes, now) = (axe_service::Host::runtime_states(st), remote::epoch());
+    let mut dropped = 0;
+    while !st.stop.load(Ordering::SeqCst) {
+        match inbox::prune(&mut st.conn(), &runtimes, now, inbox::PRUNE_BATCH) {
+            Ok(n) => {
+                dropped += n;
+                if n < inbox::PRUNE_BATCH {
+                    break;
+                }
+            }
+            Err(e) => {
+                axe_core::warn!("notifications prune: {e:#}");
+                break;
+            }
+        }
+    }
+    if dropped > 0 {
+        st.changes.nudge_notifications();
+        axe_core::info!("axe server: dropped {dropped} old notifications");
+    }
+}
+
 fn housekeeping_loop(st: &State, mut left_over: Option<i64>) {
     let mut left_threads = true;
     let mut last_metrics = Instant::now();
@@ -6410,6 +6467,7 @@ fn housekeeping_loop(st: &State, mut left_over: Option<i64>) {
             let prune_every = Duration::from_secs(st.cfg.node_metrics.prune_seconds);
             if last_prune.is_none_or(|t| t.elapsed() >= prune_every) {
                 prune_node_metrics(st);
+                prune_notifications(st);
                 last_prune = Some(Instant::now());
             }
         });
