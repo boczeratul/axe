@@ -147,7 +147,7 @@ Inside a bot run in an `axe_chat` context, `CHAT` defaults to that chat
 | Command | What it does |
 |---|---|
 | `axe chat new --with bot:atlas --title Release` | Start a direct chat with one other member (`--bot-wake all\|mention`; two or more is refused: groups are disabled) |
-| `axe chat send 7 'text'` | Send a message (`--reply-to ID`, `--file PATH` attaches a file, `--blob SHA`, `--buttons "Yes=yes,No=no"`, `--ref task:3089`, `--text-file F`, `--long`: [Long messages](#long-messages)) |
+| `axe chat send 7 'text'` | Send a message (`--reply-to ID`, `--text-file PATH` reads the message from a file, `--file PATH` attaches it, `--blob SHA`, `--buttons "Yes=yes,No=no"`, `--ref task:3089`, `--long`: [Long messages](#long-messages)) |
 | `axe chat send --thread 812 7 'text'` | Post in the thread on message 812 of chat 7, opened on first use (`--thread-title TITLE` names a new thread; [Threads](#threads)) |
 | `axe chat send --new-thread 7 'text'` | Atomically post a root message in direct chat 7, open its thread, and wake bots only in the thread (`--thread-title TITLE` optional) |
 | `axe chat send ops 'text'` | Send to your chat with bot `ops`, created on first use (how a bot asks another) |
@@ -159,6 +159,13 @@ Inside a bot run in an `axe_chat` context, `CHAT` defaults to that chat
 | `axe chat members 7 add bot:ops` / `axe chat members 7 rm bot:ops` | Change members (a chat keeps at most two) |
 | `axe chat set 7 --title Ops --bot-wake all` / `axe chat archive 7` | Rename, change who wakes, archive (`--undo` unarchives; history is kept); a bot may rename and archive/unarchive its own owner direct chat and its threads |
 | `axe chat prune` | List threads nobody wrote in (opened, no message, no bot context); `--apply` deletes them (owner only), `--json` |
+
+## Text files
+
+Use `axe chat send 7 --text-file notes.md` to send the contents as the message.
+To attach the file, use `axe chat send 7 'Meeting notes' --file notes.md`.
+Bots and task runs must add a line of text when the only attachments are
+`.md`, `.markdown` or `.txt` files passed with `--file` (any case).
 
 ## Long messages
 
