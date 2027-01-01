@@ -92,12 +92,13 @@ print(found[-1] if found else sys.exit("no such simulator: " + os.environ["DEVIC
     xcrun simctl addmedia "$device" "$photos/morning.png" "$photos/evening.png"
     # Files on the iPhone itself are in a folder that Files makes when it starts.
     xcrun simctl launch "$device" com.apple.DocumentsApp > /dev/null || true
-    for _ in $(seq 15); do
+    for _ in $(seq 120); do
       files=$(find "$HOME/Library/Developer/CoreSimulator/Devices/$device/data/Containers/Shared/AppGroup" -maxdepth 2 -name "File Provider Storage" 2> /dev/null | head -1)
       [ -z "$files" ] || break
       sleep 2
     done
-    [ -z "$files" ] || cp "$photos/bookings.csv" "$files/"
+    [ -n "$files" ] || { echo "Files did not start" >&2; exit 1; }
+    cp "$photos/bookings.csv" "$files/"
     # A simulator asks through its Mac.
     look() { dscacheutil -q host -a name "$1" > /dev/null || true; }
     radio() { :; }
