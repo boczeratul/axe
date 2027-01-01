@@ -3,19 +3,21 @@ import { attachmentRoom, heldBack, LONG_PASTE_THRESHOLD, parseLeadingSlashComman
 import type { ChatMessage } from "@axe-os/api-types";
 import { actionIcons, controlHeight, headerIcons } from "@axe-os/tokens";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type ComponentRef } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type ComponentProps, type ComponentRef } from "react";
 import { AppState, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { PasteView } from "../../modules/attach";
+import { SendCommand } from "../../modules/send-command";
 import type { Attached } from "../attachments";
 import type { Voice } from "../dictation";
 import { useDictation, useDraft, useFiles, useReply, useThreadMode, useWaiting } from "../hooks";
+import { EditorFocus } from "../pane";
 import { NOT_PASTED, pickFor, type PickNote, type Source } from "../pick";
 import { session } from "../session";
 import { store } from "../store";
 import { useTheme } from "../theme";
 import type { Box as At } from "../writing";
 import { AttachSheet, FileNote, Files } from "./attach";
-import { Microphone, VoiceLine, VoiceNote } from "./dictation";
+import { canSendVoice, Microphone, VoiceLine, VoiceNote } from "./dictation";
 import { Glyph, plusIcon, sendIcon, useScale } from "./glyphs";
 import { boxName } from "./field";
 import { T } from "./text";
@@ -116,6 +118,7 @@ function Box({ label, placeholder = label, button, text, onText, busy, onSend, c
   }, [voice, mic, text]);
   const words = voice && voice.words.end > voice.words.start ? voice.words : null;
   const hint = voice ? VOICE_STATE[voice.phase] : placeholder;
+  const editing = useContext(EditorFocus);
   const field = (
     <TextInput
       ref={input}
@@ -126,8 +129,14 @@ function Box({ label, placeholder = label, button, text, onText, busy, onSend, c
       multiline
       {...(words ? {} : { value: passing ?? text })}
       onChangeText={change}
-      onFocus={() => setWriting(true)}
-      onBlur={() => setWriting(false)}
+      onFocus={() => {
+        setWriting(true);
+        editing(true);
+      }}
+      onBlur={() => {
+        setWriting(false);
+        editing(false);
+      }}
       onSelectionChange={(e) => (cursor.current = { text: latest.current, at: e.nativeEvent.selection.end })}
       style={[s.input, { color: theme.textPrimary, paddingTop: above, paddingBottom: below, minHeight: least, maxHeight: least + 5 * LINE * scale }]}
     >
@@ -141,7 +150,13 @@ function Box({ label, placeholder = label, button, text, onText, busy, onSend, c
     </TextInput>
   );
   return (
-    <View style={[s.box, { backgroundColor: theme.surface1, borderColor: voice?.phase === "recording" ? theme.statusDanger : theme.borderColor }]}>
+    <SendCommand
+      title={button}
+      onSendCommand={() => {
+        if (voice ? canSendVoice(voice) : ready) onSend();
+      }}
+      style={[s.box, { backgroundColor: theme.surface1, borderColor: voice?.phase === "recording" ? theme.statusDanger : theme.borderColor }]}
+    >
       {chips.map((chip) => (
         <View key={chip.id} style={s.chip} testID={chip.id}>
           <View style={s.fill} accessible accessibilityLabel={chip.text === undefined ? chip.title : `${chip.title}: ${chip.text}`} accessibilityLiveRegion="polite">
@@ -207,7 +222,7 @@ function Box({ label, placeholder = label, button, text, onText, busy, onSend, c
         </View>
       )}
       {voice && <VoiceLine voice={voice} height={line} onSend={onSend} />}
-    </View>
+    </SendCommand>
   );
 }
 

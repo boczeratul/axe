@@ -36,7 +36,7 @@ appId: io.axeos.mobile.edge
 - extendedWaitUntil: { visible: { id: "file-failed" }, timeout: 30000 }
 - takeScreenshot: 49-failed-${MODE}
 - runScript: { file: scene.js, env: { SCENE: "uploads-work" } }
-- tapOn: "Retry"
+- tapOn: { text: "Retry", childOf: { id: "files" } }
 - extendedWaitUntil: { notVisible: { id: "file-failed" }, timeout: 30000 }
 # A file from the phone's own file picker. A simulator can take minutes to start
 # it, so an iPhone opens it in one walk only.
@@ -77,6 +77,13 @@ appId: io.axeos.mobile.edge
 - tapOn: "Send"
 - extendedWaitUntil: { notVisible: { id: "files" }, timeout: 20000 }
 - extendedWaitUntil: { visible: ".*The two signs for the school.*", timeout: 10000 }
+# An emulator can lose the server for a moment: then the message is sent again, as a person would.
+- runFlow:
+    when: { visible: "Not sent.*" }
+    commands:
+      - extendedWaitUntil: { notVisible: "Can't reach .*", timeout: 60000 }
+      - tapOn: { text: "Retry", childOf: { id: "pending" } }
+- extendedWaitUntil: { notVisible: { id: "pending" }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 5000 }
 - takeScreenshot: 52-sent-files-${MODE}
 - tapOn: { id: "back" }
