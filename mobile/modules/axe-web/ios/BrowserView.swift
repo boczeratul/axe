@@ -107,7 +107,13 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
     let velocity = pan.velocity(in: web)
     let start = pan.location(in: web).x - pan.translation(in: web).x
     guard abs(velocity.x) > abs(velocity.y) else { return false }
-    return velocity.x > 0 ? start < 24 && web.canGoBack : start > web.bounds.width - 24 && web.canGoForward
+    // A Canvas divider owns 22 points on each side. Keep a full 24-point
+    // history gesture beyond it, but only when there is room for another
+    // pane on that side. A phone page retains its normal edge gestures.
+    let frame = web.convert(web.bounds, to: window)
+    let left: CGFloat = frame.minX >= 320 ? 46 : 24
+    let right: CGFloat = (window?.bounds.width ?? 0) - frame.maxX >= 320 ? 46 : 24
+    return velocity.x > 0 ? start < left && web.canGoBack : start > web.bounds.width - right && web.canGoForward
   }
 
   @objc private func navigate(_ pan: UIPanGestureRecognizer) {
