@@ -1,11 +1,26 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { Platform } from "react-native";
+import { Alert, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { useSession } from "../hooks";
+import { badLink, listenForPairing } from "../pairing";
 import { session } from "../session";
 import { DETENTS, PINS_DETENTS } from "../sheet-size";
 import { useTheme } from "../theme";
+
+/** A link can open over any screen. Leave a saved server and its drafts alone. */
+function WhileConnected() {
+  const { ready, server } = useSession();
+  useEffect(() => {
+    if (!ready || !server) return;
+    return listenForPairing((link) => {
+      if (!link) return Alert.alert("Pairing link", badLink);
+      Alert.alert("Already connected", `To connect to ${link.address.host}, disconnect from ${server.url} first, then open the link again.`);
+    });
+  }, [ready, server]);
+  return null;
+}
 
 export default function Layout() {
   const theme = useTheme();
@@ -22,6 +37,7 @@ export default function Layout() {
     }) as const;
   return (
     <GestureHandlerRootView>
+      <WhileConnected />
       <StatusBar style="auto" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.bg } }}>
         <Stack.Screen name="search" options={{ animation: "fade" }} />
