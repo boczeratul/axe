@@ -109,7 +109,7 @@ function Tile({ file, onRetry, onRemove, onText }: { file: Attached } & Actions)
           </View>
         )}
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${name}`} hitSlop={{ top: 12, right: 12 }} onPress={() => onRemove(id)} style={({ pressed }) => [s.remove, pressed && s.pressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${name}`} onPress={() => onRemove(id)} style={({ pressed }) => [s.remove, pressed && s.pressed]}>
         <View style={[s.cross, { backgroundColor: theme.actionBg, borderColor: theme.surface1 }]}>
           <Glyph icon={headerIcons.close} size={10} color="actionFg" />
         </View>
@@ -191,7 +191,7 @@ const s = StyleSheet.create({
   card: { flex: 1, width: "100%", flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 12, paddingRight: 28 },
   words: { flex: 1 },
   // The cross stands at the corner; the finger has the whole corner.
-  remove: { position: "absolute", top: 0, right: 0, width: 32, height: 32, alignItems: "flex-end", padding: 4 },
+  remove: { position: "absolute", top: 0, right: 0, width: controlHeight.touch, height: controlHeight.touch, alignItems: "flex-end", padding: 4 },
   cross: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   line: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: controlHeight.touch, paddingRight: 10 },
   action: { minHeight: controlHeight.touch, minWidth: controlHeight.touch, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },

@@ -155,19 +155,21 @@ test("a long text a keyboard pastes as if typed becomes a file, and the draft st
   expect(box().props.value).toHaveLength(4005);
 });
 
-test("Send waits for an upload, and any change calls it off", async () => {
+test.each(["Send", "Command+Return"])("%s waits for an upload, and any change calls it off", async (how) => {
+  const send = () => how === "Send" ? press("Send") : fireEvent(box(), "sendCommand");
   await open();
   let go = () => {};
   server.wait = (url) => (url.endsWith("/api/blobs") ? new Promise<void>((r) => (go = r)) : undefined);
   await photos(photo());
   await waitFor(() => expect(uploads()).toHaveLength(1));
   expect(screen.getByLabelText("IMG_1.jpg, Uploading 50%")).toBeTruthy();
-  await press("Send");
+  await send();
   expect(screen.getByTestId("file-note")).toHaveTextContent(/^It is sent as soon as the upload is done/);
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   await fireEvent.changeText(box(), "Wait");
   expect(screen.queryByTestId("file-note")).toBeNull();
-  await press("Send");
+  await send();
+  expect(posts()).toHaveLength(0);
   // Also for someone who went elsewhere.
   await press("Back");
   await act(async () => go());
