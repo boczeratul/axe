@@ -27,8 +27,9 @@ import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Panes } from "../../panes";
 import { back } from "../../back";
-import { act, useAttended, useInlineThreads, useKeyboardShown, useNow, useSession, useStarting, useThreadMode, useUnsent, useView } from "../../hooks";
+import { act, useInlineThreads, useKeyboardShown, useNow, useSession, useStarting, useThreadMode, useUnsent, useView } from "../../hooks";
 import { askStopChat, useBots, useRights } from "../../bots";
 import { follow, openBot } from "../../links";
 import { session } from "../../session";
@@ -184,14 +185,35 @@ function Reactions({ mine, onPick }: { mine: string | undefined; onPick: (emoji:
  * does not exist yet, on that message of chat `id`: the first send makes it.
  * With `bot`, the chat with a bot that has none yet: the first send makes it too.
  */
+type Params = { id: string; parent?: string; root?: string; bot?: string; at?: string; jump?: string };
+
+/** The route always names the selection, whether pushed, found in search or linked directly. */
 export default function ChatScreen() {
-  const params = useLocalSearchParams<{ id: string; parent?: string; root?: string; bot?: string; at?: string; jump?: string }>();
+  const params = useLocalSearchParams<Params>();
+  const id = params.bot ? 0 : Number(params.id);
+  const summary = useView({ kind: "chats.summary" });
+  const parent = params.root ? id : summary?.chats.find((c) => c.id === id)?.parent_chat_id ?? (Number(params.parent) || null);
+  return (
+    <Panes
+      id={params.root ? 0 : id}
+      parent={parent}
+      conversation={(which, visible) => (
+        <Conversation
+          params={which === "selected" ? params : { id: String(parent) }}
+          attended={visible}
+          onBack={which === "selected" ? back : which === "editing" ? Keyboard.dismiss : undefined}
+        />
+      )}
+    />
+  );
+}
+
+function Conversation({ params, attended, onBack }: { params: Params; attended: boolean; onBack?: () => void }) {
   const newBot = params.bot ?? null;
   const id = newBot !== null ? 0 : Number(params.id);
   const draftRoot = params.root ? Number(params.root) : null;
   const { conn } = useSession();
   const me = conn.principal;
-  const attended = useAttended();
   const summary = useView({ kind: "chats.summary" });
   const chats = summary?.chats ?? noChats;
   const direct = chats.find((c) => c.id === id);
@@ -214,11 +236,6 @@ export default function ChatScreen() {
   const locked = readOnly || !!chat?.archived_at;
   const canThread = !!chat && !locked && !thread && takesThreads(chat, conn.capabilities);
   const starting = useStarting(box);
-  useEffect(() => {
-    if (!attended || !id) return;
-    session.hub.setViewing([id]);
-    return () => session.hub.setViewing([]);
-  }, [attended, id]);
   useEffect(() => {
     if (attended && last && !readOnly && last.sender !== me) void act({ type: "markRead", chatId: id, seq: last.id });
   }, [attended, id, last, me, readOnly]);
@@ -280,7 +297,7 @@ export default function ChatScreen() {
     if (!r.ok) return setProblem(r.status === 403 ? NO_THREAD : r.error);
     session.writing.move(boxOf(draftRoot), r.value.id);
     session.writing.send(r.value.id);
-    router.setParams({ id: String(r.value.id), parent: String(id), root: undefined });
+    if (there.current && navigation.isFocused()) router.setParams({ id: String(r.value.id), parent: String(id), root: undefined });
   }, [id, draftRoot, newBot, canThread, navigation, goTo]);
   // The chat was made elsewhere meanwhile, or was there and not known yet.
   const own = newBot === null ? null : (chatWith(chats, newBot, me)?.id ?? null);
@@ -393,7 +410,7 @@ export default function ChatScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={[s.fill, { paddingTop: insets.top }]}>
       <View onLayout={(e) => setHeader(e.nativeEvent.layout.height)}>
-        <Header title={title} subtitle={subtitle} onBack={back} onTitle={owner ? () => setMenu(true) : newBot !== null ? () => openBot(newBot) : undefined} titleHint={owner ? "Threads, runs and settings" : "Settings"} onSearch={openSearch} />
+        <Header title={title} subtitle={subtitle} onBack={onBack} onTitle={owner ? () => setMenu(true) : newBot !== null ? () => openBot(newBot) : undefined} titleHint={owner ? "Threads, runs and settings" : "Settings"} onSearch={onBack ? openSearch : undefined} />
       </View>
       <ConnNote conn={conn} onRetry={session.retry} />
       {lines.length || root ? (
