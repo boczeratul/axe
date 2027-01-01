@@ -430,7 +430,9 @@ store widgets, links a web page sends to a new window, and notifications
   shows one task, run, chat, file or web page.
   On iPhone and Android, open **Goals**, **Cost & Usage** or **Attention** from
   a pin, a link in a message or **Search**. Tap a goal for its intent, weekly
-  budget and recent progress. In **Cost & Usage**, pick **Model**, **Runtime**
+  budget and recent progress. Switch to **Routines** for the schedule and next
+  run. Tap a routine to open its latest task. **All** includes archived routines.
+  In **Cost & Usage**, pick **Model**, **Runtime**
   or **Bot** and tap a daily bar for the amount. The chart scrolls sideways.
   **Attention** lists all escalated tasks and the unrated cards from the
   selected period. Both spend and cards have **24h**, **7d** and **30d**.

@@ -16,6 +16,7 @@
     "./node-manage": "./src/node-manage.ts",
     "./overviews": "./src/overviews.ts",
     "./routing": "./src/routing.ts",
+    "./routine-rows": "./src/routine-rows.ts",
     "./rules": "./src/rules.ts",
     "./runtime-rows": "./src/runtime-rows.ts",
     "./runtimes": "./src/runtimes.ts",

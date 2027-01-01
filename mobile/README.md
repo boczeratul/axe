@@ -183,7 +183,9 @@ Pulse, Goals, Attention and Cost & Usage have their own views. The last three
 use the same blocks for their tiles and pages (`src/tiles/overviews.tsx`), with
 the daily chart in `src/tiles/cost.tsx`. Desktop and the phone share the queue,
 budget and cost rules in `packages/client-core` (`overviews.ts`, `cost.ts`).
-Opening a goal reads its ten latest progress entries. A link such as
+Opening a goal reads its ten latest progress entries. Switching to Routines
+reads schedules and the next run. A row opens the latest task it created.
+The Goals tile reads no routines. A link such as
 `[Spend](widget:axe.cost)` opens the built-in view even on a phone that does
 not run widgets from the store.
 

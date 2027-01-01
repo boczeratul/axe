@@ -1,5 +1,5 @@
 /** What waits on the owner and how goals are doing, for Desktop and the phone. */
-import type { Ask, Goal, TaskSummary } from "@axe-os/api-types";
+import type { Ask, Goal, RoutineSummary, TaskSummary } from "@axe-os/api-types";
 import type { Tone } from "./blocks";
 import { relTime } from "./text";
 
@@ -120,4 +120,12 @@ export function goalFacts(goal: Goal, now: number): [string, string][] {
   }
   if (goal.idle_since) facts.push(["Idle since", relTime(goal.idle_since, now)]);
   return facts;
+}
+
+/** Counts for the Routines strip. */
+export function routineCounts(routines: readonly RoutineSummary[]) {
+  const live = routines.filter((r) => !r.archived);
+  const on = live.filter((r) => r.enabled);
+  const next = on.reduce<number | null>((n, r) => (r.next_at > 0 && (n === null || r.next_at < n) ? r.next_at : n), null);
+  return { enabled: on.length, paused: live.length - on.length, archived: routines.length - live.length, next };
 }
