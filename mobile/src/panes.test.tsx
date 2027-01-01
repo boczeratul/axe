@@ -7,12 +7,13 @@ import { session } from "./session";
 import { findBox, getBox } from "./test/box";
 import { NOW, Server } from "./test/server";
 
+let server: Server;
 const original = Dimensions.get("window");
 const resize = (width: number) => act(() => Dimensions.set({ window: { ...original, width } }));
 
 beforeEach(() => {
   jest.useFakeTimers({ now: NOW, advanceTimers: true });
-  const server = new Server().install();
+  server = new Server().install();
   (Storage as unknown as { saved: Map<string, string> }).saved.clear();
   (SecureStore as unknown as { kept: Map<string, string> }).kept.set("axe.server", JSON.stringify({ url: server.origin, key: server.key }));
 });
@@ -97,11 +98,14 @@ test("opening, changing and closing a thread keep the list, chat and editor in p
   };
   if (!screen.queryByTestId("thread-21")) await fireEvent.press(screen.getByTestId("expand-c2"));
   await fireEvent.press(await screen.findByText("1 reply"));
-  await findBox("Reply in thread");
+  const reply = await findBox("Reply in thread");
+  await fireEvent.changeText(reply, "For this thread only");
   unchanged();
   expect(screen.getByTestId("thread-21").props.accessibilityState.selected).toBe(true);
   await fireEvent.press(screen.getByTestId("thread-20"));
   await screen.findByText("It ends a minute later now.");
+  expect(getBox("Reply in thread") === reply).toBe(false);
+  expect(getBox("Reply in thread").props.value).toBe("");
   unchanged();
   expect(screen.getByTestId("thread-20").props.accessibilityState.selected).toBe(true);
   await fireEvent.press(screen.getByTestId("back"));
@@ -172,4 +176,58 @@ test("unfolding a pushed thread does not put its chat on the stack twice", async
   await screen.findByText("Checkout is back to 0.3 s.");
   await fireEvent.press(screen.getByTestId("back"));
   await screen.findByTestId("home");
+});
+
+test.each([390, 800, 1200])("the first message to a bot keeps its box at %i points", async (width) => {
+  await resize(width);
+  await renderRouter("./src/app");
+  await fireEvent.press(await screen.findByTestId("chat-bfront-desk", undefined, { timeout: 4000 }));
+  const input = await findBox("Message front-desk");
+  await fireEvent.changeText(input, "Who has the keys?");
+  await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+  await screen.findByText("Who has the keys?");
+  expect(getBox("Message front-desk") === input).toBe(true);
+  expect(input.props.value).toBe("");
+});
+
+test.each([390, 800, 1200])("the first reply in a thread keeps its box at %i points", async (width) => {
+  await resize(width);
+  await renderRouter("./src/app", { initialUrl: "/chat/1?root=101" });
+  const input = await findBox("Reply in thread", { timeout: 4000 });
+  await fireEvent.changeText(input, "And the refunds?");
+  await fireEvent.press(screen.getByRole("button", { name: "Send", disabled: false }));
+  await screen.findByText("And the refunds?");
+  expect(getBox("Reply in thread") === input).toBe(true);
+  expect(input.props.value).toBe("");
+});
+
+test("choosing another conversation leaves the draft, problem, reply and edit behind", async () => {
+  await resize(1200);
+  server.unreachable = ["front-desk"];
+  await renderRouter("./src/app");
+  await fireEvent.press(await screen.findByTestId("chat-bfront-desk", undefined, { timeout: 4000 }));
+  const input = await findBox("Message front-desk");
+  await fireEvent.changeText(input, "Who has the keys?");
+  await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+  await screen.findByText(/^Could not open a chat/);
+  await fireEvent.press(screen.getByTestId("chat-c1"));
+  const ledger = await findBox("Message ledger");
+  expect(ledger === input).toBe(false);
+  expect(ledger.props.value).toBe("");
+  expect(screen.queryByText(/^Could not open a chat/)).toBeNull();
+  const pick = async (name: string) => {
+    await fireEvent(await screen.findByTestId("message-101"), "longPress", { nativeEvent: { pageY: 300 } });
+    await fireEvent.press(await screen.findByRole("menuitem", { name }));
+  };
+  await pick("Reply");
+  await screen.findByTestId("chip");
+  await fireEvent.press(screen.getByTestId("chat-c2"));
+  await findBox("Message harbor");
+  expect(screen.queryByTestId("chip")).toBeNull();
+  await fireEvent.press(screen.getByTestId("chat-c1"));
+  await pick("Edit");
+  await findBox("Edit message");
+  await fireEvent.press(screen.getByTestId("chat-bfront-desk"));
+  expect((await findBox("Message front-desk")).props.value).toBe("Who has the keys?");
+  expect(screen.queryByText(/^Could not open a chat/)).toBeNull();
 });

@@ -37,7 +37,7 @@ import { session } from "../../session";
 import { GUTTER } from "../../theme";
 import { openSearch } from "../../search";
 import { AllThreadsRow, archive, MOST, ThreadRow, useOpenThread } from "../../threads";
-import { notIn, type Unsent } from "../../writing";
+import { notIn, type Box, type Unsent } from "../../writing";
 import { Composer, Editor } from "../../ui/composer";
 import { chevronIcon, Glyph, Mark } from "../../ui/glyphs";
 import { Menu, MenuItem, usePick } from "../../ui/menu";
@@ -192,18 +192,24 @@ export default function ChatScreen({ home = false }: { home?: boolean }) {
       home={home}
       inline={!!params.inline}
       conversation={(above, visible, onBack) => (
-        <Conversation
-          key={above ? parent : params.bot ?? params.root ?? params.id}
-          params={above ? { id: String(parent) } : params}
-          attended={visible}
-          onBack={onBack}
-        />
+        <ConversationPane params={above ? { id: String(parent) } : params} attended={visible} onBack={onBack} />
       )}
     />
   );
 }
 
-function Conversation({ params, attended, onBack }: { params: Choice; attended: boolean; onBack?: () => void }) {
+type ConversationProps = { params: Choice; attended: boolean; onBack?: () => void };
+type Created = { id: number; box: Box };
+
+/** A different choice gets a fresh conversation. The first send only gives this one an id. */
+function ConversationPane(props: ConversationProps) {
+  const { bot, root, id } = props.params;
+  const box = bot ? boxWith(bot) : root ? boxOf(Number(root)) : Number(id);
+  const [created, setCreated] = useState<Created>();
+  return <Conversation key={box === created?.id ? created.box : box} {...props} box={box} onCreated={setCreated} />;
+}
+
+function Conversation({ params, attended, onBack, box, onCreated }: ConversationProps & { box: Box; onCreated: (chat: Created) => void }) {
   const choose = useContext(Choose);
   const newBot = params.bot ?? null;
   const id = newBot !== null ? 0 : Number(params.id);
@@ -221,7 +227,6 @@ function Conversation({ params, attended, onBack }: { params: Choice; attended: 
   const messages = view?.messages ?? none;
   const thread = draftRoot !== null || (chat ? isThread(chat) : parentId !== null);
   const { root, above } = useRoot(draftRoot ?? (thread ? (chat?.root_message_id ?? null) : null), thread ? parentId : null);
-  const box = draftRoot !== null ? boxOf(draftRoot) : newBot !== null ? boxWith(newBot) : id;
 
   const refKeys = useMemo(() => [...new Set((root ? [root, ...messages] : messages).flatMap(refsOf))].slice(-100), [messages, root]);
   const refs = useView(refKeys.length ? { kind: "refs.batch", refs: refKeys } : null)?.refs;
@@ -251,8 +256,12 @@ function Conversation({ params, attended, onBack }: { params: Choice; attended: 
   useEffect(() => setProblem(""), [threadMode]);
   const [creating, setCreating] = useState(false);
   const navigation = useNavigation();
-  /** From the bot to its chat, with what was written. This screen's own way: another may lie on top, or it is gone. */
-  const goTo = useCallback((chatId: number) => (navigation.setParams as unknown as (p: object) => void)({ id: String(chatId), bot: undefined }), [navigation]);
+  /** Give the draft its chat id on this screen, even if another lies on top. */
+  const goTo = useCallback((chatId: number) => {
+    onCreated({ id: chatId, box });
+    const params = draftRoot === null ? { bot: undefined } : { parent: String(id), root: undefined };
+    (navigation.setParams as unknown as (p: object) => void)({ id: String(chatId), ...params });
+  }, [navigation, onCreated, box, draftRoot, id]);
   const there = useRef(true);
   useEffect(() => {
     there.current = true;
@@ -294,7 +303,7 @@ function Conversation({ params, attended, onBack }: { params: Choice; attended: 
     if (!r.ok) return setProblem(r.status === 403 ? NO_THREAD : r.error);
     session.writing.move(boxOf(draftRoot), r.value.id);
     session.writing.send(r.value.id);
-    if (there.current && navigation.isFocused()) router.setParams({ id: String(r.value.id), parent: String(id), root: undefined });
+    if (there.current && navigation.isFocused()) goTo(r.value.id);
   }, [id, draftRoot, newBot, canThread, navigation, goTo, choose, onThread]);
   // The chat was made elsewhere meanwhile, or was there and not known yet.
   const own = newBot === null ? null : (chatWith(chats, newBot, me)?.id ?? null);
