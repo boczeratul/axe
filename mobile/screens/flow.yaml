@@ -37,6 +37,17 @@ appId: io.axeos.mobile.edge
 - extendedWaitUntil: { visible: ".*bookings keep working.*", timeout: 10000 }
 - assertVisible: "3 replies"
 - takeScreenshot: 5-thread-${MODE}
+- tapOn: "Canvas"
+- extendedWaitUntil: { visible: "Search Canvas", timeout: 10000 }
+- takeScreenshot: canvas-picker-${MODE}
+- tapOn: "Tasks"
+- extendedWaitUntil: { visible: { id: "row-418" }, timeout: 15000 }
+- longPressOn: { id: "row-418" }
+- tapOn: "Open in pane"
+- extendedWaitUntil: { visible: ".*calendar opens in under.*", timeout: 10000 }
+- takeScreenshot: canvas-pair-${MODE}
+- tapOn: { id: "canvas-back" }
+- extendedWaitUntil: { visible: ".*bookings keep working.*", timeout: 10000 }
 # The same walk on a tablet or unfolded phone. A reserved hinge has no grip.
 - runFlow:
     when:
