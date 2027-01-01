@@ -11,10 +11,10 @@
  * (`useTaskPane`). No actions and no CLI hints.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Goal, RoutineSummary } from "@axe-os/api-types";
+import type { Goal } from "@axe-os/api-types";
 import { Alert, Button, relTime, Skeleton } from "@axe-os/ui";
 import type { GoalsListSnapshot, RoutinesListSnapshot } from "@axe-os/data-hub";
-import { OPEN, budgetText, goalCounts, goalFacts, goalTone, overBudget, ownerName } from "@axe-os/client-core/overviews";
+import { OPEN, budgetText, goalCounts, goalFacts, goalTone, overBudget, ownerName, routineCounts } from "@axe-os/client-core/overviews";
 import { goalStateWord } from "@axe-os/client-core/bot-manage";
 import type { CanvasBoxHost, PaneInstance } from "@axe-os/client-core";
 import { usePageFind } from "../../find/find";
@@ -40,14 +40,6 @@ const filterOf = (v: unknown): GoalsFilter => (v === "all" ? "all" : "open");
 
 /** Closed goals read dimmed; proposed and paused ones stay at full weight. */
 const closed = (g: Goal) => g.state === "done" || g.state === "dropped";
-
-/** Counts for the Routines strip. */
-export function routineCounts(routines: readonly RoutineSummary[]) {
-  const live = routines.filter((r) => !r.archived);
-  const on = live.filter((r) => r.enabled);
-  const next = on.reduce<number | null>((n, r) => (r.next_at > 0 && (n === null || r.next_at < n) ? r.next_at : n), null);
-  return { enabled: on.length, paused: live.length - on.length, archived: routines.length - live.length, next };
-}
 
 type GoalsUiState = { open?: string; linkedPaneId?: string };
 

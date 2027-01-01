@@ -36,6 +36,13 @@ appId: io.axeos.mobile.edge
 - takeScreenshot: 48-goals-${SIZE}
 - scrollUntilVisible: { element: "Checkout now takes 0.3 seconds.", timeout: 15000 }
 - takeScreenshot: 49-progress-${SIZE}
+- scrollUntilVisible: { element: "Routines", direction: UP, timeout: 20000 }
+- tapOn: "Routines"
+- scrollUntilVisible: { element: { id: "row-routine-5" }, timeout: 20000 }
+- takeScreenshot: 50-routines-${SIZE}
+- tapOn: { id: "row-routine-5" }
+- extendedWaitUntil: { visible: "#418", timeout: 15000 }
+- tapOn: "Close"
 - tapOn: "Close"
 - runScript: { file: scene.js, env: { SCENE: "pins" } }
 - extendedWaitUntil: { visible: { id: "pin-widget:axe.pulse" }, timeout: 15000 }

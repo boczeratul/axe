@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { routineSummaries, sortGoals, type GoalsListSnapshot, type RoutinesListSnapshot, type ViewSpec } from "@axe-os/data-hub";
 import type { Goal } from "@axe-os/api-types";
 import { mountOverview } from "../../../test/overview-host";
-import { budgetText, goalCounts, overBudget } from "@axe-os/client-core/overviews";
-import { GoalsPreset, routineCounts } from "./goals-preset";
+import { budgetText, goalCounts, overBudget, routineCounts } from "@axe-os/client-core/overviews";
+import { GoalsPreset } from "./goals-preset";
 
 afterEach(() => {
   cleanup();

@@ -355,3 +355,22 @@ test("a goal's budget remains readable when its progress is private", async () =
   expect(await screen.findByText("This key can’t read progress.")).toBeTruthy();
   expect(screen.getByText("Attention this week · 1 of 4")).toBeTruthy();
 });
+
+test("Routines beside Goals shows schedules, opens the latest task and keeps the goal filter", async () => {
+  const routine = server.routines[0]!;
+  server.routines.push({ ...routine, id: 6, name: "paused", enabled: false, latest_task: null }, { ...routine, id: 7, name: "old", archived: true });
+  await open("axe.goals");
+  expect(server.requests.some((r) => r.url.includes("/api/routines"))).toBe(false);
+  await press("Routines", "tab");
+  expect(await screen.findByLabelText(/evening-check.*0 18 \* \* \* UTC.*Next.*#418/)).toBeTruthy();
+  expect(rows()).toEqual(["routine-5", "routine-6"]);
+  expect(screen.getByTestId("row-routine-6")).toHaveAccessibleName(/Paused/);
+  expect(screen.getByTestId("row-routine-6")).not.toHaveAccessibleName(/Next/);
+  await fireEvent.press(screen.getByTestId("row-routine-5"));
+  expect(await screen.findByRole("header", { name: "#418" })).toBeTruthy();
+  await press("Back");
+  await press("All", "tab");
+  expect(screen.getByTestId("row-routine-7")).toHaveAccessibleName(/Archived/);
+  await press("Goals", "tab");
+  expect(screen.getByRole("tab", { name: "All", selected: true })).toBeTruthy();
+});

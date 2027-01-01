@@ -2,7 +2,8 @@
 import { plural, relTime, tileParts, widgetOf, type Action, type Block, type Row as Entry, type Stat } from "@axe-os/client-core";
 import { goalStateWord } from "@axe-os/client-core/bot-manage";
 import { BREAKDOWNS, RANGES, costRead, decodeCost, topRows, usd, type CostBreakdown, type CostRange } from "@axe-os/client-core/cost";
-import { OPEN, attentionQueue, budgetText, categoryLabel, goalCounts, goalFacts, goalTone, money, ownerName } from "@axe-os/client-core/overviews";
+import { OPEN, attentionQueue, budgetText, categoryLabel, goalCounts, goalFacts, goalTone, money, ownerName, routineCounts } from "@axe-os/client-core/overviews";
+import { routineRows } from "@axe-os/client-core/routine-rows";
 import type { Goal, GoalEvent, PinSize, Result } from "@axe-os/api-types";
 import type { TouchScope, ViewStatus } from "@axe-os/data-hub";
 import { useCallback, useContext, useEffect, useState } from "react";
@@ -109,22 +110,42 @@ function Page({ id, blocks, tile, tabs, extra = [], change }: {
 }
 
 function Goals({ inSight, tile, initialGoal }: Props & { initialGoal?: string }) {
+  const [tab, setTab] = useState<"goals" | "routines">("goals");
   const [filter, setFilter] = useState<"open" | "all">(initialGoal ? "all" : "open");
   const [open, setOpen] = useState(initialGoal);
   const [attempt, retry] = useState(0);
   const now = useNow(inSight && !tile ? 60_000 : null);
-  const goals = useView({ kind: "goals.list" }, inSight);
+  const goals = useView({ kind: "goals.list" }, inSight && tab === "goals");
+  const routines = useView(tab === "routines" ? { kind: "routines.list" } : null, inSight);
   const selected = goals?.status === "ready" ? goals.goals.find((g) => g.name === open) : undefined;
-  const progress = useProgress(selected, inSight, attempt);
+  const progress = useProgress(selected, inSight && tab === "goals", attempt);
   const change = useCallback((patch: Record<string, string | undefined>) => {
     if (patch.retry) retry((n) => n + 1);
     else setOpen(patch.goal);
   }, []);
   const tabs: Row = {
-    key: "filter",
-    el: () => <Tabs tabs={[{ id: "open", label: "Open" }, { id: "all", label: "All" }]} value={filter} onChange={(v) => { setFilter(v); setOpen(undefined); }} />,
+    key: "goals-tabs",
+    el: () => (
+      <>
+        <Tabs tabs={[{ id: "goals", label: "Goals" }, { id: "routines", label: "Routines" }]} value={tab} onChange={setTab} />
+        <Tabs tabs={[{ id: "open", label: "Open" }, { id: "all", label: "All" }]} value={filter} onChange={(v) => { setFilter(v); setOpen(undefined); }} />
+      </>
+    ),
   };
   const blocks: Block[] = [];
+  if (tab === "routines") {
+    const problem = missing(routines, "routines", "routines");
+    const all = routines?.routines ?? [];
+    const rows = routineRows(filter === "all" ? all : all.filter((r) => !r.archived), now);
+    if (problem) blocks.push(problem);
+    else if (!rows.length) blocks.push(empty(all.length ? "No open routines." : "No routines yet."));
+    else {
+      const counts = routineCounts(all);
+      blocks.push({ type: "stats", label: "Routines", items: [stat("Enabled", counts.enabled), stat("Paused", counts.paused), stat("Archived", counts.archived)] });
+      blocks.push({ type: "list", label: "Routines", rows });
+    }
+    return <Page id="axe.goals" tabs={tabs} blocks={blocks} />;
+  }
   const problem = missing(goals, "goals", "goals", tile);
   const all = goals?.goals ?? [];
   let shown = filter === "all" ? all : all.filter((g) => OPEN.has(g.state));

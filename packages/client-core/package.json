@@ -19,6 +19,7 @@
     "./pulse-lists": "./src/pulse-lists.ts",
     "./pulse-stats": "./src/pulse-stats.ts",
     "./routing": "./src/routing.ts",
+    "./routine-rows": "./src/routine-rows.ts",
     "./rules": "./src/rules.ts",
     "./runtime-rows": "./src/runtime-rows.ts",
     "./runtimes": "./src/runtimes.ts",
