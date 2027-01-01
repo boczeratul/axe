@@ -7,7 +7,9 @@
 import { ServerLink, type ConnState } from "@axe-os/client-core";
 import { botWrites } from "@axe-os/client-core/bot-manage";
 import { refusals } from "@axe-os/client-core/writes";
-import { AxeDataHub, type HubAction, type HubEvent } from "@axe-os/data-hub";
+import { forgetAnswers } from "./answers";
+import { MobileHub } from "./TodoHub";
+import { type HubAction, type HubEvent } from "@axe-os/data-hub";
 import * as SecureStore from "expo-secure-store";
 import { flagsOf } from "@axe-os/api-types";
 import { Alert, AppState, type AppStateStatus } from "react-native";
@@ -92,7 +94,7 @@ export function readServer(text: string | null): Server | null {
 
 export class Session {
   private readonly link: ServerLink;
-  readonly hub: AxeDataHub;
+  readonly hub: MobileHub;
   readonly writing: Writing;
   readonly dictation: Dictation;
   readonly presses: Presses;
@@ -113,7 +115,7 @@ export class Session {
         clientVersion: version,
       },
     );
-    this.hub = new AxeDataHub({ transport: this.link, connected: false });
+    this.hub = new MobileHub(this.link);
     this.writing = new Writing(
       store,
       () => ({ server: this.snapshot.server?.url ?? "", principal: this.link.state.principal }),
@@ -213,6 +215,7 @@ export class Session {
     this.dictation.leave();
     if (this.snapshot.server) this.writing.forget(this.snapshot.server.url);
     forgetFiles();
+    await forgetAnswers();
     await legacy?.forget();
     await SecureStore.deleteItemAsync(STORE, KEEP);
     this.pins.forget();

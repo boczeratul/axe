@@ -233,6 +233,7 @@ export abstract class Things {
       const facets = Object.fromEntries(kinds.map((k) => [k, { status: this.denied.includes(k) ? "denied" : "ok", has_more: false, next_cursor: null, hint: null }]));
       return reply(200, { q: q.get("q"), items: found, facets, next_cursor: null });
     }
+    if (/^\/api\/bots\/[^/]+\/board$/.test(path)) return reply(200, { sections: [], decide: 0 });
     if (path === "/api/bots" && init.method === "GET") return reply(200, this.bots.map((name) => this.bot(name)));
     const bot = /^\/api\/bots(?:\/([^/]+)(?:\/(channels|pause|resume|stop|rename|archive))?)?$/.exec(path);
     if (bot && !(bot[2] === "stop" && JSON.parse(init.body || "{}").context)) return this.changeBot(bot[1] && decodeURIComponent(bot[1]), bot[2], init, reply);

@@ -19,6 +19,7 @@ import { HomePins } from "./tiles/home-pins";
 import { Dot, Glyph, Mark, plusIcon, useScale } from "./ui/glyphs";
 import { Menu, MenuItem } from "./ui/menu";
 import { Action, ConnNote, connLabel, Fade, Notice } from "./ui/parts";
+import { TodoRow } from "./TodoRow";
 import { T } from "./ui/text";
 
 const ROW = 60;
@@ -342,8 +343,9 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
                   </View>
                   {plus}
                 </View>
+                {!arranging && <TodoRow />}
               </>
-            ) : undefined
+            ) : <TodoRow />
           }
           keyExtractor={(l) => l.key}
           contentContainerStyle={[s.list, { paddingBottom: bar + under + 24 }, !lines.length && s.grow, !!pins && s.listTop]}

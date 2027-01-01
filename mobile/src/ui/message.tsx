@@ -124,7 +124,7 @@ function Quote({ name, text, own, onPress }: { name: string; text: string; own: 
 }
 
 /** A bot's buttons, as Desktop's: the first one solid; after a press a check on the chosen one, and none can be pressed. */
-function Buttons({ m, locked, last }: { m: ChatMessage; locked: boolean; last?: Decision }) {
+function Buttons({ m, locked, last, onChoice }: { onChoice?: (data: string) => void; m: ChatMessage; locked: boolean; last?: Decision }) {
   const theme = useTheme();
   const large = useWindowDimensions().fontScale > 1.4;
   const press = usePress(m);
@@ -146,7 +146,10 @@ function Buttons({ m, locked, last }: { m: ChatMessage; locked: boolean; last?: 
             accessibilityLabel={label}
             accessibilityState={{ disabled: off, selected: mine, busy }}
             disabled={off}
-            onPress={() => void session.presses.press(m, data, last)}
+            onPress={() => void session.presses.press(m, data, last).then(() => {
+              const sent = session.presses.of(m);
+              if (sent?.state === "done" && sent.data === data) onChoice?.(data);
+            })}
             style={({ pressed }) => [s.button, { backgroundColor: first ? theme.actionBg : mine ? theme.surface3 : off ? theme.surface2 : theme.surface3 }, pressed && s.pressed]}
           >
             {busy ? <ActivityIndicator size="small" color={theme.textPrimary} /> : mine && <Glyph icon={actionIcons.check} color="textPrimary" size={16} />}
@@ -166,6 +169,7 @@ function Buttons({ m, locked, last }: { m: ChatMessage; locked: boolean; last?: 
 }
 
 export type MessageProps = {
+  onChoice?: (data: string) => void;
   m: ChatMessage;
   me: string;
   /** The message it answers, when loaded. */
@@ -191,7 +195,7 @@ export type MessageProps = {
 
 const ACTIONS = [{ name: "longpress", label: "Message actions" }];
 
-export const Message = memo(function Message({ m, me, quoted, refs, onThread, busy = false, locked, last, flash = false, problem, onHold, onQuoted, onReact }: MessageProps) {
+export const Message = memo(function Message({ m, me, onChoice, quoted, refs, onThread, busy = false, locked, last, flash = false, problem, onHold, onQuoted, onReact }: MessageProps) {
   const theme = useTheme();
   const own = m.sender === me;
   const f = flagsOf(m);
@@ -246,7 +250,7 @@ export const Message = memo(function Message({ m, me, quoted, refs, onThread, bu
                 to={v.status !== "missing" && leads(v.ref) ? v.ref : null}
               />
             ))}
-        {!f.deleted && <Buttons m={m} locked={locked} last={last} />}
+        {!f.deleted && <Buttons m={m} locked={locked} last={last} onChoice={onChoice} />}
         {counts.size > 0 && !f.deleted && (
           <View style={s.reactions}>
             {[...counts].map(([emoji, n]) => {

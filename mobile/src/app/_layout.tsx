@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { Questions, useQuestions } from "../useTodos";
+import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Platform, StyleSheet, useWindowDimensions } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { FoldObserver } from "../../modules/fold";
@@ -25,6 +26,12 @@ function WhileConnected() {
   return null;
 }
 
+function Waiting({ children }: { children: ReactNode }) {
+  const { server, conn } = useSession();
+  const questions = useQuestions(server?.url ?? "", conn.principal);
+  return <Questions.Provider value={server ? questions : null}>{children}</Questions.Provider>;
+}
+
 export default function Layout() {
   const theme = useTheme();
   const [fold, setFold] = useState<Fold>();
@@ -47,17 +54,19 @@ export default function Layout() {
       <WhileConnected />
       <StatusBar style="auto" />
       <FoldObserver pointerEvents="none" style={StyleSheet.absoluteFill} onFold={(e) => setFold(e.nativeEvent)} />
-      <Division.Provider value={fold}>
-        <Pane.Provider value={column}>
-          <Stack screenOptions={({ route }) => ({ headerShown: false, contentStyle: { backgroundColor: theme.bg, ...(route.name !== "chat/[id]" && route.name !== "index" && margins) } })}>
-            <Stack.Screen name="search" options={{ animation: "fade" }} />
-            <Stack.Screen name="open" options={sheet(DETENTS)} />
-            <Stack.Screen name="new-bot" options={sheet(PINS_DETENTS)} />
-            <Stack.Screen name="bot/[name]" options={sheet(PINS_DETENTS)} />
-            <Stack.Screen name="pins" options={sheet(PINS_DETENTS)} />
-          </Stack>
-        </Pane.Provider>
-      </Division.Provider>
+      <Waiting>
+        <Division.Provider value={fold}>
+          <Pane.Provider value={column}>
+            <Stack screenOptions={({ route }) => ({ headerShown: false, contentStyle: { backgroundColor: theme.bg, ...(route.name !== "chat/[id]" && route.name !== "index" && margins) } })}>
+              <Stack.Screen name="search" options={{ animation: "fade" }} />
+              <Stack.Screen name="open" options={sheet(DETENTS)} />
+              <Stack.Screen name="new-bot" options={sheet(PINS_DETENTS)} />
+              <Stack.Screen name="bot/[name]" options={sheet(PINS_DETENTS)} />
+              <Stack.Screen name="pins" options={sheet(PINS_DETENTS)} />
+            </Stack>
+          </Pane.Provider>
+        </Division.Provider>
+      </Waiting>
     </GestureHandlerRootView>
   );
 }

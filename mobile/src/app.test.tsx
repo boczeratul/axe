@@ -652,3 +652,51 @@ test("a held thread in the chat list is archived; a failure says so", async () =
   await pick("Archive");
   await waitFor(() => expect(screen.queryByTestId("thread-21")).toBeNull());
 });
+
+test("waiting questions open the right message, keep a draft and send to the original", async () => {
+  const q = server.says("bot:harbor", 21, "Send the summary?", { buttons: true });
+  await launch();
+  await shown();
+  await waitFor(() => expect(screen.getByTestId("todos").props.accessibilityLabel).toBe("待辦事項, 2"));
+  await fireEvent.press(screen.getByTestId("todos"));
+  await fireEvent.press(await screen.findByTestId("todo-m" + q.id));
+  await fireEvent.changeText(await findBox("Answer"), "After lunch");
+  await fireEvent.press(screen.getByTestId("original"));
+  expect(await screen.findByTestId("message-" + q.id)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("back"));
+  await waitFor(() => expect(getBox("Answer").props.value).toBe("After lunch"));
+  await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByText("Answered")).toBeTruthy();
+  expect(server.messages(21).at(-1)).toMatchObject({ text: "After lunch", reply_to: q.id });
+  await fireEvent.press(screen.getByTestId("back"));
+  expect(await screen.findByText("1 waiting")).toBeTruthy();
+  expect(screen.queryByTestId("todo-m" + q.id)).toBeNull();
+  expect(screen.getByText("Should groups get the school rate?")).toBeTruthy();
+});
+
+test("an option chosen in place retires just its question", async () => {
+  const q = server.says("bot:ledger", 1, "Send the reminder?", { buttons: true });
+  await launch();
+  await shown();
+  await fireEvent.press(await screen.findByTestId("todos"));
+  await fireEvent.press(await screen.findByTestId("todo-m" + q.id));
+  await fireEvent.press(await screen.findByRole("button", { name: "YES" }));
+  expect(await screen.findByText("Answered")).toBeTruthy();
+  expect(server.messages(1).at(-1)?.flags).toMatchObject({ press: { message: q.id } });
+});
+
+test("an escalation quotes the question in the bot chat, preserves failed text and retries", async () => {
+  await launch();
+  await shown();
+  await fireEvent.press(await screen.findByTestId("todos"));
+  await fireEvent.press(await screen.findByTestId("todo-t419"));
+  await fireEvent.changeText(await findBox("Answer"), "Only on weekdays");
+  server.fail(/POST \/api\/chats\/2\/messages$/, { status: 403, error: "read only" });
+  await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByText("Retry")).toBeTruthy();
+  expect(getBox("Answer").props.value).toBe("Only on weekdays");
+  await fireEvent.press(screen.getByText("Retry"));
+  expect(await screen.findByText("Answered")).toBeTruthy();
+  expect(server.messages(2).at(-1)?.text).toBe("> Should groups get the school rate?\n\nOnly on weekdays");
+  expect(server.tasks.find((t) => t.id === 419)?.state).toBe("escalated");
+});

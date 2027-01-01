@@ -35,6 +35,7 @@ const config: ExpoConfig = {
       // (src/address.ts has the same rule, for Android too).
       NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: true },
       NSLocalNetworkUsageDescription: "Axe connects to the server whose address you enter, which can be on your own network.",
+      LSApplicationQueriesSchemes: ["tg"],
       NSPhotoLibraryAddUsageDescription: "Axe adds a picture to your photos when you choose Save Image.",
       NSMicrophoneUsageDescription: "Axe listens while you dictate a message. No recording is kept or sent.",
       NSSpeechRecognitionUsageDescription: "Axe writes down what you dictate. Your iPhone turns the speech into text itself: it is not sent to Apple or anyone else.",

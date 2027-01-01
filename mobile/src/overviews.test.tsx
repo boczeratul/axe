@@ -193,7 +193,10 @@ test.each(["axe.tasks", "axe.fleet", "axe.runs", "axe.cost", "axe.goals", "axe.a
   expect(reads(await changes()).length).toBeGreaterThan(0);
   await press("Close");
   await rest(1000);
-  expect(reads(await changes())).toEqual([]);
+  // Back at home, only the waiting count reads escalations and 30 days of questions.
+  const home = reads(await changes());
+  expect(home).toContain("/api/asks?since=30d");
+  expect(home.filter((url) => url !== "/api/tasks?fields=list&all=1&state=escalated" && url !== "/api/asks?since=30d")).toEqual([]);
   jest.restoreAllMocks();
 });
 
@@ -315,7 +318,7 @@ test.each([["cost", "/api/stats/cost"], ["goals", "/api/goals"], ["attention", "
 });
 
 test("an unavailable card list leaves escalations in reach and retries the asks", async () => {
-  server.fail(/GET \/api\/asks/, { status: 503, error: "busy" });
+  server.fail(/GET \/api\/asks\?since=7d/, { status: 503, error: "busy" });
   await open("axe.attention");
   expect(await screen.findByText(/Couldn’t load asks/)).toBeTruthy();
   expect(screen.getByText("Release 4.2")).toBeTruthy();
