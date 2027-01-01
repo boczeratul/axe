@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { renderRouter } from "expo-router/testing-library";
+import { renderRouter, testRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 import Storage from "expo-sqlite/kv-store";
 import { AccessibilityInfo, BackHandler, Dimensions, StyleSheet } from "react-native";
@@ -588,4 +588,30 @@ test("Android Back from a wide linked thread shows the list before the parent", 
   } finally {
     added.mockRestore();
   }
+});
+
+test("ten visits return to the same Home with no chat behind it", async () => {
+  await resize(820);
+  const app = await renderRouter("./src/app");
+  const home = await screen.findByTestId("home", undefined, { timeout: 4000 });
+  const keys = () => app.getRouterState()!.routes[0].state!.routes.map((route) => route.key);
+  const initial = keys();
+  for (let i = 0; i < 10; i++) {
+    await fireEvent.press(await screen.findByTestId("chat-c2"));
+    await fireEvent.press(await screen.findByTestId("back"));
+    expect(await screen.findByTestId("home") === home).toBe(true);
+    expect(keys()).toEqual(initial);
+    expect(testRouter.canGoBack()).toBe(false);
+  }
+});
+
+test("a cold chat link has Home underneath before Back", async () => {
+  await resize(820);
+  const app = await renderRouter("./src/app", { initialUrl: "/chat/2" });
+  await findBox("Message harbor", { timeout: 4000 });
+  const routes = app.getRouterState()!.routes[0].state!.routes;
+  expect(routes.map(({ name }) => name)).toEqual(["index", "chat/[id]"]);
+  await fireEvent.press(screen.getByTestId("back"));
+  await screen.findByTestId("home");
+  expect(app.getRouterState()!.routes[0].state!.routes.map(({ key }) => key)).toEqual([routes[0].key]);
 });

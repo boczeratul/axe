@@ -77,11 +77,16 @@ function useSelection(parent: number | null, inPlace: boolean, focused: boolean,
   // A choice made in place has no stack entry for Android Back or the iOS edge swipe.
   useEffect(() => {
     if (!focused || !local) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      leave();
-      return true;
+    // On a cold link the router installs its own handler later in this commit.
+    let active = true;
+    let sub: ReturnType<typeof BackHandler.addEventListener> | undefined;
+    void Promise.resolve().then(() => {
+      if (active) sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        leave();
+        return true;
+      });
     });
-    return () => sub.remove();
+    return () => { active = false; sub?.remove(); };
   }, [focused, local, leave]);
   useEffect(() => {
     if (Platform.OS === "ios") navigation.setOptions({ gestureEnabled: !local });
@@ -98,9 +103,15 @@ function useSelection(parent: number | null, inPlace: boolean, focused: boolean,
   });
   const exit = useCallback(() => {
     Keyboard.dismiss();
-    // Discard the whole conversation stack, including a parent pushed before unfolding.
-    navigation.dispatch({ type: "RESET", payload: { ...navigation.getState(), index: 0, routes: [{ name: "index" }] } });
-  }, [navigation]);
+    // Unfolding can put a pushed parent and its thread on the same page.
+    const stack = navigation.getState();
+    if (stack?.routes[stack.index].name === "index") choose();
+    else if (previous && stack?.routes[stack.index - 1].name === "index") {
+      navigation.dispatch({ type: "REPLACE_PARAMS", source: previous, payload: { params: {} } });
+      back();
+    } else if (previous) navigation.dispatch({ type: "POP", payload: { count: 2 } });
+    else back();
+  }, [navigation, previous, choose]);
   return { choose, toChat, leave, edge, exit };
 }
 
@@ -235,7 +246,10 @@ export function Panes({ id, parent, home, inline, conversation }: {
     Keyboard.dismiss();
     setBrowse("list");
   }, []);
-  const chatBack = wide ? (list ? null : exit) : undefined;
+  const chatBack = wide ? (list ? null : () => {
+    if (home) setBrowse(undefined);
+    exit();
+  }) : undefined;
   const choose = useCallback((params: Choice) => {
     setBrowse(undefined);
     select(params);
