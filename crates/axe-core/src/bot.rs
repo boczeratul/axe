@@ -4914,10 +4914,11 @@ pub fn messaging_section(facts: &Facts) -> String {
             s.push_str(&format!(
                 "- Current channel: axe_chat (chat {chat}{title}). This chat is with \
                  {with}. Send with `axe chat send 'text'` (this chat is the default): \
-                 `--file PATH` attaches a file, `--buttons \"Yes=yes,No=no\"` adds buttons \
+                 `--text-file PATH` sends the contents as text. `--file PATH` attaches the file \
+                 (add a line saying what it is). `--buttons \"Yes=yes,No=no\"` adds buttons \
                  (a press arrives as a message), `--ref task:3089` points at something, and \
-                 `widget:<id>` in the text shows that widget live. Text goes in single \
-                 quotes or `--text-file`: in double quotes the shell expands `$`.\n"
+                 `widget:<id>` in the text shows that widget live. Use single quotes for \
+                 text arguments: in double quotes the shell expands `$`.\n"
             ));
             s.push_str(
                 "- A wake line marked `(from bot:<name>, not the owner)` is another bot: \
