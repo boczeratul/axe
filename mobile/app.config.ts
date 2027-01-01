@@ -31,9 +31,9 @@ const config: ExpoConfig = {
     bundleIdentifier: id,
     supportsTablet: true,
     infoPlist: {
-      // Plain HTTP only for the names iOS itself treats as local
-      // (src/address.ts has the same rule, for Android too).
-      NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: true },
+      // The browser can visit HTTP pages. Native requests still require
+      // HTTPS outside local networks (src/address.ts checks this too).
+      NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: true, NSAllowsArbitraryLoadsInWebContent: true },
       NSLocalNetworkUsageDescription: "Axe connects to the server whose address you enter, which can be on your own network.",
       LSApplicationQueriesSchemes: ["tg"],
       NSPhotoLibraryAddUsageDescription: "Axe adds a picture to your photos when you choose Save Image.",
