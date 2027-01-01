@@ -1,3 +1,4 @@
+import { colors } from "@axe-os/tokens";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter, testRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
@@ -23,6 +24,17 @@ afterEach(async () => {
   await act(() => session.disconnect());
   await resize(original.width);
   jest.useRealTimers();
+});
+
+test("the chat sheet covers Home behind the keyboard only when the list is hidden", async () => {
+  await resize(1200);
+  await renderRouter("./src/app");
+  await fireEvent.press(await screen.findByTestId("chat-c2", undefined, { timeout: 4000 }));
+  await findBox("Message harbor");
+  const background = () => StyleSheet.flatten(screen.getByTestId("conversation-sheet").props.style).backgroundColor;
+  expect(background()).toBeUndefined();
+  await resize(820);
+  expect([colors.light.bg, colors.dark.bg]).toContain(background());
 });
 
 test("a thread link becomes three panes and folds back without losing either draft", async () => {
