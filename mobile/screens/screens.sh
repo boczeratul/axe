@@ -73,6 +73,7 @@ case $platform in
     look() { adb shell "svc wifi disable; svc data enable; ping -c 1 -W 1 $1; ping -c 4 -i 0.2 -s 1400 10.0.2.2" > /dev/null 2>&1 || true; }
     # Now and then the mobile network does not come up after the start: its radio off and on.
     radio() { adb shell "cmd connectivity airplane-mode enable; sleep 2; cmd connectivity airplane-mode disable; sleep 5" || true; }
+    copy() { :; }
     large() { adb shell settings put system font_scale 2.0; }
     mode() { adb shell cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)"; }
     ;;
@@ -85,8 +86,7 @@ print(found[-1] if found else sys.exit("no such simulator: " + os.environ["DEVIC
     xcrun simctl spawn "$device" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
     xcrun simctl install "$device" "$app"
     xcrun simctl addmedia "$device" "$photos/morning.png" "$photos/evening.png"
-    # A copied picture. Files on the iPhone itself are in a folder that Files makes when it starts.
-    osascript -e "set the clipboard to (read (POSIX file \"$photos/evening.png\") as «class PNGf»)" && xcrun simctl pbsync host "$device" || echo "no picture on the clipboard" >&2
+    # Files on the iPhone itself are in a folder that Files makes when it starts.
     xcrun simctl launch "$device" com.apple.DocumentsApp > /dev/null || true
     for _ in $(seq 15); do
       files=$(find "$HOME/Library/Developer/CoreSimulator/Devices/$device/data/Containers/Shared/AppGroup" -maxdepth 2 -name "File Provider Storage" 2> /dev/null | head -1)
@@ -98,6 +98,8 @@ print(found[-1] if found else sys.exit("no such simulator: " + os.environ["DEVIC
     look() { dscacheutil -q host -a name "$1" > /dev/null || true; }
     radio() { :; }
     reach() { :; }
+    # The simulator holds what its Mac copied for another device's, and gives that out for some minutes only.
+    copy() { osascript -e "set the clipboard to (read (POSIX file \"$photos/evening.png\") as «class PNGf»)" && xcrun simctl pbsync host "$device" || echo "no picture on the clipboard" >&2; }
     large() { xcrun simctl ui "$device" content_size accessibility-extra-extra-extra-large; }
     mode() { xcrun simctl ui "$device" appearance "$1"; }
     ;;
@@ -136,6 +138,7 @@ control() {
 # No picture that arrived may say where it was taken.
 attach() { # <light|dark> [<name in the pictures>]
   local got=$out/arrived-${2:-$1}.json
+  copy
   walk attach.yaml "$1" "log-attach-${2:-$1}" 480 "${2:-$1}"
   curl -fsS http://localhost:8787/arrived | tee "$got"
   grep -q '"kind":"file"' "$got" && grep -q '"kind":"[jp]' "$got" && ! grep -q '"place":true' "$got"

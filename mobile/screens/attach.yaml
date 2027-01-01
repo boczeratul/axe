@@ -8,6 +8,10 @@ appId: io.axeos.mobile.edge
 - scrollUntilVisible: { element: { id: "chat-c1" }, centerElement: true, timeout: 40000 }
 - tapOn: { id: "chat-c1" }
 - extendedWaitUntil: { visible: { id: "attach-button" }, timeout: 10000 }
+# What a walk that stopped halfway left in the draft.
+- repeat:
+    while: { visible: "Remove .*" }
+    commands: [{ tapOn: { text: "Remove .*", index: 0 } }]
 - takeScreenshot: 45-box-${MODE}
 - tapOn: { id: "attach-button" }
 - extendedWaitUntil: { visible: { id: "attach-sheet" }, timeout: 10000 }
@@ -44,15 +48,7 @@ appId: io.axeos.mobile.edge
       - tapOn: "Show roots"
       - tapOn: "Downloads"
       - tapOn: "bookings.csv"
-- runFlow:
-    when: { platform: iOS }
-    commands:
-      - extendedWaitUntil: { visible: "Browse", timeout: 20000 }
-      - tapOn: { text: "Browse", index: 0 }
-      - runFlow: { when: { visible: "On My iPhone" }, commands: [{ tapOn: "On My iPhone" }] }
-      - extendedWaitUntil: { visible: "bookings.*", timeout: 20000 }
-      - tapOn: { text: "bookings.*", index: 0 }
-      - runFlow: { when: { visible: "Open" }, commands: [{ tapOn: "Open" }] }
+- runFlow: { when: { platform: iOS }, file: attach-file.yaml, env: { NAME: "bookings" } }
 - extendedWaitUntil: { visible: "bookings.csv.*", timeout: 30000 }
 # The picture screens.sh copied. An emulator's clipboard takes no picture from outside.
 - runFlow:
