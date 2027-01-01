@@ -1,4 +1,5 @@
 import { useIsFocused, useNavigation } from "expo-router";
+import { useNavigationState } from "expo-router/react-navigation";
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, useCompetingGestures, usePanGesture } from "react-native-gesture-handler";
@@ -33,7 +34,8 @@ function preference(name: keyof Split) {
 function useSelection(parent: number | null, inPlace: boolean, focused: boolean) {
   // Replace all the params together: a jump, a new bot or a draft root belongs to one choice.
   const navigation = useNavigation();
-  const local = inPlace && !previousChat(navigation.getState(), parent);
+  const previous = useNavigationState((stack) => previousChat(stack, parent));
+  const local = inPlace && !previous;
   const choose = useCallback((params?: Choice) => {
     navigation.dispatch({ type: "REPLACE_PARAMS", payload: { params: params ? { ...params, inline: "1" } : {} } });
   }, [navigation]);
