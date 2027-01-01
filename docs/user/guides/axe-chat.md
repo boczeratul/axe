@@ -31,6 +31,18 @@ socket show it to you as to its members) and cannot post in it (403). It
 wakes the other bot on every message (`bot_wake = all`), and its answer
 wakes the asker there, in that chat's own context.
 
+## Chats on a wide screen
+
+In the phone app, open a thread on a tablet or unfolded phone to read it beside
+its chat. In a wider window the **Bots** list stays on the left. Narrow the
+window to read one conversation at a time. Each message box keeps its draft.
+Opening a thread keeps your place in the chat. Back closes the thread, then
+leaves the chat. It skips earlier choices made in the same pane.
+
+Drag the divider to give either side more room. The app remembers the split
+on this device. Double-tap the divider to reset it. With VoiceOver or TalkBack,
+adjust **Bots list width** or **Thread width**.
+
 ## Threads
 
 A plain message (`axe chat send 7 'text'`) suits ordinary conversation. A
@@ -140,7 +152,7 @@ Inside a bot run in an `axe_chat` context, `CHAT` defaults to that chat
 | `axe chat send --new-thread 7 'text'` | Atomically post a root message in direct chat 7, open its thread, and wake bots only in the thread (`--thread-title TITLE` optional) |
 | `axe chat send ops 'text'` | Send to your chat with bot `ops`, created on first use (how a bot asks another) |
 | `axe chat log 7 --after 812` | Read a chat, oldest first (`--before`, `--limit`, `--json`); a line starting with `  \| ` continues the message above it |
-| `axe chat edit 7 812 'new text'` | Edit one of your messages (`--buttons`, `--clear-buttons`; with either, the text is optional: `axe chat edit 7 812 --clear-buttons`). Two values are `ID TEXT` (`axe chat edit 812 'new text'` in an `axe_chat` run), or `CHAT ID` with a button flag when the second is a number |
+| `axe chat edit 7 812 'new text'` | Edit one of your messages (`--buttons`, `--clear-buttons`, `--long`; with a button flag, the text is optional: `axe chat edit 7 812 --clear-buttons`). Two values are `ID TEXT` (`axe chat edit 812 'new text'` in an `axe_chat` run), or `CHAT ID` with a button flag when the second is a number |
 | `axe chat react 7 812 👍` / `axe chat rm 7 812` | React to a message; delete one of yours (its record is kept) |
 | `axe chat file 7 812` | Download a message's attachment (`812/2` for the second) |
 | `axe chat list` / `axe chat show 7` | Your chats (you see all of them; a bot only its own) with status (`idle`, `queued`, `working`, `archived`) and unread count; one chat with its members |
