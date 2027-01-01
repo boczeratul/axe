@@ -3,10 +3,11 @@ import { parseLeadingSlashCommand, replyingTo, THREAD_COMMAND, THREAD_PLACEHOLDE
 import type { ChatMessage } from "@axe-os/api-types";
 import { actionIcons, controlHeight, headerIcons } from "@axe-os/tokens";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
+import { useContext, useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { AppState, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import type { Voice } from "../dictation";
 import { useDictation, useDraft, useReply, useThreadMode } from "../hooks";
+import { EditorFocus } from "../pane";
 import { session } from "../session";
 import { useTheme } from "../theme";
 import type { Box as At } from "../writing";
@@ -81,9 +82,12 @@ function Box({ label, placeholder = label, button, text, onText, busy, onSend, c
   }, [voice, mic, text]);
   const words = voice && voice.words.end > voice.words.start ? voice.words : null;
   const hint = voice ? VOICE_STATE[voice.phase] : placeholder;
+  const editing = useContext(EditorFocus);
   const field = (
     <TextInput
       key="field"
+      onFocus={() => editing(true)}
+      onBlur={() => editing(false)}
       ref={input}
       accessibilityLabel={hint === label ? boxName(label, text) : label}
       placeholder={hint}
