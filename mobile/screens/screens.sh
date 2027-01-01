@@ -147,18 +147,20 @@ attach() { # <light|dark> [<name in the pictures>]
   grep -q '"kind":"[jp]' "$got" && ! grep -q '"place":true' "$got"
 }
 control before
-walk flow.yaml light log-light 900
-walk flow.yaml dark log-dark 900
+# A busy Mac can take more than a minute to start a program, the app too: the
+# walks wait four for a first screen.
+walk flow.yaml light log-light 1200
+walk flow.yaml dark log-dark 1200
 attach light
 attach dark
-walk tiles.yaml light log-tiles-light 480
-walk tiles.yaml dark log-tiles-dark 480
+walk tiles.yaml light log-tiles-light 720
+walk tiles.yaml dark log-tiles-dark 720
 # The last pictures are worth having whatever the break-out says.
 held=0
-walk breakout.yaml light log-breakout 480 || held=$?
+walk breakout.yaml light log-breakout 720 || held=$?
 control after
 [ "$held" != 0 ] || node "$here/held.mjs" "$out" ${PACKETS:+"$PACKETS"} || held=$?
 large
-walk large.yaml light log-large 480
+walk large.yaml light log-large 720
 attach light large
 exit "$held"

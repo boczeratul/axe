@@ -5,7 +5,7 @@ appId: io.axeos.mobile.edge
 - launchApp:
     clearState: true
     clearKeychain: true
-- extendedWaitUntil: { visible: "Your own server", timeout: 60000 }
+- extendedWaitUntil: { visible: "Your own server", timeout: 240000 }
 - takeScreenshot: 1-connect-${MODE}
 - runFlow: pairing.yaml
 - tapOn: { id: "address" }

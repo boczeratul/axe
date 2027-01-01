@@ -4,7 +4,7 @@
 appId: io.axeos.mobile.edge
 ---
 - launchApp
-- extendedWaitUntil: { visible: "Search", timeout: 60000 }
+- extendedWaitUntil: { visible: "Search", timeout: 240000 }
 - scrollUntilVisible: { element: { id: "chat-c1" }, centerElement: true, timeout: 40000 }
 - tapOn: { id: "chat-c1" }
 - extendedWaitUntil: { visible: { id: "attach-button" }, timeout: 10000 }

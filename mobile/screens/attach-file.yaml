@@ -5,7 +5,7 @@ appId: io.axeos.mobile.edge
 - extendedWaitUntil: { visible: "Browse", timeout: 240000 }
 - waitForAnimationToEnd: { timeout: 5000 }
 - tapOn: { text: "Browse", index: 0 }
-- extendedWaitUntil: { visible: "On My iPhone|${NAME}.*", timeout: 60000 }
+- extendedWaitUntil: { visible: "On My iPhone|${NAME}.*", timeout: 240000 }
 - waitForAnimationToEnd: { timeout: 5000 }
 - runFlow: { when: { notVisible: "${NAME}.*" }, commands: [{ tapOn: "On My iPhone" }] }
 - extendedWaitUntil: { visible: "${NAME}.*", timeout: 30000 }
