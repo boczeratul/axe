@@ -26,14 +26,13 @@ test("a reserved division always falls between panes, even on an uneven fold", (
 test("Duo actions follow the right status items and hide on rotation or without room", () => {
   const fold = { x: 390, y: 0, width: 8, height: 610, statusEnd: 185, windowWidth: 830 };
   // The Duo reserves 84 pt, but the time and battery are 48 pt from the edge.
-  expect(statusControls(fold, 830, 610, 84, true)).toEqual({ top: 193, right: 24 });
-  expect(statusControls({ ...fold, statusEnd: 240 }, 830, 610, 100, true)).toEqual({ top: 248, right: 24 });
-  expect(statusControls(fold, 830, 610, 48, true)?.right).toBe(0);
-  expect(statusControls(fold, 830, 610, 47, true)).toBeUndefined();
-  expect(statusControls(fold, 830, 610, 56, true)).toEqual({ top: 193, right: 8 });
-  expect(statusControls(fold, 610, 830, 56, true)).toBeUndefined();
-  expect(statusControls(fold, 830, 352, 56, true)).toBeUndefined();
-  expect(statusControls(fold, 830, 353, 56, true)).toEqual({ top: 193, right: 8 });
-  expect(statusControls(fold, 830, 352, 56, false)?.top).toBe(193);
-  expect(statusControls(undefined, 830, 610, 56, true)).toBeUndefined();
+  expect(statusControls(fold, 830, 610, 84)).toEqual({ top: 193, right: 24 });
+  expect(statusControls({ ...fold, statusEnd: 240 }, 830, 610, 100)).toEqual({ top: 248, right: 24 });
+  expect(statusControls(fold, 830, 610, 48)?.right).toBe(0);
+  expect(statusControls(fold, 830, 610, 47)).toBeUndefined();
+  expect(statusControls(fold, 830, 610, 56)).toEqual({ top: 193, right: 8 });
+  expect(statusControls(fold, 610, 830, 56)).toBeUndefined();
+  expect(statusControls(fold, 830, 352, 56)).toBeUndefined();
+  expect(statusControls(fold, 830, 353, 56)).toEqual({ top: 193, right: 8 });
+  expect(statusControls(undefined, 830, 610, 56)).toBeUndefined();
 });

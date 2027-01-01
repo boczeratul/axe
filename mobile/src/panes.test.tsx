@@ -258,15 +258,22 @@ test("Duo shows only the side search on home and in a thread, then restores Sear
     await resize(830);
     await renderRouter("./src/app");
     await screen.findByTestId("chat-c2", undefined, { timeout: 4000 });
-    const one = () => {
-      expect(screen.getByLabelText("Search chats and widgets")).toBeTruthy();
+    const checkRail = () => {
+      const search = screen.getByLabelText("Search chats and widgets");
+      expect(search.parent?.children.indexOf(screen.getByLabelText("Canvas"))).toBe(1);
+      expect(search.parent?.children.indexOf(search)).toBe(2);
       expect(screen.queryByLabelText("Search")).toBeNull();
     };
-    one();
+    checkRail();
+    const slot = screen.getByLabelText("Search chats and widgets").parent?.children[0];
+    expect(slot).toHaveStyle({ height: layout.STATUS_SIZE });
+    expect(slot).toHaveProp("pointerEvents", "none");
+    expect(slot).toHaveProp("accessible", false);
+    expect(screen.queryByLabelText(/^Threads(,|$)/)).toBeNull();
     if (!screen.queryByTestId("thread-21")) await fireEvent.press(screen.getByTestId("expand-c2"));
     await fireEvent.press(await screen.findByTestId("thread-21"));
     await findBox("Reply in thread");
-    one();
+    checkRail();
     controls.mockReturnValue(undefined);
     await resize(390);
     expect(screen.queryByLabelText("Search chats and widgets")).toBeNull();

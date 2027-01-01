@@ -67,10 +67,10 @@ export const STATUS_SIZE = 48;
 // displays the clock and ring sit 48 pt from the edge, even when an item widens.
 const STATUS_CENTER = 48;
 
-export function statusControls(fold: Fold | undefined, width: number, bottom: number, right: number, threads: boolean) {
+export function statusControls(fold: Fold | undefined, width: number, bottom: number, right: number) {
   if (!fold?.statusEnd || fold.windowWidth !== width || right < STATUS_SIZE) return;
   const top = fold.statusEnd + 8;
-  const count = threads ? 3 : 2;
+  const count = 3; // Reserve the Threads slot even on Home.
   if (top + count * STATUS_SIZE + (count - 1) * 8 > bottom) return;
   return { top, right: Math.min(STATUS_CENTER - STATUS_SIZE / 2, right - STATUS_SIZE) };
 }

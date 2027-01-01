@@ -202,7 +202,7 @@ export function Panes(props: {
   const writing = rtlStrip && open?.writing ? { left: width - open.writing.left - open.writing.width, width: open.writing.width } : open?.writing;
   const rail = open ? (id === null ? writing : undefined) : list ?? (home || id === null ? single.chat : undefined);
   // A chat always occupies the same slot, even when it becomes the parent.
-  const controls = statusControls(fold, width, height - bottom, right, !!chatId);
+  const controls = statusControls(fold, width, height - bottom, right);
   const target = open ? writing : replies ?? chat;
   const primary = browse ? !!replies : !parent || !!replies || editor === parent;
   const main = id !== null && primary ? (open ? writing : chat) : undefined;
@@ -344,7 +344,11 @@ export function Panes(props: {
         )}
         {controls && focused && (
           <View style={[{ position: "absolute", gap: 8, top: controls.top }, I18nManager.isRTL ? { start: controls.right } : { end: controls.right }]}>
-            {!leaving && !!chatId && <ThreadsButton id={chatId} showing={expanded && !!target} toggle={toggleThreads} />}
+            {!leaving && !!chatId ? (
+              <ThreadsButton id={chatId} showing={expanded && !!target} toggle={toggleThreads} />
+            ) : (
+              <View accessible={false} pointerEvents="none" style={{ height: STATUS_SIZE }} />
+            )}
             <Round size={STATUS_SIZE} icon={kindIcons.widget} label="Canvas" onPress={toggle} />
             <Round size={STATUS_SIZE} icon={actionIcons.search} label="Search chats and widgets" onPress={openSearch} />
           </View>
