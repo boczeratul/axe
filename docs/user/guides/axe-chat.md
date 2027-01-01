@@ -43,6 +43,11 @@ Drag the divider to give either side more room. The app remembers the split
 on this device. Double-tap the divider to reset it. With VoiceOver or TalkBack,
 adjust **Bots list width** or **Thread width**.
 
+On iPhone Duo, when the time and battery run down the side and there’s room
+below them, **Search** moves there. In a chat or thread, tap **Threads** above
+it to see all the chat’s threads. A dot means there are unread replies.
+VoiceOver reads the count.
+
 ## Threads
 
 A plain message (`axe chat send 7 'text'`) suits ordinary conversation. A

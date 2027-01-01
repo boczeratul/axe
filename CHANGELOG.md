@@ -9,6 +9,7 @@ GitHub release notes as "What's new" (`scripts/release_notes.py`).
 ### Changes and fixes
 
 - **Goals, Cost & Usage and Attention on the phone.** Open them from Search, a message link or a pin above the chats. Read a goal’s progress and budget, tap a day for its estimated spend or see which tasks and cards are waiting for you.
+- **Search beside the time on iPhone Duo.** When the status bar runs down the side and has room, Search moves there. In a conversation, tap Threads above it to see all threads. A dot marks unread replies.
 - **Send from a keyboard on the phone.** Command+Return on iPhone and iPad or Ctrl+Enter on Android sends a message or saves an edit. Return alone starts a new line.
 - **Read a thread beside its chat on a wide phone or tablet.** In a wider window the Bots list stays in sight too. Drag a divider to resize the panes or double-tap to reset it. The phone remembers the widths.
 - **Reading a doc again costs almost nothing.** `axe doc show` downloads a doc or folder only when it changed since this machine last read it, so a script that reads every doc each hour moves a few hundred bytes per unchanged doc. It prints the same as before and still asks the server every time. The text it keeps is under `log_dir`, readable by your user only, at most 64 MiB and safe to delete. Needs a server of this release too. See [Docs store](https://github.com/popodidi/axe/blob/main/docs/user/concepts/docs-store.md).

@@ -26,6 +26,15 @@ appId: io.axeos.mobile.edge
 - takeScreenshot: 3-chats-${MODE}
 - tapOn: { id: "chat-c1" }
 - extendedWaitUntil: { visible: ".*Three invoices are late.*", timeout: 10000 }
+# With a vertical status bar, open the same thread list from beside the chat.
+- runFlow:
+    when:
+      visible: "Threads"
+    commands:
+      - assertVisible: "Search"
+      - tapOn: "Threads"
+      - extendedWaitUntil: { visible: { id: "threads" }, timeout: 10000 }
+      - tapOn: "Back"
 - takeScreenshot: 4-chat-${MODE}
 # Whether this phone has speech recognition of its own or not, the app says which.
 - tapOn: { id: "voice-button" }
