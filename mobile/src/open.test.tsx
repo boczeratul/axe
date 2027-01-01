@@ -383,3 +383,11 @@ test("a stale quote stays readable without a jump or an offline write", async ()
   expect(screen.getByRole("button", { name: "Reply" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "New comment" })).toBeDisabled();
 });
+
+test.each([["cost", "Cost & Usage"], ["goals", "Goals"], ["attention", "Attention"]])("a link in a message opens %s over the chat", async (id, title) => {
+  await chat(`Check [this overview](widget:axe.${id}).`);
+  await tap("this overview");
+  expect(await screen.findByRole("header", { name: title })).toBeTruthy();
+  await tap("Close", "button");
+  expect(path()).toBe("/chat/2");
+});

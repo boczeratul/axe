@@ -835,6 +835,11 @@ pub struct BotMove {
     /// Those the target node lacks.
     pub missing: Vec<String>,
     pub live_run: Option<i64>,
+    /// Its services that the node it leaves may still run, as that node is
+    /// not connected: each could run twice after the move.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<String>>", optional))]
+    pub may_still_run: Vec<String>,
     pub ok: bool,
     pub problems: Vec<String>,
 }
@@ -1505,7 +1510,8 @@ pub struct Removal {
 }
 
 /// `axe node rm`: revokes node `name`'s keys, closes its tunnels, clears
-/// its lease and marks it `removed`; archived bots bound to it are
+/// its lease and marks it `removed`; no other node gets its services until it
+/// stopped them ([`crate::lease::leave_services`]); archived bots bound to it are
 /// unbound ([`UNBOUND`]). Refused while [`remove_blockers`] finds any,
 /// unless `force` (a dead or compromised host): its open runs are
 /// reconciled (tasks escalated, `runtime`), and every bot bound to it is
@@ -1550,7 +1556,7 @@ pub fn remove(
         if rest.is_empty() {
             bound.push((b.name, b.archived));
         } else if let Some(old) = set_allowed(&tx, &b.name, &rest)? {
-            crate::service::follow_nodes(&tx, &actor, &b.name, &old, &rest)?;
+            crate::service::follow_nodes(&tx, &actor, &b.name, &old, &rest, false)?;
             // Its other allowed nodes keep it running (G3: never outside them).
             crate::bot::event(
                 &tx,
@@ -1577,12 +1583,9 @@ pub fn remove(
         iam::revoke(&tx, k, by, Some(&format!("node {name} removed")), now)?;
         out.revoked_keys.push(k);
     }
-    // Service API tokens minted on it (S3) and its service leases.
+    // Service API tokens minted on it (S3). Its services may still run there.
     iam::revoke_services_on(&tx, &principal, now)?;
-    tx.execute(
-        "DELETE FROM work_leases WHERE work_kind=?1 AND node_id=?2",
-        params![crate::lease::SERVICE, name],
-    )?;
+    crate::lease::leave_services(&tx, name)?;
     out.closed_tunnels =
         crate::tunnel::close_on_node(&tx, &actor, name, &format!("node {name} removed"))?;
     tx.execute("DELETE FROM dispatcher WHERE id=?1", [name])?;

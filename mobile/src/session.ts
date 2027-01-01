@@ -229,6 +229,7 @@ export class Session {
     return null;
   }
 
+  goalProgress = (name: string, signal: AbortSignal) => this.link.goalProgress(name, signal);
   desktops = (signal?: AbortSignal) => this.link.listDesktops(signal);
   openOnDesktop = (clientId: string, target: string) => this.link.openOnDesktop(clientId, target);
 

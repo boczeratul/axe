@@ -15,6 +15,7 @@
     "./doc-comments": "./src/doc-comments.ts",
     "./fleet-nodes": "./src/fleet-nodes.ts",
     "./node-manage": "./src/node-manage.ts",
+    "./overviews": "./src/overviews.ts",
     "./routing": "./src/routing.ts",
     "./rules": "./src/rules.ts",
     "./runtime-rows": "./src/runtime-rows.ts",

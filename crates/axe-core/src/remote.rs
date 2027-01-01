@@ -3,6 +3,7 @@ use crate::db::{self, Actor, Changes};
 use crate::live::{self, LEASE_SECS};
 use crate::messaging::{self, EventSink, NoopSink};
 use crate::node_work::{self, NodeWork};
+use crate::telemetry::agent_run;
 use crate::topic::{Topic, Topics};
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -890,6 +891,15 @@ pub fn operation_to(
     for ev in events {
         sink.emit(ev);
     }
+    // Once for each run: a resend was answered from its stored reply above.
+    let ended = match op {
+        "bot_finish" => Some(agent_run::Kind::Bot),
+        "finish" => Some(agent_run::Kind::Task),
+        _ => None,
+    };
+    if let Some(kind) = ended {
+        agent_run::ended(conn, kind, number(b, "run")?);
+    }
     Ok(result)
 }
 
@@ -1001,13 +1011,13 @@ pub fn reconcile_to(conn: &Connection, v: &Value, sink: &dyn EventSink) -> Resul
     Ok(json!({"ok":true}))
 }
 
-/// Resolves what node `id` left open: its claimed tasks are escalated
-/// (`runtime`, with `note`), its runs and bot runs end, the API tokens of its
-/// services are revoked, and its lease goes.
+/// Resolves what node `id` left open, as it is removed: its claimed tasks are
+/// escalated (`runtime`, with `note`), its runs and bot runs end, the API
+/// tokens of its services are revoked, and its lease goes.
 /// Claims and runs no node owns are resolved too (they block every
 /// register). Another node's runs are untouched.
 pub fn reconcile_node(conn: &Connection, id: &str, note: &str) -> Result<()> {
-    reconcile_node_to(conn, id, note, &NoopSink)
+    settle_node(conn, id, note, &NoopSink, true)
 }
 
 /// [`reconcile_node`], telling `sink` of the chat contexts whose runs it ended.
@@ -1016,6 +1026,18 @@ pub fn reconcile_node_to(
     id: &str,
     note: &str,
     sink: &dyn EventSink,
+) -> Result<()> {
+    settle_node(conn, id, note, sink, false)
+}
+
+/// `removed`: nobody says that its processes are gone, so its services stay
+/// held ([`crate::lease::leave_services`]).
+fn settle_node(
+    conn: &Connection,
+    id: &str,
+    note: &str,
+    sink: &dyn EventSink,
+    removed: bool,
 ) -> Result<()> {
     if note.trim().is_empty() {
         bail!("audit note required");
@@ -1069,6 +1091,9 @@ pub fn reconcile_node_to(
     }
     crate::bot::reconcile(&tx, id, note)?;
     crate::iam::revoke_services_on(&tx, &crate::node_bind::of_dispatcher(id), epoch())?;
+    if removed {
+        crate::lease::leave_services(&tx, id)?;
+    }
     crate::lease::release_node(&tx, id)?;
     tx.execute(
         "UPDATE dispatch_runs SET phase='finished' WHERE dispatcher=?1 AND phase!='aborted'",
