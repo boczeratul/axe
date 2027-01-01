@@ -410,6 +410,8 @@ impl<M: DerefMut<Target = System>> Beside<M> {
         self.write(|c| {
             let tx = c.unchecked_transaction()?;
             node_bind::set_allowed(&tx, BOT[0], &nodes)?;
+            // Removing its only node paused it.
+            tx.execute("UPDATE bots SET state='active' WHERE name=?1", [BOT[0]])?;
             Ok(tx.commit()?)
         })
     }
@@ -487,6 +489,11 @@ impl<M: DerefMut<Target = System>> Beside<M> {
                     until,
                     ..
                 } => Some((node, number, "running", until)),
+                Hold::Left {
+                    node,
+                    number,
+                    until,
+                } => Some((node, number, "left", until)),
             };
             same(
                 format!("the hold of {w} (node, number, state, until)"),
@@ -707,7 +714,11 @@ impl<M: DerefMut<Target = System>> Beside<M> {
                 let path = format!("/api/nodes/{}/{verb}", NODE[n]);
                 ok(call(self.st(), "POST", &path, &json!({})))
             }
-            Step::Allow => self.allow(&NODE).map_err(|e| format!("{e:#}")),
+            Step::Allow => {
+                let there = (0..NODES).filter(|n| !self.model.nodes[*n].removed);
+                let there: Vec<&str> = there.map(|n| NODE[n]).collect();
+                self.allow(&there).map_err(|e| format!("{e:#}"))
+            }
             Step::Remove(n, force) => {
                 let path = format!("/api/nodes/{}", NODE[n]);
                 let body = json!({"force": force, "note": "gone"});
