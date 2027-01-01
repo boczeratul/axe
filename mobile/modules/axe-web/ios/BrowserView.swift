@@ -1,11 +1,22 @@
 import ExpoModulesCore
 import WebKit
 
+private final class HistoryPan: UIPanGestureRecognizer {
+  private(set) var startX: CGFloat = 0
+
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+    startX = touches.first?.location(in: view).x ?? 0
+    super.touchesBegan(touches, with: event)
+  }
+}
+
 final class BrowserView: ExpoView, WKNavigationDelegate {
   let onChange = EventDispatcher()
   let onLink = EventDispatcher()
+  let onLeaveCanvas = EventDispatcher()
+  var inCanvas = false
   private var web: WKWebView?
-  private var historyPan: UIPanGestureRecognizer?
+  private var historyPan: HistoryPan?
   private var portal: Portal?
   private var observer: NSKeyValueObservation?
   private var last: URL?
@@ -85,7 +96,7 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
     page.navigationDelegate = self
     // Recognize horizontal history drags at the edges of this pane, including
     // when the pane is inset in a sheet or beside another browser.
-    let history = UIPanGestureRecognizer(target: self, action: #selector(navigate))
+    let history = HistoryPan(target: self, action: #selector(navigate))
     history.maximumNumberOfTouches = 1
     addGestureRecognizer(history)
     historyPan = history
@@ -105,7 +116,7 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
       return super.gestureRecognizerShouldBegin(recognizer)
     }
     let velocity = pan.velocity(in: web)
-    let start = pan.location(in: web).x - pan.translation(in: web).x
+    let start = pan.startX
     guard abs(velocity.x) > abs(velocity.y) else { return false }
     // A Canvas divider owns 22 points on each side. Keep a full 24-point
     // history gesture beyond it, but only when there is room for another
@@ -113,14 +124,19 @@ final class BrowserView: ExpoView, WKNavigationDelegate {
     let frame = web.convert(web.bounds, to: window)
     let left: CGFloat = frame.minX >= 320 ? 46 : 24
     let right: CGFloat = (window?.bounds.width ?? 0) - frame.maxX >= 320 ? 46 : 24
-    return velocity.x > 0 ? start < left && web.canGoBack : start > web.bounds.width - right && web.canGoForward
+    if velocity.x < 0 { return start > web.bounds.width - right && web.canGoForward }
+    // On the first page WebKit's scroll view can swallow the outer React
+    // gesture. Only a Canvas at the window edge may return to its host.
+    return start < left && (web.canGoBack || (inCanvas && frame.minX <= (window?.safeAreaInsets.left ?? 0) + 1))
   }
 
   @objc private func navigate(_ pan: UIPanGestureRecognizer) {
     guard pan.state == .ended, let web else { return }
     let dx = pan.translation(in: web).x
     guard abs(dx) > 75 else { return }
-    if dx > 0 { web.goBack() } else { web.goForward() }
+    if dx < 0 { web.goForward() }
+    else if web.canGoBack { web.goBack() }
+    else if inCanvas { onLeaveCanvas([:]) }
   }
 
   func command(_ action: String) {

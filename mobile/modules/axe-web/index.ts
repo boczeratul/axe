@@ -13,6 +13,8 @@ export type Status = { url?: string; back?: boolean; forward?: boolean; signIn?:
 
 export const BrowserView = nativeWeb && requireNativeView<ViewProps & {
   ref: Ref<Page>;
+  inCanvas: boolean;
+  onLeaveCanvas(): void;
   source: { url: string; profile?: string };
   onChange(e: { nativeEvent: Status }): void;
   onLink(e: { nativeEvent: { url: string } }): void;

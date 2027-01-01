@@ -15,7 +15,8 @@ public class AxeWebModule: Module {
     }
 
     View(BrowserView.self) {
-      Events("onChange", "onLink")
+      Events("onChange", "onLink", "onLeaveCanvas")
+      Prop("inCanvas") { (view: BrowserView, active: Bool) in view.inCanvas = active }
       Prop("source") { (view: BrowserView, source: [String: String]) in view.source = source }
       AsyncFunction("command") { (view: BrowserView, action: String) in view.command(action) }
     }

@@ -181,3 +181,15 @@ test("reopening a closed tunnel uses its name and requests a fresh handoff on re
   expect(tunnel).toHaveBeenCalledTimes(2);
   expect(kept.get("axe.canvas")).not.toContain("__axe_tunnel_auth");
 });
+
+test("a first-page browser back swipe hides Canvas and keeps the tab", async () => {
+  await renderRouter("./src/app", { initialUrl: "/" });
+  await tap("Canvas");
+  await tap("Control Plane");
+  const browser = await page();
+  expect(browser.props.inCanvas).toBe(true);
+  await fireEvent(browser, "leaveCanvas");
+  expect(screen.queryByTestId("canvas-back")).toBeNull();
+  await tap("Canvas");
+  expect((await page()).props.source.profile).toBe("profile");
+});

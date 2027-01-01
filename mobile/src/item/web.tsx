@@ -4,6 +4,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { Alert, Linking, Pressable, Share, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { BrowserView, nativeWeb, type Page, type Status } from "../../modules/axe-web";
+import { Viewing } from "../canvas/filters";
 import { Follow } from "../links";
 import { session } from "../session";
 import { useTheme } from "../theme";
@@ -35,6 +36,7 @@ function Navigation({ label, icon, disabled, press }: { label: string; icon: Ico
 /** Each layer owns its page and history. A tunnel handoff never becomes a title or a share link. */
 export function WebViewItem({ item }: { item: WebItem }) {
   const follow = useContext(Follow);
+  const pane = useContext(Viewing);
   const theme = useTheme();
   const page = useRef<Page>(null);
   const [source, setSource] = useState<Source>();
@@ -78,6 +80,8 @@ export function WebViewItem({ item }: { item: WebItem }) {
               testID="web-page"
               style={status.error || status.signIn ? s.hidden : s.fill}
               source={source}
+              inCanvas={!!pane}
+              onLeaveCanvas={() => { if (pane) session.canvas.hide(); }}
               onChange={({ nativeEvent }) => set((old) => ({ ...old, ...nativeEvent }))}
               onLink={({ nativeEvent }) => follow(nativeEvent.url)}
             />
