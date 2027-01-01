@@ -182,7 +182,10 @@ export function Panes(props: {
           <Choose.Provider value={split ? choose : undefined}>
             <Slot column={rail} inactive={covered}><Home selected={list ? id ?? 0 : undefined} visible={!!rail && !covered} /></Slot>
             {/* A thread opened with the keyboard already up misses the show event. */}
-            <Animated.View style={[s.fill, home && !list && cover.style]} pointerEvents={leaving ? "none" : "box-none"}
+            <Animated.View
+              testID="conversation-sheet"
+              style={[s.fill, home && !list && id !== null && { backgroundColor: theme.bg }, home && !list && cover.style]}
+              pointerEvents={leaving ? "none" : "box-none"}
               accessibilityElementsHidden={leaving} importantForAccessibility={leaving ? "no-hide-descendants" : "auto"}>
               <KeyboardAvoidingView behavior="padding" style={s.fill} pointerEvents="box-none">
                 <View style={s.fill} pointerEvents="box-none">
