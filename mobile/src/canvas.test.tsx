@@ -55,10 +55,12 @@ test("a held link and a nested preview open beside the same thread, then fold to
   server.says("bot:harbor", 21, "Check [the booking calendar](task:418).");
   await renderRouter("./src/app", { initialUrl: "/chat/21?parent=2" });
   const box = await findBox("Reply in thread");
+  expect(screen.getAllByRole("button", { name: "Canvas" })).toHaveLength(1);
   await fireEvent.changeText(box, "Keep this");
   await hold(await screen.findByRole("link", { name: "the booking calendar" }));
   await tap("New tab", "menuitem");
   await screen.findByRole("header", { name: "#418" });
+  expect(screen.queryByRole("button", { name: "Canvas" })).toBeNull();
   expect(getBox("Reply in thread") === box).toBe(true);
   await fireEvent.press(await screen.findByRole("link", { name: "the checklist" }));
   await tap("More");

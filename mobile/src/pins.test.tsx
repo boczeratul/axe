@@ -425,7 +425,7 @@ describe("the Pin tile", () => {
     await press("Find a doc or widget…");
     // VoiceOver reads the placeholder of an empty box: that is its name then.
     expect(screen.getByTestId("find-input").props.placeholder).toBe("Find a doc or widget…");
-    expect(screen.getByTestId("find-input").props.accessibilityLabel).toBeUndefined();
+    expect(screen.getByTestId("find-input").props.accessibilityLabel).toBe(Platform.OS === "ios" ? undefined : "Find a doc or widget");
     await fireEvent.changeText(screen.getByTestId("find-input"), "rel");
     expect(screen.getByTestId("find-input").props.accessibilityLabel).toBe("Find a doc or widget");
     await rest();
