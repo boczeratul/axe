@@ -16,7 +16,7 @@ export type Filters = {
 };
 export type Pane = { id: string; target: string; filters: Filters };
 export type Tab = { panes: Pane[]; focus: number; ratio: number };
-export type Layout = { tabs: Tab[]; active: number; width?: number };
+export type Layout = { tabs: Tab[]; active: number; width?: number; shortcuts?: string[] };
 export const empty: Layout = { tabs: [], active: 0 };
 
 export function edit(layout: Layout, patch: Partial<Tab>): Layout {
@@ -65,8 +65,9 @@ export function restore(raw: string | null, server: string): Layout {
   try {
     const saved = JSON.parse(raw ?? "null") as Layout & { server: string };
     if (saved?.server !== server) return empty;
-    const { tabs, active, width } = saved;
-    if (!Array.isArray(tabs) || !Number.isInteger(active) || !tabs[active] || (width !== undefined && !ratio(width))) return empty;
+    const { tabs, active, width, shortcuts } = saved;
+    if (shortcuts !== undefined && (!Array.isArray(shortcuts) || shortcuts.some((t) => typeof t !== "string" || !t))) return empty;
+    if (!Array.isArray(tabs) || !Number.isInteger(active) || (!tabs[active] && !(tabs.length === 0 && active === 0 && shortcuts?.length)) || (width !== undefined && !ratio(width))) return empty;
     const ids = new Set<string>();
     for (const tab of tabs) {
       if (!Array.isArray(tab.panes) || tab.panes.length > 2 || !Number.isInteger(tab.focus) || !tab.panes[tab.focus] || !ratio(tab.ratio)) return empty;
@@ -75,7 +76,7 @@ export function restore(raw: string | null, server: string): Layout {
         ids.add(p.id);
       }
     }
-    return { tabs, active, width };
+    return { tabs, active, width, shortcuts };
   } catch {
     return empty;
   }

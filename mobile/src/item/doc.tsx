@@ -6,6 +6,7 @@ import * as Sharing from "expo-sharing";
 import type { Tokens } from "marked";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, BackHandler, FlatList, Modal, Pressable, StyleSheet, View } from "react-native";
+import { Viewing } from "../canvas/filters";
 import { docFile } from "../files-kept";
 import { useView } from "../hooks";
 import { Follow, parseLink, type Item } from "../links";
@@ -123,6 +124,7 @@ function History({ versions, shown, choose }: { versions: DocVersion[]; shown?: 
 export function DocView({ item }: { item: Extract<Item, { kind: "doc" }> }) {
   const { path } = item;
   const sheet = useSheet();
+  const pane = useContext(Viewing);
   const theme = useTheme();
   const outer = useContext(Follow);
   const [version, select] = useState(item.version);
@@ -263,7 +265,7 @@ export function DocView({ item }: { item: Extract<Item, { kind: "doc" }> }) {
             </View>
           )}
         </View>
-        {panel === "Contents" && sheet.full ? (
+        {panel === "Contents" && sheet.full && !pane ? (
           <Modal transparent animationType="slide" onRequestClose={back}>
             <Pressable style={[s.fill, { backgroundColor: theme.backdrop }]} onPress={back} accessible={false} />
             <SheetContext.Provider value={{ shown: sheet.shown, close: back }}>

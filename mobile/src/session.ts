@@ -20,7 +20,7 @@ import { version } from "../package.json";
 import { CanvasStore } from "./canvas/store";
 import { Dictation } from "./dictation";
 import { forgetFiles } from "./files-kept";
-import { importConnection, legacy } from "./legacy";
+import { importConnection, importDrafts, legacy } from "./legacy";
 import { leftOver } from "./pick";
 import { Pins } from "./pins";
 import { Presses } from "./presses";
@@ -101,6 +101,7 @@ export class Session {
   private readonly link: ServerLink;
   readonly hub: MobileHub;
   readonly attachments: Attachments;
+  readonly commentDrafts = new Map<string, { draft: import("./item/comments").Draft; text: string }>();
   readonly canvas = new CanvasStore();
   readonly writing: Writing;
   readonly dictation: Dictation;
@@ -212,8 +213,20 @@ export class Session {
   /** Only this opaque handle goes into a portal view. Chat can work without WebKit. */
   portal: Promise<string | null> = Promise.resolve(null);
 
+  private async restoreDrafts(server: Server) {
+    const id = await this.portal;
+    if (!id || !/^axe\.drafts\.[a-zA-Z0-9-]+$/.test(id) || store.read("imported." + id)) return;
+    try {
+      const raw = await SecureStore.getItemAsync(id);
+      if (this.snapshot.server !== server || this.snapshot.conn.status !== "connected") return;
+      if (raw) importDrafts(raw, this.writing);
+      store.write("imported." + id, "1");
+    } catch { /* A locked or unreadable old record must not prevent chat. */ }
+  }
+
+  private closing = Promise.resolve();
   private use(server: Server) {
-    if (nativeWeb) this.portal = nativeWeb.activate(server.url, server.key).catch(() => null);
+    if (nativeWeb) this.portal = this.closing.then(() => nativeWeb!.activate(server.url, server.key)).catch(() => null);
     this.presses.forget();
     this.pins.forget();
     this.hub.setConnected(false);
@@ -233,18 +246,26 @@ export class Session {
     this.dictation.leave();
     if (this.snapshot.server) this.writing.forget(this.snapshot.server.url);
     forgetFiles();
-    await this.canvas.clear();
-    await forgetAnswers();
-    await this.portal;
-    await nativeWeb?.disconnect();
+    this.commentDrafts.clear();
+    // Revocation can be slow offline. Serialize it with the next activation so
+    // its final Profile.forget cannot delete a newer portal login.
+    const active = this.portal;
+    this.closing = active.then(() => nativeWeb?.disconnect()).catch(() => {});
+    void active.then(async (id) => {
+      if (id && /^axe\.drafts\.[a-zA-Z0-9-]+$/.test(id)) await SecureStore.deleteItemAsync(id);
+    }).catch(() => {});
     this.portal = Promise.resolve(null);
-    await legacy?.forget();
-    await SecureStore.deleteItemAsync(STORE, KEEP);
+    const cleanup = Promise.allSettled([
+      this.canvas.clear(), forgetAnswers(), legacy?.forget(), SecureStore.deleteItemAsync(STORE, KEEP),
+    ]);
     this.pins.forget();
     this.link.stop();
     this.hub.setConnected(false);
     this.hub.reset();
     this.set({ server: null });
+    if ((await cleanup).some((r) => r.status === "rejected")) {
+      Alert.alert("Couldn’t clear all saved data", "Unlock the device and check the connection before sharing this device.");
+    }
   }
 
   /** Changes a bot. Nothing is sent without the connection, or later; why it was refused is thrown in plain words (`Refusal`). */
@@ -261,6 +282,7 @@ export class Session {
   /** The server is there again, or for the first time since the app started. */
   private catchUp() {
     this.writing.resume();
+    if (this.snapshot.server) void this.restoreDrafts(this.snapshot.server);
     if (this.asked) return;
     this.asked = true;
     void leftOver(store).then((left) => left && this.writing.addFiles(left.box, left.picked));

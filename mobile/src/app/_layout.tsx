@@ -59,12 +59,8 @@ export default function Layout() {
           <Pane.Provider value={column}>
             <Stack screenOptions={({ route }) => ({ headerShown: false, contentStyle: { backgroundColor: theme.bg, ...(route.name !== "chat/[id]" && route.name !== "index" && margins) } })}>
               <Stack.Screen name="search" options={{ animation: "fade" }} />
-<<<<<<< HEAD
               <Stack.Screen name="rename-thread" options={sheet(DETENTS)} />
-              <Stack.Screen name="open" options={sheet(DETENTS)} />
-=======
               <Stack.Screen name="open" options={({ route }) => ({ ...sheet(DETENTS), sheetInitialDetentIndex: (route.params as { large?: string } | undefined)?.large === "1" ? 1 : 0 })} />
->>>>>>> origin/ios-next-web
               <Stack.Screen name="new-bot" options={sheet(PINS_DETENTS)} />
               <Stack.Screen name="bot/[name]" options={sheet(PINS_DETENTS)} />
               <Stack.Screen name="pins" options={sheet(PINS_DETENTS)} />

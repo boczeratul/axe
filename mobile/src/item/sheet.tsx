@@ -3,7 +3,7 @@ import { isPinned } from "@axe-os/client-core";
 import { actionIcons, controlHeight, headerIcons, radius, type Icon } from "@axe-os/tokens";
 import type { TouchScope, ViewStatus } from "@axe-os/data-hub";
 import * as Clipboard from "expo-clipboard";
-import { createContext, useContext, useEffect, useState, type ReactElement, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactElement, type ReactNode, type Ref } from "react";
 import { BackHandler, FlatList, Platform, Pressable, StyleSheet, View, type FlatListProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Target, useCanvasActions } from "../canvas/actions";
@@ -42,8 +42,21 @@ export type MenuItem = { label: string; icon: Icon; danger?: boolean; disabled?:
 
 /** Pins what is open to the home screen, or takes it off; without a list on the server there is nothing to say. */
 function usePinItem(item: Item | undefined, say: (words: string, failed: boolean) => void): MenuItem[] {
-  const ref = item ? pinOf(item) : null;
+  const target = useContext(Target);
+  const local = target === "axe.routines" || item?.kind === "web" || item?.kind === "portal" || item?.kind === "tunnel";
+  const shortcuts = useSyncExternalStore(session.canvas.subscribe, () => session.canvas.get().shortcuts);
+  const ref = !local && item ? pinOf(item) : null;
   const { pins } = usePins(ref !== null);
+  // The server accepts only documents and widgets. Never send browsing URLs to it.
+  if (local && target) {
+    const on = shortcuts?.includes(target);
+    return [{ label: on ? "Unpin" : "Pin to home", icon: on ? headerIcons.close : pinIcon, onPress: () => {
+      const layout = session.canvas.get();
+      const previous = layout.shortcuts ?? [];
+      session.canvas.set({ ...layout, shortcuts: on ? previous.filter((x) => x !== target) : [...previous, target] });
+      say(on ? "Unpinned" : "Pinned on this device", false);
+    } }];
+  }
   if (!ref || !pins) return [];
   const on = isPinned(pins, ref);
   const press = () => void session.pins.change(on ? { do: "remove", item: ref } : { do: "add", item: ref, size: NEW_SIZE }).then((why) => say(why || (on ? "Unpinned" : "Pinned to home"), !!why));

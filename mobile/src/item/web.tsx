@@ -70,7 +70,7 @@ export function WebViewItem({ item }: { item: WebItem }) {
     // Measure this item so inset panes do not pay the window inset twice.
     <SafeAreaProvider style={s.fill}>
       <SafeAreaView style={s.fill} edges={["left", "right", "bottom"]}>
-        <Top title={portal ? "Control Plane" : host || "Tunnel"} subtitle={portal ? host : undefined} icon={<Glyph icon={kindIcons.browser} size={20} color="textSecondary" />} menu={menu} />
+        <Top item={item} title={portal ? "Control Plane" : host || "Tunnel"} subtitle={portal ? host : undefined} icon={<Glyph icon={kindIcons.browser} size={20} color="textSecondary" />} menu={menu} />
         <View style={s.fill}>
           {BrowserView && source && (
             <BrowserView

@@ -30,13 +30,13 @@ export function browserLinks(parseUrl: (url: string) => BrowserUrl) {
     if (host.endsWith(`.${baseHost}`)) {
       const prefix = host.slice(0, host.length - baseHost.length - 1);
       const m = /^t-([a-z0-9][a-z0-9-]*)$/.exec(prefix);
-      if (m) return m[1];
+      if (m) return m[1]!;
     }
     // Cloud style: t-<id>-<baseHost>
     if (host.endsWith(`-${baseHost}`)) {
       const prefix = host.slice(0, host.length - baseHost.length - 1);
       const m = /^t-([a-z0-9][a-z0-9-]*)$/.exec(prefix);
-      if (m) return m[1];
+      if (m) return m[1]!;
     }
     return null;
   }

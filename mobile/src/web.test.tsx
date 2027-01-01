@@ -111,10 +111,53 @@ test("a tunnel keeps its handoff out of page actions", async () => {
   await act(() => follow("tunnel:demo"));
   expect((await page()).props.source).toEqual({ url: "https://t-demo.example/__axe_tunnel_auth?code=sample" });
   expect(nativeWeb!.tunnel).toHaveBeenCalledWith("profile", "demo", "/");
-  expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+  await tap("More");
+  expect(screen.queryByText("Share")).toBeNull();
+  expect(screen.queryByText("Open in Safari")).toBeNull();
+  expect(screen.queryByText(/__axe_tunnel_auth/)).toBeNull();
+  await fireEvent.press(screen.getByText("New tab"));
+  expect(JSON.stringify(session.canvas.get())).not.toContain("__axe_tunnel_auth");
+  expect(await screen.findByLabelText("Tunnel · demo")).toBeTruthy();
   await status({ url: "https://t-demo.example/__axe_tunnel_auth?code=sample" });
-  expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+  await tap("More");
+  expect(screen.queryByText("Share")).toBeNull();
+  expect(screen.queryByText("Open in Safari")).toBeNull();
+  expect(screen.queryByText(/__axe_tunnel_auth/)).toBeNull();
+  await fireEvent.press(screen.getByLabelText("Close menu"));
   await status({ url: "https://t-demo.example/charts" });
   await tap("More");
   expect(screen.getByText("Share")).toBeTruthy();
+});
+
+test.each(["fails", "hangs"])("disconnect clears local state when portal revocation %s", async (how) => {
+  await session.open();
+  await session.portal;
+  session.canvas.show("home", "/", true);
+  let release = () => {};
+  const close = jest.mocked(nativeWeb!.disconnect);
+  if (how === "fails") close.mockRejectedValueOnce(new Error("Keychain unavailable"));
+  else close.mockReturnValueOnce(new Promise<void>((done) => { release = done; }));
+  try {
+    await session.disconnect();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(session.getState().server).toBeNull();
+    expect(session.canvas.get().tabs).toEqual([]);
+    expect(kept.has("axe.server")).toBe(false);
+    expect(kept.has("axe.canvas")).toBe(false);
+  } finally { release(); }
+});
+
+test("a portal pin is local and the original page survives a Canvas restart", async () => {
+  await renderRouter("./src/app", { initialUrl: "/" });
+  await tap("Canvas");
+  await tap("Control Plane");
+  expect((await page()).props.source.profile).toBe("profile");
+  await tap("More");
+  await fireEvent.press(screen.getByText("Pin to home"));
+  await waitFor(() => expect(kept.get("axe.canvas")).toContain("shortcuts"));
+  await act(() => session.canvas.load(server.origin));
+  expect(session.canvas.get().shortcuts).toEqual(["/"]);
+  expect(session.canvas.get().tabs[0].panes[0].target).toBe("/");
+  await tap("Control Plane");
+  expect((await page()).props.source.profile).toBe("profile");
 });

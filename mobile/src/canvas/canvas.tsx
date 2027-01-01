@@ -29,10 +29,13 @@ function name(target: string) {
     case "run": return `Run #${item.runId}`;
     case "blob": return item.name || item.sha256.slice(0, 8);
     case "store": return item.id;
+    case "portal": return "Control Plane";
+    case "web": return new URL(item.url).host;
+    case "tunnel": return "Tunnel · " + item.tunnelId;
     case "pulse": return "Pulse";
-    case "widget":
-    case "overview": return widgetOf(item.id)?.title ?? item.id;
-    default: return target;
+    case "overview": if (item.routines) return "Routines";
+    case "widget": return widgetOf(item.id)?.title ?? item.id;
+    default: return "Unavailable";
   }
 }
 

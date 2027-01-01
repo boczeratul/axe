@@ -140,11 +140,11 @@ export function Panes({ id, parent, home, inline, conversation }: {
         }}
         onPointerLeave={() => setHover(undefined)}
       >
-        <SideSearch.Provider value={!!controls}>
         <CanvasButton.Provider value={controls || open ? undefined : toggle}>
           <Choose.Provider value={split ? choose : undefined}>
-            <Slot column={rail}><Home selected={list ? id ?? 0 : undefined} visible={!!rail} /></Slot>
+            <Slot column={rail}><SideSearch.Provider value={!!controls}><Home selected={list ? id ?? 0 : undefined} visible={!!rail} /></SideSearch.Provider></Slot>
             {/* A thread opened with the keyboard already up misses the show event. */}
+            <SideSearch.Provider value={!!controls || !!rail}>
             <KeyboardAvoidingView behavior="padding" style={s.fill} pointerEvents="box-none">
               <View style={s.fill} pointerEvents="box-none">
                 <Slot column={main}>
@@ -155,9 +155,9 @@ export function Panes({ id, parent, home, inline, conversation }: {
                 <Slot column={side}>{!!parent && conversation(false, !!side && attended, leave)}</Slot>
               </View>
             </KeyboardAvoidingView>
+            </SideSearch.Provider>
           </Choose.Provider>
         </CanvasButton.Provider>
-        </SideSearch.Provider>
         {open && attended && (
           <Pane.Provider value={open.canvas}>
             <Canvas column={open.canvas} back={close} />

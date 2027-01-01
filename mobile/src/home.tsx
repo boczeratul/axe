@@ -3,8 +3,8 @@ import { actionIcons, colors, controlHeight, kindIcons } from "@axe-os/tokens";
 import { unchatted, type BotSummary, type Chat } from "@axe-os/api-types";
 import { ago, chatRailItems, chatSubtitle, railBot, withBots, type ChatRailItem } from "@axe-os/client-core";
 import { router, useIsFocused } from "expo-router";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { BackHandler, FlatList, Platform, Pressable, StyleSheet, View } from "react-native";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from "react";
+import { BackHandler, FlatList, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { heldMenu, useBots, useLiveRuns, useRights } from "./bots";
 import { CanvasButton } from "./canvas/actions";
@@ -12,7 +12,7 @@ import { Connect } from "./connect";
 import { useAttended, useInlineThreads, useNotSent, useNow, usePins, useSession, useView } from "./hooks";
 import { Choose, SideSearch, usePane, useWindowControls } from "./pane";
 import { session } from "./session";
-import { openNewBot } from "./links";
+import { itemOf, openNewBot, openPin } from "./links";
 import { openSearch } from "./search";
 import { GUTTER, useTheme } from "./theme";
 import { AllThreadsRow, GAP, MOST, openChat, openNewChat, ThreadRow, TILE, Tile, Unread, useOpenThread } from "./threads";
@@ -189,12 +189,34 @@ function ChatRow({ item, bot: b, chats, now, selected }: { selected?: number; it
 /** The pins' first answer is waited for this long, so that the chats need not jump down. */
 const PINS_MS = 600;
 
+function Shortcuts() {
+  const pins = useSyncExternalStore(session.canvas.subscribe, () => session.canvas.get().shortcuts);
+  if (!pins?.length) return null;
+  return (
+    <ScrollView horizontal contentContainerStyle={{ paddingHorizontal: GUTTER, gap: 16 }}>
+      {pins.map((target) => {
+        const item = itemOf(target);
+        const title = item?.kind === "portal" ? "Control Plane" : item?.kind === "web" ? new URL(item.url).host
+          : item?.kind === "tunnel" ? "Tunnel · " + item.tunnelId : target === "axe.routines" ? "Routines" : null;
+        return title && (
+          <Pressable key={target} accessibilityRole="button" accessibilityLabel={title} onPress={() => openPin(target)}
+            style={({ pressed }) => [s.shortcut, pressed && s.pressed]}>
+            <Glyph icon={target === "axe.routines" ? kindIcons.widget : kindIcons.browser} size={18} />
+            <T weight="600" numberOfLines={1} maxFontSizeMultiplier={1.6}>{title}</T>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 type Line = { key: string; item: ChatRailItem } | { key: "read-only"; count: number };
 
 export function Home({ selected, visible = true }: { selected?: number; visible?: boolean }) {
   const theme = useTheme();
   const { bottom } = useSafeAreaInsets();
   const floating = useWindowControls();
+  const paneWidth = usePane().width;
   const sideSearch = useContext(SideSearch);
   const bar = BAR * useScale(1.4);
   const under = Math.max(bottom, 12);
@@ -277,7 +299,6 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
     </Pressable>
   );
   const ground = [s.ground, { backgroundColor: Platform.OS === "android" ? theme.surface3 : theme.surface1, borderColor: theme.borderColor }];
-  const paneWidth = usePane().width;
   const archiveAbove = !sideSearch && !!canvas && !selected && paneWidth < 2 * GUTTER + 2 * bar + 200;
   const archiveButton = (
     <Pressable accessibilityRole="button" accessibilityLabel="Archived" onPress={() => router.push("/archived")}
@@ -341,6 +362,7 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
           ListHeaderComponent={
             pins && !waits ? (
               <>
+                {!arranging && <Shortcuts />}
                 <HomePins pins={pins} inSight={inSight} moving={inSight && !past} arranging={arranging} onArrange={arrange} onHolding={setHolding} />
                 <View onLayout={(e) => (chatsAt.current = e.nativeEvent.layout.y)} style={[s.heading, s.chats, arranging && s.dimmed]}>
                   <View style={s.title}>
@@ -357,7 +379,7 @@ export function Home({ selected, visible = true }: { selected?: number; visible?
                 </View>
                 {!arranging && <TodoRow />}
               </>
-            ) : <TodoRow />
+            ) : <><Shortcuts /><TodoRow /></>
           }
           keyExtractor={(l) => l.key}
           contentContainerStyle={[s.list, { paddingBottom: bar + under + 24 }, !lines.length && s.grow, !!pins && s.listTop]}
@@ -427,6 +449,7 @@ const s = StyleSheet.create({
   chatsWord: { fontSize: 20, lineHeight: 26 },
   dimmed: { opacity: 0.35 },
   done: { minHeight: controlHeight.touch, borderRadius: 22, justifyContent: "center", paddingHorizontal: 18 },
+  shortcut: { flexDirection: "row", alignItems: "center", minHeight: controlHeight.touch, gap: 6 },
   foot: { position: "absolute", left: 0, right: 0, bottom: 0 },
   ground: { borderWidth: Platform.OS === "android" ? 0 : StyleSheet.hairlineWidth, boxShadow: "0 6px 20px rgba(0, 0, 0, 0.08)" },
   tools: { marginHorizontal: GUTTER, flexDirection: "row", gap: 10 },

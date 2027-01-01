@@ -130,6 +130,9 @@ export function useSearch(q: string, filter: CmdkFilter | null, inSight: boolean
     const listed = filter === null ? [...rest, ...made].sort((a, b) => a.rank - b.rank) : [...made, ...rest];
     const plane = nativeWeb && server && !filter && !web && "control plane".includes(q.trim().toLowerCase());
     const pages = plane ? [{ ...cmdkWebItem({ url: "/", display: "Control Plane" }), id: "control-plane", hint: conn.host, meta: conn.host }] : [];
+    if (!filter && !web && q.trim() && "routines".includes(q.trim().toLowerCase())) {
+      pages.push({ ...cmdkWebItem({ url: "axe.routines", display: "Routines" }), id: "routines", hint: "Goals", meta: "Goals" });
+    }
     return [...(web ? [cmdkWebItem(web)] : []), ...overviews, ...listed, ...pages];
   }, [web, overviews, made, old, found, filter, q, server, conn.host]);
 

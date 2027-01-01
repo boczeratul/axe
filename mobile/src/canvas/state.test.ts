@@ -75,3 +75,13 @@ test("disconnect drains an in-flight write and rejects a late event from the vie
   expect(await SecureStore.getItemAsync("axe.canvas")).toBeNull();
   expect(store.get()).toEqual(empty);
 });
+
+test("older layouts and separate Pulse and Goals filters restore, unknown metrics do not", () => {
+  const old = JSON.parse(JSON.stringify(saved));
+  expect(restore(JSON.stringify(old), server).tabs).toEqual(saved.tabs);
+  const first = old.tabs[0].panes[0];
+  first.filters = { pulseBot: "harbor", pulseMetric: "you", goalTab: "routines" };
+  expect(restore(JSON.stringify(old), server).tabs[0].panes[0].filters).toEqual(first.filters);
+  first.filters.pulseMetric = "unknown";
+  expect(restore(JSON.stringify(old), server)).toEqual(empty);
+});

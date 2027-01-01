@@ -21,7 +21,7 @@ export type Item =
   | { kind: "blob"; sha256: string; name?: string }
   /** A widget made of blocks; its id is its target too. */
   | { kind: "widget"; id: DescribedWidgetId }
-  | { kind: "overview"; id: OverviewId; goal?: string }
+  | { kind: "overview"; id: OverviewId; goal?: string; routines?: boolean }
   | { kind: "pulse" }
   /** A widget a bot made, by its id. */
   | { kind: "store"; id: string }
@@ -71,6 +71,7 @@ export const shows = (id: WidgetId): boolean => !widgetOf(id)?.custom || CUSTOM[
 
 /** The item a target names; null for a chat, a system link and what may not open. */
 export function itemOf(target: string): Item | null {
+  if (target === "axe.routines") return { kind: "overview", id: "axe.goals", routines: true };
   target = overviewRef(target) ?? target;
   const named = widgetOf(target);
   if (named && !named.custom) return { kind: "widget", id: target as DescribedWidgetId };

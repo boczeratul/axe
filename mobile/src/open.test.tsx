@@ -392,3 +392,18 @@ test("a stale quote stays readable without a jump or an offline write", async ()
   expect(screen.getByRole("button", { name: "Reply" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "New comment" })).toBeDisabled();
 });
+
+test("a reply stays with the document through Back and Close until cancelled", async () => {
+  await chat("[notes](doc:ops/slow-checkout.md)");
+  await tap("notes");
+  await tap("Comments", "button");
+  await tap("Reply", "button");
+  await fireEvent.changeText(screen.getByLabelText("Your reply"), "Try Sunday.");
+  await tap("Back", "button");
+  await tap("Close", "button");
+  await tap("notes");
+  await tap("Comments", "button");
+  expect((await screen.findByLabelText("Your reply")).props.value).toBe("Try Sunday.");
+  await tap("Cancel", "button");
+  expect(session.commentDrafts.size).toBe(0);
+});

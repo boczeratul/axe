@@ -7,6 +7,7 @@ import { routineRows } from "@axe-os/client-core/routine-rows";
 import type { Goal, GoalEvent, PinSize, Result } from "@axe-os/api-types";
 import type { TouchScope, ViewStatus } from "@axe-os/data-hub";
 import { useCallback, useContext, useEffect, useState } from "react";
+import { Target } from "../canvas/actions";
 import { useFilter } from "../canvas/filters";
 import { useAttended, useNow, useView } from "../hooks";
 import { rowsOf, type BlockContext } from "../item/blocks";
@@ -111,7 +112,8 @@ function Page({ id, blocks, tile, tabs, extra = [], change }: {
 }
 
 function Goals({ inSight, tile, initialGoal }: Props & { initialGoal?: string }) {
-  const [tab, setTab] = useFilter("goalTab", "goals");
+  const target = useContext(Target);
+  const [tab, setTab] = useFilter("goalTab", target === "axe.routines" ? "routines" : "goals");
   const [filter, setFilter] = useFilter("goals", initialGoal ? "all" : "open");
   const [open, setOpen] = useFilter("goal", initialGoal ?? null);
   const [attempt, retry] = useState(0);
@@ -145,7 +147,7 @@ function Goals({ inSight, tile, initialGoal }: Props & { initialGoal?: string })
       blocks.push({ type: "stats", label: "Routines", items: [stat("Enabled", counts.enabled), stat("Paused", counts.paused), stat("Archived", counts.archived)] });
       blocks.push({ type: "list", label: "Routines", rows });
     }
-    return <Page id="axe.goals" tabs={tabs} blocks={blocks} />;
+    return <Target.Provider value="axe.routines"><Page id="axe.goals" tabs={tabs} blocks={blocks} /></Target.Provider>;
   }
   const problem = missing(goals, "goals", "goals", tile);
   const all = goals?.goals ?? [];
@@ -167,7 +169,7 @@ function Goals({ inSight, tile, initialGoal }: Props & { initialGoal?: string })
     }));
     blocks.push({ type: "list", label: "Goals", rows });
   }
-  return <Page id="axe.goals" tile={tile} tabs={tabs} blocks={blocks} change={change} />;
+  return <Target.Provider value={target === "axe.routines" ? "axe.goals" : target}><Page id="axe.goals" tile={tile} tabs={tabs} blocks={blocks} change={change} /></Target.Provider>;
 }
 
 function Attention({ inSight, tile, range, tabs }: Props & { range: CostRange; tabs: Row }) {

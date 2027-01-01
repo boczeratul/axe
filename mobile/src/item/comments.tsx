@@ -23,7 +23,7 @@ export function LinkButton({ label, onPress, disabled, danger }: { label: string
   );
 }
 
-type Draft = { version: string; anchor?: CommentAnchor; reply?: DocComment };
+export type Draft = { version: string; anchor?: CommentAnchor; reply?: DocComment };
 
 export function Comments({ doc, index, jump }: { doc: DocBody; index: Passages; jump: (block: number) => void }) {
   const { path, version } = doc;
@@ -33,13 +33,20 @@ export function Comments({ doc, index, jump }: { doc: DocBody; index: Passages; 
   const spec = { kind: "doc.comments", path, version } as const;
   const view = useView(spec, shown);
   const [picking, pick] = useState(false);
-  const [draft, compose] = useState<Draft | null>(null);
-  const [text, setText] = useState("");
+  const saved = session.commentDrafts.get(path);
+  const [draft, compose] = useState<Draft | null>(saved?.draft ?? null);
+  const [text, setText] = useState(saved?.text ?? "");
+  const change = (value: string) => {
+    if (draft && value) session.commentDrafts.set(path, { draft, text: value });
+    else session.commentDrafts.delete(path);
+    setText(value);
+  };
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const disabled = busy || conn.status !== "connected";
 
   const finish = () => {
+    if (session.commentDrafts.get(path)?.draft === draft) session.commentDrafts.delete(path);
     compose(null);
     setText("");
     setProblem(null);
@@ -72,7 +79,7 @@ export function Comments({ doc, index, jump }: { doc: DocBody; index: Passages; 
       <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={s.form}>
         {!!quote && <T size="sub" color="textSecondary" numberOfLines={3}>{quote}</T>}
         <Field label={draft.reply ? "Your reply" : "Your comment"} autoFocus multiline autoCapitalize="sentences" editable={!busy}
-          value={text} onChangeText={setText} problem={problem} style={s.input} />
+          value={text} onChangeText={change} problem={problem} style={s.input} />
         <Action label={busy ? "Sending…" : "Send"} disabled={disabled || !text.trim()} onPress={send} />
         <LinkButton label="Cancel" disabled={busy} onPress={finish} />
       </ScrollView>
