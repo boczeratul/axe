@@ -2,7 +2,7 @@ import { validateWebUrl } from "@axe-os/client-core";
 import { controlHeight, headerIcons, kindIcons, type Icon } from "@axe-os/tokens";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Alert, Linking, Pressable, Share, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { BrowserView, nativeWeb, type Page, type Status } from "../../modules/axe-web";
 import { Follow } from "../links";
 import { session } from "../session";
@@ -36,7 +36,6 @@ function Navigation({ label, icon, disabled, press }: { label: string; icon: Ico
 export function WebViewItem({ item }: { item: WebItem }) {
   const follow = useContext(Follow);
   const theme = useTheme();
-  const { bottom } = useSafeAreaInsets();
   const page = useRef<Page>(null);
   const [source, setSource] = useState<Source>();
   const [status, set] = useState<Status>({});
@@ -67,32 +66,36 @@ export function WebViewItem({ item }: { item: WebItem }) {
     if (portal && source) menu.push({ label: "Sign out", icon: headerIcons.close, danger: true, onPress: () => command("signOut") });
   }
   return (
-    <>
-      <Top title={portal ? "Control Plane" : host || "Tunnel"} subtitle={portal ? host : undefined} icon={<Glyph icon={kindIcons.browser} size={20} color="textSecondary" />} menu={menu} />
-      <View style={[s.fill, { paddingBottom: bottom }]}>
-        {BrowserView && source && (
-          <BrowserView
-            ref={page}
-            testID="web-page"
-            style={status.error || status.signIn ? s.hidden : s.fill}
-            source={source}
-            onChange={({ nativeEvent }) => set((old) => ({ ...old, ...nativeEvent }))}
-            onLink={({ nativeEvent }) => follow(nativeEvent.url)}
-          />
-        )}
-        {status.signIn ? (
-          <Problem text="You’re signed out of the Control Plane." label="Sign in" onRetry={() => command("signIn")} />
-        ) : status.error ? (
-          <Problem text={item.kind === "tunnel" && !status.url ? "This tunnel is closed, expired or unavailable." : "Couldn’t load this page."} onRetry={() => command("retry")} />
-        ) : !source ? <Loading label="Opening…" /> : (
-          <View style={[s.bar, { borderTopColor: theme.borderColor }]}>
-            <Navigation label="Go back" icon={headerIcons.back} disabled={!status.back} press={() => command("back")} />
-            <Navigation label="Go forward" icon={chevronIcon} disabled={!status.forward} press={() => command("forward")} />
-            <Navigation label="Reload" icon={reloadIcon} press={() => command("reload")} />
-          </View>
-        )}
-      </View>
-    </>
+    // A folded Duo can put the status bar over the side of the sheet.
+    // Measure this item so inset panes do not pay the window inset twice.
+    <SafeAreaProvider style={s.fill}>
+      <SafeAreaView style={s.fill} edges={["left", "right", "bottom"]}>
+        <Top title={portal ? "Control Plane" : host || "Tunnel"} subtitle={portal ? host : undefined} icon={<Glyph icon={kindIcons.browser} size={20} color="textSecondary" />} menu={menu} />
+        <View style={s.fill}>
+          {BrowserView && source && (
+            <BrowserView
+              ref={page}
+              testID="web-page"
+              style={status.error || status.signIn ? s.hidden : s.fill}
+              source={source}
+              onChange={({ nativeEvent }) => set((old) => ({ ...old, ...nativeEvent }))}
+              onLink={({ nativeEvent }) => follow(nativeEvent.url)}
+            />
+          )}
+          {status.signIn ? (
+            <Problem text="You’re signed out of the Control Plane." label="Sign in" onRetry={() => command("signIn")} />
+          ) : status.error ? (
+            <Problem text={item.kind === "tunnel" && !status.url ? "This tunnel is closed, expired or unavailable." : "Couldn’t load this page."} onRetry={() => command("retry")} />
+          ) : !source ? <Loading label="Opening…" /> : (
+            <View style={[s.bar, { borderTopColor: theme.borderColor }]}>
+              <Navigation label="Go back" icon={headerIcons.back} disabled={!status.back} press={() => command("back")} />
+              <Navigation label="Go forward" icon={chevronIcon} disabled={!status.forward} press={() => command("forward")} />
+              <Navigation label="Reload" icon={reloadIcon} press={() => command("reload")} />
+            </View>
+          )}
+        </View>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
