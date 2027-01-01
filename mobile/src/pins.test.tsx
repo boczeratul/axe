@@ -401,7 +401,7 @@ describe("the Pin tile", () => {
 
   test("lists what is pinned and what can be; a tap pins, x takes off", async () => {
     await open();
-    expect(screen.queryAllByTestId(/^free-/).map((r) => r.props.testID)).toEqual(["free-widget:axe.tasks", "free-widget:axe.runs", "free-widget:axe.services"]);
+    expect(screen.queryAllByTestId(/^free-/).map((r) => r.props.testID)).toEqual(["free-widget:axe.tasks", "free-widget:axe.cost", "free-widget:axe.runs", "free-widget:axe.attention", "free-widget:axe.services", "free-widget:axe.goals"]);
     await rest();
     await fireEvent.press(screen.getByTestId(`free-${TASKS}`));
     await waitFor(() => expect(pinned()).toEqual([PULSE, FLEET, NOTE, TASKS]));
@@ -485,4 +485,20 @@ test("Pulse labels last known work during an outage and goes live again", async 
   await press("Retry");
   await rest(3000);
   expect(await screen.findByLabelText("Runs live: 4")).toBeTruthy();
+});
+
+test("the read-only overviews have live tiles, and each opens full screen", async () => {
+  const cost = "widget:axe.cost", goals = "widget:axe.goals", attention = "widget:axe.attention";
+  server.pins = [pin(cost, "wide"), pin(goals), pin(attention)];
+  await home();
+  expect(within(tile(cost)).getByText("$15.50")).toBeTruthy();
+  expect(within(tile(goals)).getByText("Active")).toBeTruthy();
+  expect(within(tile(attention)).getByText("Waiting")).toBeTruthy();
+  await fireEvent.press(tile(cost));
+  await screen.findByTestId("cost-day-0");
+  await fireEvent.press(screen.getByTestId(`tab-${goals}`));
+  await screen.findByText("faster-checkout");
+  await fireEvent.press(screen.getByTestId(`tab-${attention}`));
+  await screen.findByText("Unrated cards");
+  expect(path()).toBe("/pin");
 });

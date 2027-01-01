@@ -1,12 +1,13 @@
 # Axe for iPhone and Android
 
-Connects to an Axe server with its address and an API key, shows Desktop's chat
-list, reads a chat live and sends messages. It opens and starts threads, replies
-to a message, lists all threads of a chat and the runs of its bot, presses a
-bot's buttons and opens what a message links to. Drafts, replies and messages
-that were not sent are kept on the phone (`src/writing.ts`); a press that is
-tried again is still one press (`src/presses.ts`). What a message says and
-offers comes from `packages/client-core/src/messages.ts`, for Desktop too.
+Connects to an Axe server with a pairing link or an address and API key,
+shows Desktop's chat list, reads a chat live and sends messages. It opens and
+starts threads, replies to a message, lists all threads of a chat and the runs
+of its bot, presses a bot's buttons and opens what a message links to.
+Drafts, replies and messages that were not sent are kept on the phone
+(`src/writing.ts`). A press that is tried again is still one press
+(`src/presses.ts`). What a message says and offers comes from
+`packages/client-core/src/messages.ts`, for Desktop too.
 
 Expo SDK 58, React Native 0.88.2 and `expo-router`, with no Expo cloud service.
 It has its own `npm install`: React Native needs one exact React version, which
@@ -43,8 +44,23 @@ Both write a native project (`android/`, `ios/`) from `app.config.ts`; neither
 is committed. The default is **Axe Edge** (`io.axeos.mobile.edge`);
 `AXE_MOBILE_VARIANT=stable` makes **Axe** (`io.axeos.mobile`).
 
-On the server, `axe token create --label phone` prints a key. An Android
-emulator reaches the computer it runs on at `10.0.2.2`.
+## Connect from a link
+
+On a computer signed in as the owner, run `axe token pair`. Open the link on
+the phone, or copy it and tap **Paste pairing link**. Check the address before
+tapping **Connect**. Axe opens `axe-desktop://` links and Axe Edge opens
+`axe-desktop-edge://` links. Either can paste both. A link works once, for ten
+minutes. Anyone who gets it can use it for an owner key, including another app
+that opens that kind of link. If in doubt, paste it in the app yourself.
+
+The router hands the link to `src/pairing.ts` before navigation. Desktop and
+the phone share the link and request in `packages/client-core/src/pairing.ts`.
+The phone checks the address as below, asks before contacting it and keeps
+only the address and key in SecureStore. To change servers, disconnect first.
+
+Or run `axe token create --label phone` and enter the address and key. Use an
+address the phone can reach. An Android emulator reaches the computer it runs
+on at `10.0.2.2`.
 
 ## Test builds and pictures from CI
 
@@ -65,6 +81,30 @@ tests. A new screen gets its steps there.
 The version is the next minor's, as for Axe Edge on the Mac, and the build
 number is the run's (`app.config.ts`). The iPhone app is not signed, and the APK
 has a public test key: neither is for a store.
+
+## Wide windows
+
+At 640 points between the safe edges a thread fits beside its chat. At 1,000
+the Bots list stays on the left too. Drag a divider to move it, double-tap to
+reset it, or adjust **Bots list width** or **Thread width** with a screen reader.
+The phone keeps the list width in points and the thread's share of the rest.
+
+Links and search open `/chat/[id]`. For a thread, `parent` names its chat even
+before the list arrives, or `root` names the message where a new thread will
+start. When panes fit side by side, choosing in one changes the current page's
+params, including on the home page. The list, chat and thread each have their
+own place in `src/panes.tsx`. Back and the edge swipe close the thread first,
+then leave the chat, even after folding. Earlier choices in the same pane are
+skipped. On a narrow phone a new choice still pushes a page.
+
+`modules/fold/` reports a reserved division on iOS 27.1 and later and a
+separating or occluding fold on Android. No divider moves over it.
+
+On iPhone Duo, Search moves below the vertical status items. In a conversation
+Threads sits above Search and opens the parent chat’s thread list. The dot
+marks unread replies and VoiceOver reads the count. The fold view reports the
+lowest system item in the strip. If a call or recording leaves too little room,
+Search returns to the list or header.
 
 ## Bots
 
@@ -94,6 +134,14 @@ text stays in the box with one key, so trying again never makes a second thread
 (`src/writing.ts`). Where a thread can start, and the command, are Desktop's
 rules, in `packages/client-core/src/commands.ts`.
 
+## Hardware keyboard
+
+Command+Return on iPhone and iPad and Ctrl+Enter on Android press **Send** or
+**Save** in the focused message box. Return alone adds a line. The view around
+the box (`modules/send-command/`) checks for unfinished text from the input
+method and leaves it in place. The button and the shortcut share the action in
+`src/ui/composer.tsx`.
+
 ## Dictation
 
 The microphone in the message box writes down what is said, at the cursor, while
@@ -104,11 +152,21 @@ last words and sends the text, **✕** drops them. How words join the text and w
 the box says meanwhile are Desktop's, in `packages/client-core/src/dictation.ts`.
 
 `modules/dictation/` has the phone's own recognizer and no way to a speech
-service. On iPhone nothing starts unless the language works without the network,
-and each request requires that; on Android it is the on-device recognizer, there
-from Android 12 on. Without one the app says so, and offers to have an Android
-phone fetch a language it can. The languages are those ready on the phone;
-Android before 13 does not list them, so there the phone's is used.
+service. On iOS 26 or later, `SpeechAnalyzer` takes the microphone's audio
+in memory and gives back words as they change (`ios/LiveSpeech.swift`).
+`ios/SpeechModels.swift` prefers an installed `SpeechTranscriber`, then an
+installed `DictationTranscriber`. Only **Download** asks Apple's
+`AssetInventory` for a model. **Release** gives up this app's reservation.
+Earlier iOS requires an on-device recognizer and sets that rule on each
+request. Android uses its on-device recognizer from Android 12 on and can
+list and fetch languages from Android 13 on.
+
+On an Apple silicon Mac with macOS 26 or later and English and Taiwan
+Mandarin installed, run `screens/speech.sh`. It streams speech made by `say`
+through the same converter and recognizers and prints the number of live
+updates and the final words. It downloads nothing. Try downloads, cancellation,
+retry and release on an iPhone. With the network off, check the microphone,
+a call, locking the phone and switching chats while speaking.
 
 The tests use a stand-in for the recognizer (`src/test/setup.tsx`). An Android
 emulator with Google's services has the real one, once it has fetched its
@@ -126,10 +184,9 @@ built-in ones it draws, then those bots made, with who made each.
 
 ## Overviews
 
-Tasks, Fleet, Runs, Services and Pulse open from search in the same sheet as a
-link, and full screen from a pin above the chats (`src/tiles/`, `src/pins.ts`;
-the list is the server's: [Pins](../docs/user/reference/api.md#pins)). All but
-Pulse, which has its own view, are described once in `packages/client-core`
+An overview opens from search or a link in a sheet, and full screen from a
+pin above the chats (`src/tiles/`, `src/pins.ts`, [Pins](../docs/user/reference/api.md#pins)).
+Tasks, Fleet, Runs and Services are described once in `packages/client-core`
 (`widgets.ts`): what to read, the filters and the blocks to draw.
 `src/item/widget.tsx` reads that live while the sheet is in sight, and
 `src/item/blocks.tsx` has one native component for each type of block. A block
@@ -137,6 +194,14 @@ type without one does not compile, nor does a widget with its own view on
 Desktop that `src/links.ts` neither shows nor calls "desktop-only". Both apps
 test the blocks on one sample (`widget-sample.ts`): the same words and the same
 things to press.
+
+Pulse, Goals, Attention and Cost & Usage have their own views. The last three
+use the same blocks for their tiles and pages (`src/tiles/overviews.tsx`), with
+the daily chart in `src/tiles/cost.tsx`. Desktop and the phone share the queue,
+budget and cost rules in `packages/client-core` (`overviews.ts`, `cost.ts`).
+Opening a goal reads its ten latest progress entries. A link such as
+`[Spend](widget:axe.cost)` opens the built-in view even on a phone that does
+not run widgets from the store.
 
 ## Pulse
 
@@ -189,6 +254,20 @@ attempt there first.
 
 `EXPO_PUBLIC_STORE_WIDGETS=off` at build time makes an app without them: each is
 offered on Desktop instead.
+
+## Reading a doc
+
+A doc opens from a link, search or a pin. **Contents** lists its Markdown
+headings, beside the text when there is room. **History** opens a version in
+place. **Current version** follows the latest again. **More → Share** hands
+the system a file with the stored text of the version in sight, frontmatter
+and all.
+
+**Comments** reads the threads live. Tap a quote to find it, or **Choose a
+passage** to comment on a block of Markdown. How quotes are matched and how
+to read and change a thread come from Desktop, in `packages/client-core`
+(`doc-comments.ts`, `server-link.ts`). The phone maps the words back to its own
+blocks in `src/item/passages.ts`. A write needs a connection and is never queued.
 
 ## What a link opens
 

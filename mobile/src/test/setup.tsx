@@ -52,14 +52,14 @@ jest.mock("expo-file-system", () => {
 });
 jest.mock("expo-sharing", () => ({ shareAsync: jest.fn(async () => {}) }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({ type: "opened" })) }));
-jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
+jest.mock("expo-clipboard", () => ({ getStringAsync: jest.fn(), setStringAsync: jest.fn(async () => true) }));
 jest.mock("react-native-webview", () => {
   const { View } = require("react-native");
   return { WebView: (props: object) => <View {...props} /> };
 });
 
 // Reanimated's own stand-in does not load here. Only the gestures look at it, and none of ours uses it.
-jest.mock("react-native-reanimated/mock", () => ({ default: { createAnimatedComponent: (c: unknown) => c }, isSharedValue: () => false }));
+jest.mock("react-native-reanimated/mock", () => ({ default: { createAnimatedComponent: (c: unknown) => c }, isSharedValue: () => false, useComposedEventHandler: () => undefined }));
 
 /** The closed web view: what the app posts to a page is in `posts`; a test speaks for the page through its props. */
 jest.mock("../../modules/closed-web-view", () => {
@@ -86,6 +86,9 @@ jest.mock("../../modules/dictation", () => {
     languages: async () => mic.known,
     needsReason: async () => mic.reason,
     allow: async () => (mic.calls.push("allow"), mic.allowed),
+    install: async (id: number, language: string) => ((mic.id = id), void mic.calls.push(`install ${language}`)),
+    cancelDownload: async () => void mic.calls.push("cancel"),
+    release: async (language: string) => (mic.calls.push(`release ${language}`), true),
     download: async (language: string) => void mic.calls.push(`download ${language}`),
     start: async (id: number, language: string) => ((mic.id = id), void mic.calls.push(`start ${language}`)),
     stop: async () => void mic.calls.push("stop"),
@@ -95,5 +98,14 @@ jest.mock("../../modules/dictation", () => {
   return { mic, speech };
 });
 
+// A test gives the focused field its hardware shortcut through the view around it.
+jest.mock("../../modules/send-command", () => ({ SendCommand: require("react-native").View }));
+
 // React Native's own stand-in for the text field lacks this one.
 require("react-native").TextInput.prototype.setSelection = jest.fn();
+
+jest.mock("../../modules/fold", () => ({ FoldObserver: () => null }));
+
+// The preset's 750-point window fits two conversations. Start the phone walks on one page.
+const { Dimensions } = require("react-native");
+Dimensions.set({ window: { ...Dimensions.get("window"), width: 390 } });

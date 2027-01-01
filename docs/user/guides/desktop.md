@@ -428,6 +428,13 @@ store widgets, links a web page sends to a new window, and notifications
   one list for all your phones and tablets, and `axe pin` changes it too. The
   items are missing on a server without pins, and in a pane that
   shows one task, run, chat, file or web page.
+  On iPhone and Android, open **Goals**, **Cost & Usage** or **Attention** from
+  a pin, a link in a message or **Search**. Tap a goal for its intent, weekly
+  budget and recent progress. In **Cost & Usage**, pick **Model**, **Runtime**
+  or **Bot** and tap a daily bar for the amount. The chart scrolls sideways.
+  **Attention** lists all escalated tasks and the unrated cards from the
+  selected period. Both spend and cards have **24h**, **7d** and **30d**.
+  The daily chart is there for **7d** and **30d**.
 - **Right-click a row in ⌘K** for the menu of what it opens.
 - **Right-click text:** selected text has **Copy** and, on a Mac, **Look up**,
   the system's dictionary. Text fields have **Cut**, **Copy**, **Paste** and
@@ -1019,10 +1026,10 @@ runtime there opens it under [Runtimes](#runtimes).
 | **Undrain** | It takes new work again, and starts the services that Drain stopped | No |
 | **Speech-to-text** | The model it reads voice messages with. One it lacks is downloaded there, with its progress; **Cancel** stops that, and **Remove** deletes one that is not in use. A node that is offline takes your choice for when it is back | No |
 | **Labels** | Words for your own overview, such as `gpu` or `room=lab` | No |
-| **Move bots…** | Moves every bot that lives there to another node. It checks first and moves none unless all can go. Their sessions start over and their tunnels there close. The services of a bot with one node move along; a bot that may work on more nodes keeps only the new one, and its services stop until they are set up again. Axe names each before you confirm | Yes |
+| **Move bots…** | Moves every bot that lives there to another node. It checks first and moves none unless all can go. Their sessions start over and their tunnels there close. The services of a bot with one node move along; a bot that may work on more nodes keeps only the new one, and its services stop until they are set up again. Axe names each before you confirm. If the node is offline and may still run one of them, that is the first thing it says, and the button is **Move anyway** ([why](../primitives/service.md#moving-a-service-off-a-node-that-is-away)) | Yes |
 | **Change key…** | A new key, shown once. You choose how long the old ones still work. A node that joined with a code made its own key, which stays | Yes |
 | **Fix stuck runs…** | For a node that broke: ends the runs it left open, and their tasks come to you. It needs a reason, and the server refuses it while the node is there | Yes |
-| **Remove…** | Takes away its access. While bots live only there or runs are open, only **Remove it anyway** with a reason does it, and Axe names the bots that stop. This Mac is removed by the app itself, which also forgets its key here, and only once no bot lives only there | Yes |
+| **Remove…** | Takes away its access. While bots live only there or runs are open, only **Remove it anyway** with a reason does it, and Axe names the bots that stop. A service it ran starts on another node once it stopped there, or after at most 60 seconds. This Mac is removed by the app itself, which also forgets its key here, and only once no bot lives only there | Yes |
 
 Dictation in this app does not use a node's model: it has its own, under
 **Voice** ([Step 5c](#5c-voice-input)).
@@ -1260,6 +1267,17 @@ this Mac should do that server's work. The dialog says **an Axe Cloud
 instance** only for an instance's own address (`https://<id>.axe-os.app`);
 any other, including an instance's tunnel and blob hosts and plain `http://`,
 is noted as **Not the address of an Axe Cloud instance**.
+
+**On iPhone and Android**, open the link in Axe, or use **Paste pairing
+link** in Axe or Axe Edge. To open it in Axe Edge, change the scheme to
+`axe-desktop-edge://`. Check the address before tapping **Connect**. The
+phone tries HTTPS first and asks
+before using plain HTTP on a local network. If you already have a server,
+disconnect first. The new key appears in `axe token list` as `Axe on phone`.
+
+Keep the link private. Another app can register the same scheme and, if it
+gets the link first, trade it for an owner key. If you are unsure which app
+will open it, paste it directly in Axe.
 
 **What you should see:** **Settings** → **Nodes** → this Mac shows **Node name**
 (with **auto-suffixed** when it got a suffix), **Key**
