@@ -578,7 +578,9 @@ test.each([false, true])("Back interrupts an inline chat, reduced motion %s", as
     const home = await screen.findByTestId("home");
     await fireEvent.press(await screen.findByTestId("chat-c2"));
     const messages = await screen.findByTestId("messages");
+    expect(home.props.scrollsToTop).toBe(false);
     await fireEvent.press(screen.getByTestId("back"));
+    expect(home.props.scrollsToTop).toBe(true);
     expect(timing).toHaveBeenLastCalledWith(0, expect.objectContaining({ duration: reduced ? 120 : 250 }), expect.any(Function));
     expect(screen.queryByTestId("messages")).toBeNull();
     expect(screen.getByTestId("home") === home).toBe(true);
