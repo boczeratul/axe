@@ -601,7 +601,9 @@ impl Rig {
         match path[..] {
             ["api", "dispatcher", "register"] => return Ok(Heard::Register),
             ["api", "dispatcher", "connect"] => return Ok(Heard::Connect),
-            ["api", "dispatcher", "log-catalog" | "adopt-logs"] => return Ok(Heard::Quiet),
+            ["api", "dispatcher", "admission" | "log-catalog" | "adopt-logs"] => {
+                return Ok(Heard::Quiet)
+            }
             ["api", "dispatcher", "service-token"] => {
                 let w = service(&v["service"])?;
                 return Ok(Heard::Ask(w, v["fence"].as_i64(), None, Ask::Key));
@@ -3218,7 +3220,7 @@ fn told_while_it_waits(rig: &mut Rig, gone: bool) -> Result<(), String> {
     is!(rig.b.model.at[n].services[&0].number.is_none());
     rig.all(Step::Silent(n))?;
     rig.all(Step::Later(40))?;
-    is!(alive(pid));
+    is!(alive(pid) != gone);
     rig.all(Step::Later(6))?;
     is!(!alive(pid));
     rig.live(20)?;
