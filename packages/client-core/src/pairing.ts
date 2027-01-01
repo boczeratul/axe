@@ -6,12 +6,12 @@ export const PAIRING_SCHEMES = ["axe-desktop", "axe-desktop-edge"];
 
 export function pairingFields(link: string) {
   if (link.length > 4096) return null;
-  const m = /^([a-z-]+):\/\/connect\/?\?([^#\s]+)$/i.exec(link);
-  if (!m || !PAIRING_SCHEMES.includes(m[1].toLowerCase())) return null;
+  const [, scheme, query] = /^([a-z-]+):\/\/connect\/?\?([^#\s]+)$/i.exec(link) ?? [];
+  if (!scheme || !query || !PAIRING_SCHEMES.includes(scheme.toLowerCase())) return null;
   const fields = new Map<string, string>();
   try {
-    for (const field of m[2].split("&")) {
-      const [name, ...value] = field.replace(/\+/g, " ").split("=");
+    for (const field of query.split("&")) {
+      const [name = "", ...value] = field.replace(/\+/g, " ").split("=");
       const key = decodeURIComponent(name);
       if (fields.has(key)) return null;
       fields.set(key, decodeURIComponent(value.join("=")).trim());

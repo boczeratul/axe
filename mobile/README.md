@@ -82,6 +82,24 @@ The version is the next minor's, as for Axe Edge on the Mac, and the build
 number is the run's (`app.config.ts`). The iPhone app is not signed, and the APK
 has a public test key: neither is for a store.
 
+## Wide windows
+
+At 640 points between the safe edges a thread fits beside its chat. At 1,000
+the Bots list stays on the left too. Drag a divider to move it, double-tap to
+reset it, or adjust **Bots list width** or **Thread width** with a screen reader.
+The phone keeps the list width in points and the thread's share of the rest.
+
+Links and search open `/chat/[id]`. For a thread, `parent` names its chat even
+before the list arrives, or `root` names the message where a new thread will
+start. When panes fit side by side, choosing in one changes the current page's
+params, including on the home page. The list, chat and thread each have their
+own place in `src/panes.tsx`. Back and the edge swipe close the thread first,
+then leave the chat, even after folding. Earlier choices in the same pane are
+skipped. On a narrow phone a new choice still pushes a page.
+
+`modules/fold/` reports a reserved division on iOS 27.1 and later and a
+separating or occluding fold on Android. No divider moves over it.
+
 ## Bots
 
 The home screen lists the bots. Holding one opens its menu; its page
@@ -109,6 +127,14 @@ the thread and wakes the bot only there, in one step. Until that has worked the
 text stays in the box with one key, so trying again never makes a second thread
 (`src/writing.ts`). Where a thread can start, and the command, are Desktop's
 rules, in `packages/client-core/src/commands.ts`.
+
+## Hardware keyboard
+
+Command+Return on iPhone and iPad and Ctrl+Enter on Android press **Send** or
+**Save** in the focused message box. Return alone adds a line. The view around
+the box (`modules/send-command/`) checks for unfinished text from the input
+method and leaves it in place. The button and the shortcut share the action in
+`src/ui/composer.tsx`.
 
 ## Dictation
 
@@ -142,10 +168,9 @@ built-in ones it draws, then those bots made, with who made each.
 
 ## Overviews
 
-Tasks, Fleet, Runs, Services and Pulse open from search in the same sheet as a
-link, and full screen from a pin above the chats (`src/tiles/`, `src/pins.ts`;
-the list is the server's: [Pins](../docs/user/reference/api.md#pins)). All but
-Pulse, which has its own view, are described once in `packages/client-core`
+An overview opens from search or a link in a sheet, and full screen from a
+pin above the chats (`src/tiles/`, `src/pins.ts`, [Pins](../docs/user/reference/api.md#pins)).
+Tasks, Fleet, Runs and Services are described once in `packages/client-core`
 (`widgets.ts`): what to read, the filters and the blocks to draw.
 `src/item/widget.tsx` reads that live while the sheet is in sight, and
 `src/item/blocks.tsx` has one native component for each type of block. A block
@@ -153,6 +178,14 @@ type without one does not compile, nor does a widget with its own view on
 Desktop that `src/links.ts` neither shows nor calls "desktop-only". Both apps
 test the blocks on one sample (`widget-sample.ts`): the same words and the same
 things to press.
+
+Pulse, Goals, Attention and Cost & Usage have their own views. The last three
+use the same blocks for their tiles and pages (`src/tiles/overviews.tsx`), with
+the daily chart in `src/tiles/cost.tsx`. Desktop and the phone share the queue,
+budget and cost rules in `packages/client-core` (`overviews.ts`, `cost.ts`).
+Opening a goal reads its ten latest progress entries. A link such as
+`[Spend](widget:axe.cost)` opens the built-in view even on a phone that does
+not run widgets from the store.
 
 ## Widgets bots make
 

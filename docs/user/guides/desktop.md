@@ -428,6 +428,13 @@ store widgets, links a web page sends to a new window, and notifications
   one list for all your phones and tablets, and `axe pin` changes it too. The
   items are missing on a server without pins, and in a pane that
   shows one task, run, chat, file or web page.
+  On iPhone and Android, open **Goals**, **Cost & Usage** or **Attention** from
+  a pin, a link in a message or **Search**. Tap a goal for its intent, weekly
+  budget and recent progress. In **Cost & Usage**, pick **Model**, **Runtime**
+  or **Bot** and tap a daily bar for the amount. The chart scrolls sideways.
+  **Attention** lists all escalated tasks and the unrated cards from the
+  selected period. Both spend and cards have **24h**, **7d** and **30d**.
+  The daily chart is there for **7d** and **30d**.
 - **Right-click a row in ⌘K** for the menu of what it opens.
 - **Right-click text:** selected text has **Copy** and, on a Mac, **Look up**,
   the system's dictionary. Text fields have **Cut**, **Copy**, **Paste** and
@@ -1016,7 +1023,7 @@ runtime there opens it under [Runtimes](#runtimes).
 | **Move bots…** | Moves every bot that lives there to another node. It checks first and moves none unless all can go. Their sessions start over and their tunnels there close. The services of a bot with one node move along; a bot that may work on more nodes keeps only the new one, and its services stop until they are set up again. Axe names each before you confirm | Yes |
 | **Change key…** | A new key, shown once. You choose how long the old ones still work. A node that joined with a code made its own key, which stays | Yes |
 | **Fix stuck runs…** | For a node that broke: ends the runs it left open, and their tasks come to you. It needs a reason, and the server refuses it while the node is there | Yes |
-| **Remove…** | Takes away its access. While bots live only there or runs are open, only **Remove it anyway** with a reason does it, and Axe names the bots that stop. This Mac is removed by the app itself, which also forgets its key here, and only once no bot lives only there | Yes |
+| **Remove…** | Takes away its access. While bots live only there or runs are open, only **Remove it anyway** with a reason does it, and Axe names the bots that stop. A service it ran starts on another node once it stopped there, or after at most 60 seconds. This Mac is removed by the app itself, which also forgets its key here, and only once no bot lives only there | Yes |
 
 Dictation in this app does not use a node's model: it has its own, under
 **Voice** ([Step 5c](#5c-voice-input)).

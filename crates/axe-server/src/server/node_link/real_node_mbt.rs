@@ -47,11 +47,12 @@ use std::time::{Duration, Instant};
 use axe_model::coverage::Coverage;
 use axe_model::explore::{explore, Config, Subject};
 use axe_model::node::{self, Do, Life, Pid, Saw, Whole, CUT_AFTER, GOALS, PAUSE, STOP_AFTER};
-use axe_model::parts::{End, Kind, Run, TaskState, Work};
+use axe_model::parts::{End, Kind, Run, Work};
 use axe_model::system::{
     Ask, Listed, Msg, Passed, Process, Reply, Report, Step, MAX_RUNS, NODES, SELF_FENCE, SERVICES,
     TASKS,
 };
+use axe_model::task::State as TaskState;
 use axe_model::{Node, Secs};
 use futures_util::{FutureExt, SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -1405,13 +1406,16 @@ impl Rig {
             Do::All(Step::Back(n)) => self.back(n),
             Do::All(s) => {
                 self.b.owner(&s)?;
-                self.b.model.take(&s);
-                self.b.model.did(d);
-                if let Step::Remove(n, _) = s {
-                    self.sleep_all();
-                    self.server_left(n);
+                let mut want: [Vec<Msg>; NODES] = Default::default();
+                for (n, m) in self.b.model.take(&s) {
+                    want[n].push(m);
                 }
-                self.nothing_new()
+                self.b.model.did(d);
+                let got = self.settle()?;
+                match got == want {
+                    true => Ok(()),
+                    false => Err(format!("the server said {got:?} at once, not {want:?}")),
+                }
             }
             Do::Carry(n) => {
                 self.carry(n)?;
@@ -1577,6 +1581,12 @@ impl Rig {
         self.b.model.cov.step(&d.kind(), changed);
         self.b.compare()?;
         self.b.forget_keys();
+        for (n, p) in self.b.model.nodes.iter().enumerate() {
+            let waits = self.at[n].server.is_some();
+            if p.removed && waits != p.link.open() {
+                return Err(format!("the server waits for removed node {n}: {waits}"));
+            }
+        }
         self.b.model.owes()?;
         self.b.model.check()
     }
@@ -2137,9 +2147,16 @@ const STORIES: &[(&str, Story)] = &[
     ),
     ("a node that sleeps for a moment", naps),
     (
+        "a task waits for its bot's only node, and the bot gets one more",
+        allowed_while_it_waits,
+    ),
+    (
         "a bot on one node, its node long cut off and asleep",
         alone_through_an_outage,
     ),
+    ("a removed node that is cut off", removed_while_cut_off),
+    ("a removed node, the only one of its bot", removed_alone),
+    ("a removed node that is connected", removed_while_connected),
     ("told to stop after a long outage", stopped_after_an_outage),
     ("told to stop, its last request lost", stopped_unheard),
     ("told to stop, its last answer lost", stopped_unanswered),
@@ -3141,6 +3158,96 @@ fn alone_through_an_outage(rig: &mut Rig) -> Result<(), String> {
     rig.all(Step::Back(n))?;
     rig.live(30)?;
     is!(pids(rig) == before && before.iter().all(|p| alive(*p)));
+    Ok(())
+}
+
+/// The owner removes a node that is cut off, and puts its service on the other
+/// one: that waits until the removed node must have stopped it.
+fn removed_while_cut_off(rig: &mut Rig) -> Result<(), String> {
+    let (n, s) = (0, 0);
+    rig.boot()?;
+    rig.live(6)?;
+    rig.both_on(n)?;
+    rig.all(Step::Silent(n))?;
+    rig.live(1)?;
+    rig.all(Step::Remove(n, true))?;
+    rig.all(Step::Move(s, 1 - n))?;
+    let from = rig.b.model.now;
+    while !rig.serves(1 - n, s) {
+        rig.live(1)?;
+        is!(rig.b.model.now < from + 70);
+    }
+    println!("cut off: {} s", rig.b.model.now - from);
+    is!(!rig.serves(n, s));
+    Ok(())
+}
+
+/// The owner removes a node that is connected, and puts its service on the
+/// other one: that waits only until the removed node said that it stopped.
+fn removed_while_connected(rig: &mut Rig) -> Result<(), String> {
+    let (n, s) = (0, 0);
+    rig.boot()?;
+    rig.live(6)?;
+    rig.both_on(n)?;
+    rig.all(Step::Remove(n, true))?;
+    rig.all(Step::Move(s, 1 - n))?;
+    let from = rig.b.model.now;
+    while !rig.serves(1 - n, s) {
+        rig.live(1)?;
+        is!(rig.b.model.now < from + 15);
+    }
+    println!("connected: {} s", rig.b.model.now - from);
+    is!(!rig.serves(n, s));
+    Ok(())
+}
+
+/// The bot may use only the node the owner removes. That one stops its service
+/// because it is told to: it would not by itself.
+fn removed_alone(rig: &mut Rig) -> Result<(), String> {
+    let (n, s) = (0, 0);
+    rig.alone_on(n);
+    rig.boot()?;
+    rig.live(20)?;
+    is!(rig.serves(n, s));
+    rig.all(Step::Remove(n, true))?;
+    rig.all(Step::Allow)?;
+    rig.all(Step::Move(s, 1 - n))?;
+    let from = rig.b.model.now;
+    while !rig.serves(1 - n, s) {
+        rig.live(1)?;
+        is!(rig.b.model.now < from + 15);
+    }
+    is!(!rig.serves(n, s));
+    Ok(())
+}
+
+/// A bot may use one node, which answers too late for a task it was offered:
+/// the task waits before that node gets it again. In the same second the
+/// owner lets the bot use another node, which gets it at once.
+fn allowed_while_it_waits(rig: &mut Rig) -> Result<(), String> {
+    let (n, t) = (0, Work(Kind::Task, 0));
+    rig.alone_on(n);
+    rig.boot()?;
+    for _ in 0..3 {
+        rig.all(Step::Later(1))?;
+        rig.flow(|_, _| false)?;
+    }
+    is!(rig.b.model.nodes.iter().all(|p| p.link.connected()));
+    rig.all(Step::Pass)?;
+    is!(rig.b.model.hold[&t].node() == Some(n));
+    // All gets through but its claim, until the offer is over.
+    for _ in 0..10 {
+        rig.flow(|m, d| m.asks(d, t, Ask::Claim))?;
+        rig.all(Step::Later(1))?;
+        rig.all(Step::Pass)?;
+    }
+    is!(rig.b.model.nodes[n].link.connected());
+    is!(rig.b.model.hold[&t].node().is_none());
+    rig.all(Step::Allow)?;
+    rig.all(Step::Pass)?;
+    is!(rig.b.model.hold[&t].node() == Some(1 - n));
+    rig.live(10)?;
+    is!(rig.runs(t).is_some());
     Ok(())
 }
 
