@@ -15,6 +15,7 @@ import { flagsOf } from "@axe-os/api-types";
 import { Alert, AppState, type AppStateStatus } from "react-native";
 import { speech } from "../modules/dictation";
 import { version } from "../package.json";
+import { CanvasStore } from "./canvas/store";
 import { Dictation } from "./dictation";
 import { forgetFiles } from "./files-kept";
 import { importConnection, legacy } from "./legacy";
@@ -95,6 +96,7 @@ export function readServer(text: string | null): Server | null {
 export class Session {
   private readonly link: ServerLink;
   readonly hub: MobileHub;
+  readonly canvas = new CanvasStore();
   readonly writing: Writing;
   readonly dictation: Dictation;
   readonly presses: Presses;
@@ -191,6 +193,7 @@ export class Session {
       // A locked keychain must not cause an older connection to override a newer one.
       Alert.alert("Couldn’t read the saved connection", "Unlock the device and reopen Axe, or connect again.");
     }
+    if (server) await this.canvas.load(server.url);
     this.set({ ready: true, server });
     if (server) this.use(server);
     AppState.addEventListener("change", (s) => this.onAppState(s));
@@ -206,6 +209,7 @@ export class Session {
 
   async connect(server: Server) {
     await SecureStore.setItemAsync(STORE, JSON.stringify(server), KEEP);
+    await this.canvas.load(server.url);
     this.set({ server });
     this.use(server);
   }
@@ -215,6 +219,7 @@ export class Session {
     this.dictation.leave();
     if (this.snapshot.server) this.writing.forget(this.snapshot.server.url);
     forgetFiles();
+    await this.canvas.clear();
     await forgetAnswers();
     await legacy?.forget();
     await SecureStore.deleteItemAsync(STORE, KEEP);
