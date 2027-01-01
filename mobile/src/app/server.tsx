@@ -2,6 +2,8 @@ import { controlHeight } from "@axe-os/tokens";
 import { router } from "expo-router";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { nativeWeb } from "../../modules/axe-web";
+import { follow } from "../links";
 import { useSession } from "../hooks";
 import { session } from "../session";
 import { GUTTER } from "../theme";
@@ -45,6 +47,11 @@ export default function ServerScreen() {
               This connection is not encrypted
             </T>
           </View>
+        )}
+        {nativeWeb && (
+          <Pressable accessibilityRole="button" onPress={() => void follow("/")} style={({ pressed }) => [s.leave, pressed && s.pressed]}>
+            <T weight="500" color="accentBlue">Control Plane</T>
+          </Pressable>
         )}
         <Pressable accessibilityRole="button" onPress={leave} style={({ pressed }) => [s.leave, pressed && s.pressed]}>
           <T weight="500" color="statusDanger">

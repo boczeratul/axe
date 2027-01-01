@@ -242,6 +242,17 @@ appId: io.axeos.mobile.edge
 # Only a live socket says so.
 - extendedWaitUntil: { visible: "Connected", timeout: 10000 }
 - takeScreenshot: 10-server-${MODE}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Control Plane"
+      - extendedWaitUntil: { visible: "School calendar", timeout: 30000 }
+      - takeScreenshot: control-plane-${MODE}
+      - tapOn: "Family guide"
+      - extendedWaitUntil: { visible: "Term dates", timeout: 30000 }
+      - takeScreenshot: browser-${MODE}
+      - tapOn: "Close"
 # The key is not a password for iOS to save. Its offer can come over a minute
 # late and hides the app, so it fails whichever step it meets, or this one.
 - assertNotVisible: "Save Password.*|Not Now"

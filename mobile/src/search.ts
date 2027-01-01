@@ -22,6 +22,7 @@ import type { ViewSnapshotFor, ViewSpec } from "@axe-os/data-hub";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { act, useMadeWidgets, useSession, useView } from "./hooks";
+import { nativeWeb } from "../modules/axe-web";
 import { shows } from "./links";
 
 /** Typed text as a filter and the words after it: `task: calendar`. Any other word with a colon stays as it is. */
@@ -76,7 +77,7 @@ export type Search = {
 };
 
 export function useSearch(q: string, filter: CmdkFilter | null, inSight: boolean): Search {
-  const { conn } = useSession();
+  const { conn, server } = useSession();
   const me = conn.principal;
   const offline = conn.status !== "connected" && conn.status !== "connecting" && conn.status !== "reconnecting";
   const asks = useMemo(() => cmdkAsks(q, filter), [q, filter]);
@@ -119,8 +120,10 @@ export function useSearch(q: string, filter: CmdkFilter | null, inSight: boolean
     const rest = old ? [] : found;
     // As in Desktop's list: a title typed in full comes first, the others after what is as near.
     const listed = filter === null ? [...rest, ...made].sort((a, b) => a.rank - b.rank) : [...made, ...rest];
-    return [...(web ? [cmdkWebItem(web)] : []), ...overviews, ...listed];
-  }, [web, overviews, made, old, found, filter]);
+    const plane = nativeWeb && server && !filter && !web && "control plane".includes(q.trim().toLowerCase());
+    const pages = plane ? [{ ...cmdkWebItem({ url: "/", display: "Control Plane" }), id: "control-plane", hint: conn.host, meta: conn.host }] : [];
+    return [...(web ? [cmdkWebItem(web)] : []), ...overviews, ...listed, ...pages];
+  }, [web, overviews, made, old, found, filter, q, server, conn.host]);
 
   const says: string[] = [];
   const failed = (c && gotChats.error !== null) || (r && gotResources.error !== null);

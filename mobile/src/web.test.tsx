@@ -1,0 +1,120 @@
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { renderRouter } from "expo-router/testing-library";
+import * as SecureStore from "expo-secure-store";
+import { Linking, Share } from "react-native";
+import { nativeWeb } from "../modules/axe-web";
+import { follow } from "./links";
+import { session } from "./session";
+import { NOW, Server, SHA } from "./test/server";
+
+jest.mock("../modules/axe-web", () => {
+  const { useImperativeHandle } = require("react");
+  const { View } = require("react-native");
+  const command = jest.fn(async () => {});
+  return {
+    command,
+    nativeWeb: {
+      activate: jest.fn(async () => "profile"),
+      disconnect: jest.fn(async () => {}),
+      tunnel: jest.fn(async () => "https://t-demo.example/__axe_tunnel_auth?code=sample"),
+    },
+    BrowserView: ({ ref, ...props }: { ref: never }) => {
+      useImperativeHandle(ref, () => ({ command }));
+      return <View {...props} />;
+    },
+  };
+});
+
+const { command } = jest.requireMock("../modules/axe-web");
+const { kept } = SecureStore as unknown as { kept: Map<string, string> };
+let server: Server;
+let hour = 0;
+beforeEach(() => {
+  jest.useFakeTimers({ now: NOW + ++hour * 3_600_000, advanceTimers: true });
+  jest.clearAllMocks();
+  kept.clear();
+  server = new Server().install();
+  kept.set("axe.server", JSON.stringify({ url: server.origin, key: server.key }));
+});
+afterEach(async () => {
+  await act(() => session.disconnect());
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+const page = () => screen.findByTestId("web-page");
+const later = () => act(async () => jest.advanceTimersByTime(600));
+const tap = async (name: string | RegExp) => {
+  await later();
+  await fireEvent.press(await screen.findByRole("button", { name }));
+};
+const status = async (nativeEvent: object) => fireEvent(await page(), "change", { nativeEvent });
+
+test("Server opens the portal with a handle, signs out independently and routes blobs back into the sheet", async () => {
+  await renderRouter("./src/app", { initialUrl: "/server" });
+  await tap("Control Plane");
+  expect((await page()).props.source).toEqual({ url: server.origin + "/", profile: "profile" });
+  await tap("More");
+  await fireEvent.press(screen.getByText("Sign out"));
+  expect(command).toHaveBeenCalledWith("signOut");
+  await status({ signIn: true });
+  await status({ url: server.origin + "/" });
+  expect(session.getState().server?.url).toBe(server.origin);
+  await tap("Sign in");
+  expect(command).toHaveBeenCalledWith("signIn");
+  await later();
+  await fireEvent(await page(), "link", { nativeEvent: { url: server.origin + "/api/blobs/" + SHA.note } });
+  expect(await screen.findByText("Ring the school first.")).toBeTruthy();
+  await tap("Back");
+  expect((await page()).props.source.profile).toBe("profile");
+  await act(() => session.disconnect());
+  expect(nativeWeb!.disconnect).toHaveBeenCalledTimes(1);
+});
+
+test("Search opens the Control Plane and a browser with no profile, with history and actions on the current address", async () => {
+  const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "dismissedAction", activityType: undefined });
+  const safari = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  await renderRouter("./src/app", { initialUrl: "/" });
+  await fireEvent.press(await screen.findByRole("search", { name: "Search" }));
+  const input = () => screen.getByTestId("search-input");
+  await fireEvent.changeText(await screen.findByTestId("search-input"), "control");
+  await tap(/Control Plane/);
+  expect((await page()).props.source.profile).toBe("profile");
+  await tap("Close");
+  await fireEvent.changeText(input(), "example.org");
+  await tap(/example.org/);
+  expect((await page()).props.source).toEqual({ url: "https://example.org/" });
+  const url = "https://example.org/next";
+  await status({ url, back: true, forward: true });
+  for (const label of ["Go back", "Go forward", "Reload"]) await tap(label);
+  expect(command.mock.calls).toEqual([["back"], ["forward"], ["reload"]]);
+  await tap("More");
+  expect(screen.queryByText("Sign out")).toBeNull();
+  await fireEvent.press(screen.getByText("Share"));
+  expect(share).toHaveBeenCalledWith({ url });
+  await tap("More");
+  await fireEvent.press(screen.getByText("Open in Safari"));
+  expect(safari).toHaveBeenCalledWith(url);
+  await status({ error: true });
+  await status({ url });
+  await tap("Retry");
+  expect(command).toHaveBeenLastCalledWith("retry");
+  await later();
+  await act(() => follow("/form/#sealed"));
+  expect(safari).toHaveBeenCalledWith(server.origin + "/form/#sealed");
+});
+
+test("a tunnel keeps its handoff out of page actions", async () => {
+  await renderRouter("./src/app", { initialUrl: "/server" });
+  await waitFor(() => expect(session.getState().server?.url).toBe(server.origin));
+  await later();
+  await act(() => follow("tunnel:demo"));
+  expect((await page()).props.source).toEqual({ url: "https://t-demo.example/__axe_tunnel_auth?code=sample" });
+  expect(nativeWeb!.tunnel).toHaveBeenCalledWith("profile", "demo", "/");
+  expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+  await status({ url: "https://t-demo.example/__axe_tunnel_auth?code=sample" });
+  expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+  await status({ url: "https://t-demo.example/charts" });
+  await tap("More");
+  expect(screen.getByText("Share")).toBeTruthy();
+});

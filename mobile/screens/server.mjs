@@ -130,6 +130,18 @@ const SCENES = {
 for (const r of fake.routines) r.next_at += (started - NOW) / 1000;
 
 const http = createServer(async (req, res) => {
+  // Two origins on loopback. Only the portal receives the read cookie.
+  if (req.method === "POST" && req.url === "/api/session" && req.headers.authorization === `Bearer ${fake.key}`) {
+    return void res.writeHead(200, { "set-cookie": "axe_read=sample; HttpOnly; Path=/; SameSite=Lax" }).end("{}");
+  }
+  if (req.url === "/" || req.url === "/guide") {
+    const portal = req.url === "/";
+    if (req.headers.authorization || (portal ? req.headers.cookie !== "axe_read=sample" : req.headers.cookie)) return void res.writeHead(403).end();
+    const content = portal ? `<h1>School calendar</h1><a href="http://127.0.0.1:${PORT}/guide">Family guide</a>` : "<h1>Term dates</h1><p>Classes start on September 4.</p>";
+    return void res.writeHead(200, { "content-type": "text/html" }).end(
+      `<!doctype html><meta name="viewport" content="width=device-width"><style>:root{color-scheme:light dark}body{font:17px system-ui;margin:24px}a{display:block;padding:14px 0}</style>${content}`,
+    );
+  }
   if (req.url === "/heard") {
     const heard = [...outside.heard];
     // One of its own shows that it hears.
