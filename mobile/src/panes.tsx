@@ -213,12 +213,16 @@ export function Panes(props: {
   const resize = wide && !reduced;
   const slide = resize && sheet.moving;
   const { progress } = sheet;
-  const chatSize = useAnimatedStyle(() => chatFrame(single.chat, pair.chat, progress.value));
-  const listSize = useAnimatedStyle(() => ({
+  // Reanimated retains its last native start/width even if a plain style
+  // replaces it. Keep one writer through folds, preference changes and Canvas.
+  const chatSize = useAnimatedStyle(() => resize
+    ? chatFrame(single.chat, pair.chat, progress.value)
+    : { start: chatSlot?.left ?? origin, width: chatSlot?.width ?? 0 });
+  const changingList = resize && list && single.chat.left !== pair.chat.left;
+  const listSize = useAnimatedStyle(() => changingList ? {
     start: origin,
     width: chatFrame(single.chat, pair.chat, progress.value).start - origin,
-  }));
-  const changingList = resize && list && single.chat.left !== pair.chat.left;
+  } : { start: rail?.left ?? origin, width: rail?.width ?? 0 });
   const direction = I18nManager.isRTL ? -1 : 1;
   const listDivider = useAnimatedStyle(() => ({
     transform: [{ translateX: direction * (chatFrame(single.chat, pair.chat, progress.value).start - chat.left) }],
@@ -293,7 +297,7 @@ export function Panes(props: {
       >
         <CanvasButton.Provider value={controls || open ? undefined : toggle}>
           <Choose.Provider value={split || browse ? choose : undefined}>
-            <Slot column={rail} inactive={covered} resize={changingList ? listSize : undefined}><SideSearch.Provider value={!!controls}><Home selected={list ? id ?? 0 : undefined} visible={!!rail && !covered} /></SideSearch.Provider></Slot>
+            <Slot column={rail} inactive={covered} resize={listSize}><SideSearch.Provider value={!!controls}><Home selected={list ? id ?? 0 : undefined} visible={!!rail && !covered} /></SideSearch.Provider></Slot>
             {/* A thread opened with the keyboard already up misses the show event. */}
             <SideSearch.Provider value={!!controls || (!!rail && !covered)}>
               <ToggleThreads.Provider value={allThreads}>
@@ -304,7 +308,7 @@ export function Panes(props: {
                   accessibilityElementsHidden={leaving} importantForAccessibility={leaving ? "no-hide-descendants" : "auto"}>
                   <KeyboardAvoidingView behavior="padding" style={s.fill} pointerEvents="box-none">
                     <View style={s.fill} pointerEvents="box-none">
-                      <Slot column={chatSlot} resize={resize ? chatSize : undefined} inactive={!main}>
+                      <Slot column={chatSlot} resize={chatSize} inactive={!main}>
                         <EditorFocus.Provider value={(on) => setEditing(on ? chatId : null)}>
                           {id !== null && conversation(!!parent, !!main && attended, browse ? undefined : open || !parent ? leave : replies ? undefined : Keyboard.dismiss, undefined, chatBack)}
                         </EditorFocus.Provider>
@@ -324,7 +328,7 @@ export function Panes(props: {
                       )}
                     </View>
                   </KeyboardAvoidingView>
-                  <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, sheet.style]}
+                  <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.divider, sheet.style]}
                     accessibilityElementsHidden={!parent && !browse} importantForAccessibility={!parent && !browse ? "no-hide-descendants" : "auto"}>
                     <Handle divider={thread} active={!!drag.thread || hover === "thread"} />
                   </Animated.View>
@@ -364,6 +368,7 @@ export function Panes(props: {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   front: { zIndex: 1 },
+  divider: { zIndex: 2 }, // Above the routed thread, including flattened native views.
   slot: { position: "absolute", top: 0, bottom: 0, overflow: "hidden" },
   hidden: { display: "none" },
 });

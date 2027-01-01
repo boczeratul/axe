@@ -570,6 +570,35 @@ test("a cold chat link has Home underneath before Back", async () => {
   expect(app.getRouterState()!.routes[0].state!.routes.map(({ key }) => key)).toEqual([routes[0].key]);
 });
 
+test("the thread divider rests above the routed thread at its leading edge", async () => {
+  await resize(1200);
+  await renderRouter("./src/app", { initialUrl: "/chat/21?parent=2" });
+  await findBox("Reply in thread", { timeout: 4000 });
+  const handle = screen.getByRole("adjustable", { name: "Thread width" });
+  const overlay = StyleSheet.flatten(handle.parent!.props.style);
+  expect(overlay.transform).toEqual([{ translateX: 0 }]);
+  expect(overlay.zIndex).toBeGreaterThan(1);
+});
+
+test("Canvas keeps animated ownership of chat bounds and paints an opaque page", async () => {
+  const animated = jest.spyOn(require("react-native-reanimated"), "useAnimatedStyle")
+    .mockImplementation((fn: any) => ({ ...fn(), animated: true }));
+  try {
+    await resize(1200);
+    await renderRouter("./src/app", { initialUrl: "/chat/2" });
+    await findBox("Message harbor", { timeout: 4000 });
+    await fireEvent.press(screen.getByLabelText("Canvas"));
+    let node = screen.getByTestId("messages").parent;
+    while (node && StyleSheet.flatten(node.props.style)?.start === undefined) node = node.parent;
+    expect(StyleSheet.flatten(node!.props.style)).toMatchObject({ start: 0, width: 420, animated: true });
+    let picker = screen.getByLabelText("Search Canvas").parent;
+    while (picker && StyleSheet.flatten(picker.props.style)?.width !== 780) picker = picker.parent;
+    expect([colors.light.bg, colors.dark.bg]).toContain(StyleSheet.flatten(picker!.props.style).backgroundColor);
+  } finally {
+    animated.mockRestore();
+  }
+});
+
 test.each([false, true])("Back interrupts an inline chat, reduced motion %s", async (reduced) => {
   const controls = jest.spyOn(layout, "statusControls").mockReturnValue({ top: 180, right: 4 });
   const preference = jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(reduced);

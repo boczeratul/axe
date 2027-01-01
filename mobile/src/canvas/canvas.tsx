@@ -128,6 +128,7 @@ function Contents({ tab, column }: { tab: Tab; column: Column }) {
 }
 
 export function Canvas({ column, back }: { column: Column; back: () => void }) {
+  const theme = useTheme();
   const rtlStrip = useRTLStatusBar();
   const layout = useSyncExternalStore(store.subscribe, store.get);
   const { picking, route } = useSyncExternalStore(store.subscribe, store.showing);
@@ -142,7 +143,7 @@ export function Canvas({ column, back }: { column: Column; back: () => void }) {
   const floating = useWindowControls();
   if (invalid) return null;
   return (
-    <KeyboardAvoidingView behavior="padding" style={[s.pane, rtlStrip ? { end: column.left, width: column.width } : column, { paddingTop: top }]}>
+    <KeyboardAvoidingView behavior="padding" style={[s.pane, rtlStrip ? { end: column.left, width: column.width } : column, { paddingTop: top, backgroundColor: theme.bg }]}>
       <View style={[s.fill, floating && { paddingTop: controlHeight.touch }]}>
         {picking || !tab ? (
           <Picker choose={(target) => store.show(route, target, true)} close={back} />
