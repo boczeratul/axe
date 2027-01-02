@@ -155,7 +155,16 @@ export class Answer {
         return;
       }
       if (this.uncertain) return await this.check();
-      if (Date.now() >= this.opened.expires || !this.trusted("send")) return;
+      // The hub can still have an open snapshot from before a disconnect.
+      // Confirm directly before pinning a key or sealing a second reply.
+      const current = await this.session.readForm(id).catch(() => null);
+      if (this.state !== "open") return;
+      if (!current?.ok) {
+        this.error = "Could not check the form. Reconnect and try again.";
+        return;
+      }
+      this.observe(current.value);
+      if (current.value?.state !== "open" || Date.now() >= this.opened.expires || !this.trusted("send")) return;
       const sealed = await this.api.sealForm(this.opened, this.values);
       if (this.state !== "open" || Date.now() >= this.opened.expires) return;
       this.uncertain = true;

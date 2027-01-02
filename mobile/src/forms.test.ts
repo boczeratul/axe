@@ -91,6 +91,8 @@ test("a closed sheet keeps values only in the session, sends once, and reconcile
     .mockResolvedValue({ ok: true, value: { state: "delivered" } });
   const readForm = jest
     .fn()
+    .mockResolvedValueOnce({ ok: true, value: { state: "open" } })
+    .mockResolvedValueOnce({ ok: true, value: { state: "open" } })
     .mockRejectedValueOnce(new Error(SECRET))
     .mockResolvedValue({ ok: true, value: { state: "open" } });
   const conn = { status: "offline" };
@@ -113,7 +115,7 @@ test("a closed sheet keeps values only in the session, sends once, and reconcile
   expect(answer.uncertain).toBe(true);
   expect(answer.error).not.toContain(SECRET);
   await answer.send();
-  expect(readForm).toHaveBeenCalledTimes(2);
+  expect(readForm).toHaveBeenCalledTimes(4);
   expect(action).toHaveBeenCalledTimes(2);
   expect(answer.values.secret).toBe(SECRET);
   await answer.send();
@@ -145,6 +147,7 @@ test("opening never pins a key, a failed write blocks sending and a competing pi
   const action = jest.fn().mockResolvedValue({ ok: true, value: { state: "delivered" } });
   const session = {
     getState: () => ({ server: { url }, conn: { status: "connected" } }),
+    readForm: async () => ({ ok: true, value: { state: "open" } }),
     hub: { action, subscribe: () => ({ snapshot: {}, unsubscribe() {} }) },
   } as unknown as Session;
   const forms = new FormBook();
@@ -173,5 +176,35 @@ test("opening never pins a key, a failed write blocks sending and a competing pi
   } finally {
     write.mockRestore();
     forms.clear();
+  }
+});
+
+test("a cached open snapshot cannot authorize a reply after reconnect", async () => {
+  const url = "https://cached.example";
+  const link = await (await nodeOf()).link();
+  const opened = await sealing(url).openFormLink(link, FORM);
+  const action = jest.fn();
+  const readForm = jest.fn();
+  const session = {
+    getState: () => ({ server: { url }, conn: { status: "connected" } }),
+    hub: { action, subscribe: () => ({ snapshot: { form: { state: "open" } }, unsubscribe() {} }) },
+    readForm,
+  } as unknown as Session;
+  for (const state of ["expired", "submitted", "delivered", null]) {
+    const forms = new FormBook();
+    try {
+      const answer = forms.open(session, link, opened)!;
+      answer.set("secret", SECRET);
+      readForm.mockResolvedValueOnce({ ok: false, status: 0 });
+      await answer.send();
+      expect(answer.error).toMatch(/check the form/);
+      readForm.mockResolvedValueOnce({ ok: true, value: state && { state } });
+      await answer.send();
+      expect(answer.state).toBe(state ?? "expired");
+      expect(answer.values).toEqual({});
+      expect(action).not.toHaveBeenCalled();
+    } finally {
+      forms.clear();
+    }
   }
 });

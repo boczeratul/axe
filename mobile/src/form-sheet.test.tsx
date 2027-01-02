@@ -1,6 +1,7 @@
 import { generateKeyPairSync, sign } from "node:crypto";
 import type { ChatMessage } from "@axe-os/api-types";
 import { verifiedLink } from "./ui/form-card";
+import * as hooks from "./hooks";
 import { Message } from "./ui/message";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
@@ -117,6 +118,16 @@ test("a pasted signed link shows verified details in a read-only chat and refuse
   expect(screen.queryByText("Fill form")).toBeNull();
   await screen.rerender(<Message {...props} m={m} locked={false} />);
   expect(await screen.findByText("Fill form")).toBeTruthy();
+  const cached = { kind: "form.detail", formId: spec.form, status: "ready", form: { state: "open", error: null }, error: null } as const;
+  const view = jest.spyOn(hooks, "useView").mockReturnValue({ ...cached, stale: true });
+  const open = { id: spec.form, link, purpose: spec.purpose, expires: spec.expires, state: "open" };
+  await screen.rerender(<Message {...props} m={{ ...m, flags: { form: open } }} locked={false} />);
+  expect(await screen.findByRole("button", { name: "Fill form" })).toBeDisabled();
+  view.mockReturnValue(cached);
+  const submitted = { ...open, state: "submitted" };
+  await screen.rerender(<Message {...props} m={{ ...m, flags: { form: submitted } }} locked={false} />);
+  expect(await screen.findByText(/Sent · held/)).toBeTruthy();
+  expect(screen.queryByText("Fill form")).toBeNull();
   const form = { id: "2".repeat(32), link, purpose: "unverified", expires: spec.expires, state: "open" };
   await screen.rerender(<Message {...props} m={{ ...m, flags: { form } }} locked={false} />);
   expect(await screen.findByText(/Cannot verify/)).toBeTruthy();

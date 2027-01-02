@@ -50,7 +50,8 @@ export function FormCard({ card, readOnly }: { card: Card; readOnly: boolean }) 
   }, [card.id, card.link]);
   const detail = useView(opened ? { kind: "form.detail", formId: opened.spec.form } : null);
   const now = useNow(opened ? 1000 : null);
-  const state = cardState({ opened, bad, server: detail?.form, card: card.state, done: false, sending: false, now });
+  // A cached open detail must not undo an answer already visible in chat.
+  const state = cardState({ opened, bad, server: detail?.form, card: card.state, done: false, sending: card.state === "submitted", now });
   if (bad)
     return (
       <T color="statusDanger" accessibilityRole="alert">
@@ -83,6 +84,7 @@ export function FormCard({ card, readOnly }: { card: Card; readOnly: boolean }) 
         ) : (
           <Action
             label="Fill form"
+            disabled={detail?.stale}
             onPress={() => {
               if (session.forms.open(session, card.link, opened)) router.push("/sealed-form");
             }}
