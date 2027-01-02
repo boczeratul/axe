@@ -102,6 +102,12 @@ class Servers {
   }
 
   async sealedReply() {
+    // /healthz can be ready before mono's node opens the signing link.
+    // Wait for the link before creating the request, which cannot be retried.
+    await until("the signing node connected", () => {
+      const nodes: { connected: boolean }[] = JSON.parse(this.cli("node", "list", "--json"));
+      return nodes.some((node) => node.connected);
+    });
     const chat = JSON.parse(this.cli("chat","new","--with","ada","--json")).id;
     const request = JSON.parse(this.cli("form","ask","--channel","chat","--chat",String(chat),"--for-bot","ada","--purpose","Phone check",
       "--field","pass:secret:required","--field","note:text","--field","pin:code:chars=digits","--field","place:choice=A|B","--field","sample:file","--json"));
