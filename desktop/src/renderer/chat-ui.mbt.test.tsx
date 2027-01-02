@@ -127,9 +127,9 @@ const cov = new Coverage("desktop-chat-ui", {
   faults: ["offline", "unauthorized", "client_too_old", "server_too_old", "reconnecting"],
 });
 
-const blocked = (m: UiModel) => ["offline", "unauthorized", "client_too_old", "server_too_old"].includes(m.conn);
+const blocked = (m: UiModel) => ["unauthorized", "client_too_old", "server_too_old"].includes(m.conn);
 const open = (m: UiModel) => m.form !== "hidden";
-const surface = (m: UiModel) => open(m) && !blocked(m);
+const surface = (m: UiModel) => open(m) && m.conn === "connected";
 const hasThread = (m: UiModel) => m.thread !== null || m.threadDraft !== null;
 const stateOf = (m: UiModel) =>
   m.target
@@ -447,7 +447,7 @@ class PickChat extends Cmd {
   constructor(readonly slot: 0 | 1 | 2) {
     super();
   }
-  check = (m: Readonly<UiModel>) => m.cmdk && !blocked(m) && (m.profile === "p1" || this.slot < 2);
+  check = (m: Readonly<UiModel>) => m.cmdk && m.conn === "connected" && (m.profile === "p1" || this.slot < 2);
   async apply(m: UiModel, r: Real) {
     const ids = r.harness.ids;
     const chatId =
@@ -1016,7 +1016,7 @@ class CanvasLink extends Cmd {
   constructor(readonly pane: boolean) {
     super();
   }
-  check = (m: Readonly<UiModel>) => m.form !== "full" && !blocked(m) && !m.cmdk && !m.preview && !(this.pane && m.panes >= 4);
+  check = (m: Readonly<UiModel>) => m.form !== "full" && m.conn === "connected" && !m.cmdk && !m.preview && !(this.pane && m.panes >= 4);
   async apply(m: UiModel) {
     const link = await screen.findByRole("link", { name: TASK_LINK });
     fireEvent.click(link, { ctrlKey: this.pane });
@@ -1095,7 +1095,7 @@ class StopVoice extends Cmd {
 
 class SwitchProfile extends Cmd {
   name = "switch_profile";
-  check = (m: Readonly<UiModel>) => !blocked(m) && !m.cmdk && !m.preview && !m.recording;
+  check = (m: Readonly<UiModel>) => m.conn === "connected" && !m.cmdk && !m.preview && !m.recording;
   async apply(m: UiModel, r: Real) {
     // Save current profile's persisted companion UI state (threadDraft is never saved).
     m.savedProfileUi.set(m.profile, {
@@ -1132,7 +1132,7 @@ class SwitchProfile extends Cmd {
 
 class Restart extends Cmd {
   name = "restart";
-  check = (m: Readonly<UiModel>) => !blocked(m);
+  check = (m: Readonly<UiModel>) => m.conn === "connected";
   async apply(m: UiModel, r: Real) {
     r.app.unmount();
     r.harness.hub.reset();
@@ -1182,7 +1182,7 @@ class SetConn extends Cmd {
     await act(async () => r.harness.setServerMode(next));
     m.conn = next;
     // Unmounting ChatSurface while blocked drops unsent (unpersisted) draft-thread text.
-    m.draftThreadText = "";
+    if (blocked(m)) m.draftThreadText = "";
     cov.fault(next, false);
     await eventually(() => expect(r.harness.connState.status).toBe(next));
   }
@@ -1244,7 +1244,7 @@ function validActions(m: UiModel): Cmd[] {
   push(new StopVoice(), 4);
   push(new SwitchProfile(), 1);
   push(new Restart(), m.drafts.size > 0 ? 4 : 1);
-  if (blocked(m)) {
+  if (m.conn !== "connected") {
     push(new SetConn("connected"), 5);
   } else {
     for (const s of ["offline", "unauthorized", "client_too_old", "server_too_old", "reconnecting"] as const) {

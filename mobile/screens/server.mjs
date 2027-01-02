@@ -127,6 +127,7 @@ fake.pins = PINS;
 /** What a walk changes on the server while the app looks on (scene.js). */
 const uploads = (answer) => (fake.wait = (url) => (url.endsWith("/api/blobs") ? answer() : undefined));
 let go = () => {};
+let oldApp = false;
 const SCENES = {
   // Uploads stand still, then all of them fail, then they arrive again.
   "uploads-wait": () => uploads(() => new Promise((_, no) => (go = no))),
@@ -165,6 +166,20 @@ const SCENES = {
     doc.content = doc.content.replace('"percent":72', '"percent":81');
     fake.touch("docs");
   },
+  "sync-drop": () => {
+    oldApp = false;
+    fake.up = false;
+    fake.drop();
+  },
+  "sync-up": () => {
+    oldApp = false;
+    fake.up = true;
+  },
+  "sync-old-app": () => {
+    oldApp = true;
+    fake.up = true;
+    fake.drop();
+  },
 };
 
 /** What was uploaded, and whether it says where it was taken: the camera's note with its list of the place, or Adobe's with a latitude. */
@@ -196,6 +211,10 @@ const http = createServer(async (req, res) => {
     said[req.url.slice("/said/".length)] = all;
     return void res.end();
   }
+  if (oldApp && req.url === "/api/version") {
+    res.writeHead(426, { "content-type": "application/json" });
+    return void res.end(JSON.stringify({ code: "upgrade_required", error: "This server requires a newer Axe. Update the app.", min_protocol: 99 }));
+  }
   const r = await fake.answer(fake.origin + req.url, { method: req.method, headers: req.headers, body }).catch(() => null);
   if (!r) return void req.socket.destroy();
   if (body === bytes && r.status === 201) arrived.push({ kind: pictureKind(bytes) ?? "file", size: bytes.length, place: PLACE.test(bytes.toString("latin1")) });
@@ -207,7 +226,7 @@ const http = createServer(async (req, res) => {
   res.end(today(await r.text()));
 });
 new WebSocketServer({ server: http, verifyClient: ({ req }) => req.headers.authorization === `Bearer ${fake.key}` }).on("connection", (ws, req) => {
-  const peer = { readyState: 1, onmessage: (e) => ws.send(today(e.data)) };
+  const peer = { readyState: 1, onmessage: (e) => ws.send(today(e.data)), close: () => ws.terminate() };
   ws.on("close", () => (peer.readyState = 3));
   fake.sockets.push({ url: req.url, headers: req.headers, ws: peer });
   fake.greet(req.url);

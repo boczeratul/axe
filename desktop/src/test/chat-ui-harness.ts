@@ -533,7 +533,11 @@ export class DesktopChatHarness {
     );
 
     // Wire real AxeDataHub + HubIpcBridge (as in desktop/src/main/index.ts).
-    this.hub = new AxeDataHub({ transport: bridgeTransport(this.bridge), connected: false });
+    this.hub = new AxeDataHub({
+      transport: bridgeTransport(this.bridge),
+      link: this.bridge,
+      pauseInBackground: false,
+    });
     this.ipcBridge = new HubIpcBridge({ hub: this.hub, flushMs: 0 });
     this.sender = {
       id: 1,
@@ -550,14 +554,9 @@ export class DesktopChatHarness {
 
     this.bridge.onState((s) => {
       this.connState = s;
-      this.hub.setPrincipal(s.principal);
-      this.hub.setConnected(s.status === "connected" || s.status === "reconnecting");
       for (const cb of [...this.stateListeners]) cb(s);
     });
     this.bridge.onEvent((e) => {
-      if (e.type !== "notification" && e.type !== "notification_read" && e.type !== "notifications_sync") {
-        this.hub.applyEvent(e);
-      }
       for (const cb of [...this.chatEventListeners]) cb(e);
     });
     void this.bridge.configure({ serverUrl: p1.origin, bearerToken: p1.key });
@@ -727,6 +726,9 @@ export class DesktopChatHarness {
         this.stateListeners.add(cb);
         return () => this.stateListeners.delete(cb);
       },
+      getSyncState: async () => this.hub.getSyncState(),
+      onSyncState: (cb) => this.hub.subscribeSync(cb),
+      networkChanged: () => this.hub.networkChanged(),
       onChatEvent: (cb) => {
         this.chatEventListeners.add(cb);
         return () => this.chatEventListeners.delete(cb);
