@@ -1442,6 +1442,21 @@ enum Control {
   CONTROL_INBOX_ARCHIVED_TOGGLE = 565 [(name) = "inbox-archived-toggle"];
   CONTROL_INBOX_TOGGLE_READ = 566 [(name) = "inbox-toggle-read"];
   CONTROL_INBOX_UNARCHIVE = 567 [(name) = "inbox-unarchive"];
+  CONTROL_NOTICE_BOT_CHAT = 568 [(name) = "notice-bot-chat"];
+  CONTROL_NOTICE_ITEM = 569 [(name) = "notice-item"];
+  CONTROL_NOTICE_PREVIEW = 570 [(name) = "notice-preview"];
+  CONTROL_ROUTINE_ABOUT_TASK = 571 [(name) = "routine-about-task"];
+  CONTROL_ROUTINE_BOT_CHAT = 572 [(name) = "routine-bot-chat"];
+  CONTROL_ROUTINE_MISSING = 573 [(name) = "routine-missing"];
+  CONTROL_ROUTINE_PRESET = 574 [(name) = "routine-preset"];
+  CONTROL_ROUTINE_RUNS = 575 [(name) = "routine-runs"];
+  CONTROL_ROUTINE_RUNS_EMPTY = 576 [(name) = "routine-runs-empty"];
+  CONTROL_ROUTINE_RUNS_ERROR = 577 [(name) = "routine-runs-error"];
+  CONTROL_SERVICE_BOT_CHAT = 578 [(name) = "service-bot-chat"];
+  CONTROL_SERVICE_EVENTS = 579 [(name) = "service-events"];
+  CONTROL_SERVICE_LOG = 580 [(name) = "service-log"];
+  CONTROL_SERVICE_PRESET = 581 [(name) = "service-preset"];
+  CONTROL_SERVICE_WHAT_HAPPENED = 582 [(name) = "service-what-happened"];
 }
 
 // A key chord the app acts on. No other key is looked at.
@@ -1488,6 +1503,8 @@ enum Pane {
   PANE_CUSTOM = 15;
   PANE_RUN = 16;
   PANE_TERMINAL = 17;
+  PANE_SERVICE = 18;
+  PANE_ROUTINE = 19;
 }
 
 // An HTTP method.

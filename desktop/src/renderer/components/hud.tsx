@@ -802,7 +802,7 @@ export function Hud({
         if (railOverlay) s.setNarrowRailOpen(false);
         return;
       }
-      void links?.openControlPlane({ path: "/", preview: !pane, pane, newTab });
+      s.setPreview({ kind: "notice", title: row.title, notices: target.notices });
       if (!pane) s.setInboxOpenedGroup(row.group);
       if (railOverlay) s.setNarrowRailOpen(false);
     },
