@@ -8,7 +8,7 @@ GitHub release notes as "What's new" (`scripts/release_notes.py`).
 
 ### Changes and fixes
 
-- **Answer sealed forms on your phone.** Tap **Fill form** in chat to check the recipient and send a reply encrypted on your device. The phone warns you if the node key changes.
+- **Answer sealed forms on your phone.** Tap **Fill form** in chat to check the recipient and send a reply encrypted on your device. Compare the first fingerprint with `axe runtimes list` on your computer. The phone saves it when you send and warns you if it changes.
 
 - **Read a thread beside its chat on a wide phone or tablet.** In a wider window the Bots list stays in sight too. Drag a divider to resize the panes or double-tap to reset it. The phone remembers the widths.
 

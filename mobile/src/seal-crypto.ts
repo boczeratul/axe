@@ -22,6 +22,7 @@ const curve = { name: "ECDH", namedCurve: "P-256" };
 export function sealCrypto(random: (out: Uint8Array) => Uint8Array): SealCrypto {
   function getRandomValues(out: Uint8Array) {
     requireParam(out instanceof Uint8Array && out.length <= 65536 && random(out) === out);
+    requireParam(out.length < 16 || out.some((byte) => byte !== 0));
     return out;
   }
   const subtle = {

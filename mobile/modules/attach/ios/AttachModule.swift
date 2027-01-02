@@ -10,7 +10,7 @@ public final class AttachModule: Module {
 
     View(PasteView.self) {
       Prop("sealed") { (view: PasteView, sealed: Bool) in view.sealed = sealed }
-      Events("onPasted")
+      Events("onPasted", "onCaptureChange")
       Prop("longText") { (view: PasteView, characters: Int) in view.longText = characters }
     }
   }

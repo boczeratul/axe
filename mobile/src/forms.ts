@@ -52,6 +52,7 @@ export class Answer {
   uncertain = false;
   error = "";
   changed = "";
+  first = false;
   private api: ReturnType<typeof sealing>;
   private stop?: () => void;
   private listeners = new Set<() => void>();
@@ -75,7 +76,7 @@ export class Answer {
     private release: () => void,
   ) {
     this.api = sealing(server);
-    this.trusted();
+    this.trusted("inspect");
   }
 
   watch() {
@@ -112,11 +113,21 @@ export class Answer {
     this.error = "";
     this.update();
   }
-  private trusted(accept = false) {
+  private trusted(mode: "inspect" | "accept" | "send") {
     const { spec, fingerprint } = this.opened;
     try {
-      if (accept) this.api.trustKey(spec.dispatcher, fingerprint);
-      const old = this.api.keyTrust(spec.dispatcher, fingerprint);
+      // Read and conditionally write synchronously. Another sheet may have
+      // saved a different key since this one was opened.
+      const old = this.api.keyTrust(spec.dispatcher, fingerprint, false);
+      const warned = this.first;
+      this.first = old === "new";
+      if (mode === "send" && this.first && !warned) return false;
+      if ((mode === "send" && this.first) || (mode === "accept" && old === this.changed && !!this.changed)) {
+        this.api.trustKey(spec.dispatcher, fingerprint);
+        this.first = false;
+        this.changed = "";
+        return true;
+      }
       this.changed = old === "same" || old === "new" ? "" : old;
       return !this.changed;
     } catch {
@@ -126,7 +137,7 @@ export class Answer {
   }
   accept() {
     this.error = "";
-    this.trusted(true);
+    this.trusted("accept");
     this.update();
   }
   get ready() {
@@ -144,7 +155,7 @@ export class Answer {
         return;
       }
       if (this.uncertain) return await this.check();
-      if (!this.trusted()) return;
+      if (Date.now() >= this.opened.expires || !this.trusted("send")) return;
       const sealed = await this.api.sealForm(this.opened, this.values);
       if (this.state !== "open" || Date.now() >= this.opened.expires) return;
       this.uncertain = true;

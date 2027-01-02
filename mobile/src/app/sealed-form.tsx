@@ -5,18 +5,23 @@ import { AccessibilityInfo, AppState, KeyboardAvoidingView, Platform, Pressable,
 import { nameOf, PasteView, privateSheet } from "../../modules/attach";
 import { back } from "../back";
 import type { Answer } from "../forms";
-import { Choice } from "../item/bot-parts";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { SheetFrame } from "../item/frame";
 import { SheetContext, Top } from "../item/sheet";
 import { session } from "../session";
 import { PINS_DETENTS } from "../sheet-size";
-import { GUTTER } from "../theme";
+import { GUTTER, useTheme } from "../theme";
 import { Field } from "../ui/field";
 import { Action, Soft } from "../ui/parts";
 import { T } from "../ui/text";
 
-function Entry({ answer, field: f }: { answer: Answer; field: SpecField }) {
-  const [shown, show] = useState(false);
+function Entry({ answer, field: f, captured }: { captured: boolean; answer: Answer; field: SpecField }) {
+  const theme = useTheme();
+  const [revealed, show] = useState(false);
+  const shown = revealed && !captured;
+  useEffect(() => {
+    if (captured) show(false);
+  }, [captured]);
   const [failed, fail] = useState(false);
   const value = answer.values[f.name];
   const label = (f.label || f.name) + (f.required ? "" : " (optional)");
@@ -30,7 +35,31 @@ function Entry({ answer, field: f }: { answer: Answer; field: SpecField }) {
       <View accessibilityRole="radiogroup">
         <T weight="500">{label}</T>
         {f.choices?.map((c) => (
-          <Choice key={c} title={c} picked={value === c} off={answer.busy || answer.uncertain} onPick={() => set(value === c && !f.required ? "" : c)} />
+          <Pressable
+            key={c}
+            accessibilityRole="radio"
+            accessibilityLabel={c}
+            accessibilityState={{ checked: value === c, disabled: answer.busy || answer.uncertain }}
+            disabled={answer.busy || answer.uncertain}
+            onPress={() => set(value === c && !f.required ? "" : c)}
+            style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 10 }}
+          >
+            <View
+              testID="radio-ring"
+              style={{
+                width: 22,
+                height: 22,
+                borderRadius: 11,
+                borderWidth: 2,
+                borderColor: value === c ? theme.accentBlue : theme.textSecondary,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              {value === c && <View testID="radio-dot" style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: theme.accentBlue }} />}
+            </View>
+            <T style={{ flexShrink: 1 }}>{c}</T>
+          </Pressable>
         ))}
       </View>
     );
@@ -92,8 +121,13 @@ function Entry({ answer, field: f }: { answer: Answer; field: SpecField }) {
       problem={problem}
       trailing={
         secret && (
-          <Pressable accessibilityRole="button" onPress={() => show(!shown)} style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 14, justifyContent: "center" }}>
-            <T color="accentBlue">{shown ? "Hide" : "Show"}</T>
+          <Pressable
+            accessibilityRole="button"
+            disabled={captured}
+            onPress={() => show(!shown)}
+            style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 14, justifyContent: "center" }}
+          >
+            <T color={captured ? "textSecondary" : "accentBlue"}>{shown ? "Hide" : "Show"}</T>
           </Pressable>
         )
       }
@@ -101,7 +135,7 @@ function Entry({ answer, field: f }: { answer: Answer; field: SpecField }) {
   );
 }
 
-export function Contents({ answer }: { answer: Answer }) {
+export function Contents({ answer, captured = false }: { answer: Answer; captured?: boolean }) {
   useSyncExternalStore(answer.subscribe, answer.snapshot);
   const [active, setActive] = useState(AppState.currentState === "active");
   useEffect(() => {
@@ -122,10 +156,12 @@ export function Contents({ answer }: { answer: Answer }) {
       <T size="head" weight="600">
         {spec.purpose || "Private reply"}
       </T>
+      {captured && spec.fields.some((f) => f.type === "secret") && <T size="sub">Show is off while the screen is recorded or mirrored.</T>}
       {spec.fields.map((f) => (
-        <Entry key={f.name} field={f} answer={answer} />
+        <Entry captured={captured} key={f.name} field={f} answer={answer} />
       ))}
       <T size="sub" color="textSecondary">
+        {answer.first && "This is the first form from this node on this phone. Compare the fingerprint with axe runtimes list on your computer before sending.\n"}
         Node key · {spec.dispatcher}
         {"\n"}
         {fingerprint}
@@ -154,8 +190,20 @@ export function Contents({ answer }: { answer: Answer }) {
   );
 }
 
+// Measure inside the sheet. On the folded Duo the status items occupy
+// the right edge. A sheet already inset by UIKit has no padding to add.
+export function FormHeader() {
+  const { left, right } = useSafeAreaInsets();
+  return (
+    <View testID="form-header" style={Platform.OS === "ios" && { paddingLeft: left, paddingRight: right }}>
+      <Top title="Sealed form" />
+    </View>
+  );
+}
+
 const sheet = { shown: true, close: back };
 export default function FormSheet() {
+  const [captured, setCaptured] = useState(Platform.OS === "ios");
   const [answer] = useState(() => session.forms.current);
   useEffect(() => {
     if (!answer) back();
@@ -170,20 +218,22 @@ export default function FormSheet() {
   if (!answer) return null;
   const content = (
     <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === "ios"} style={{ flex: 1 }}>
-      <Contents answer={answer} />
+      <Contents answer={answer} captured={captured} />
     </KeyboardAvoidingView>
   );
   return (
     <SheetContext.Provider value={sheet}>
       <SheetFrame detents={PINS_DETENTS}>
-        <Top title="Sealed form" />
-        {Platform.OS === "ios" ? (
-          <PasteView sealed longText={0} onPasted={() => {}} style={{ flex: 1 }}>
-            {content}
-          </PasteView>
-        ) : (
-          content
-        )}
+        <SafeAreaProvider style={{ flex: 1 }}>
+          <FormHeader />
+          {Platform.OS === "ios" ? (
+            <PasteView sealed onCaptureChange={(e) => setCaptured(e.nativeEvent.captured)} longText={0} onPasted={() => {}} style={{ flex: 1 }}>
+              {content}
+            </PasteView>
+          ) : (
+            content
+          )}
+        </SafeAreaProvider>
       </SheetFrame>
     </SheetContext.Provider>
   );

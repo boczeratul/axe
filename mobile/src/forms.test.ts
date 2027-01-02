@@ -129,3 +129,49 @@ test("a closed sheet keeps values only in the session, sends once, and reconcile
   expect(changed.values).toEqual({});
   expect(forms.current).toBeUndefined();
 });
+
+test("zero entropy is refused for long requests, including key generation", async () => {
+  const crypto = sealCrypto((out) => out.fill(0));
+  expect(() => crypto.getRandomValues(new Uint8Array(16))).toThrow();
+  expect(() => crypto.getRandomValues(new Uint8Array(12))).not.toThrow();
+  await expect(crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])).rejects.toThrow();
+});
+
+test("opening never pins a key, a failed write blocks sending and a competing pin needs approval", async () => {
+  const url = "https://first.example";
+  const api = sealing(url);
+  const link = await (await nodeOf()).link();
+  const opened = await api.openFormLink(link, FORM);
+  const action = jest.fn().mockResolvedValue({ ok: true, value: { state: "delivered" } });
+  const session = {
+    getState: () => ({ server: { url }, conn: { status: "connected" } }),
+    hub: { action, subscribe: () => ({ snapshot: {}, unsubscribe() {} }) },
+  } as unknown as Session;
+  const forms = new FormBook();
+  const write = jest.spyOn(require("expo-secure-store").kept, "set");
+  try {
+    const answer = forms.open(session, link, opened)!;
+    expect(write).not.toHaveBeenCalled();
+    expect(answer.first).toBe(true);
+    answer.set("secret", SECRET);
+    write.mockImplementationOnce(() => {
+      throw Error("locked");
+    });
+    await answer.send();
+    expect(answer.error).toMatch(/saved node key/);
+    expect(action).not.toHaveBeenCalled();
+    api.trustKey(opened.spec.dispatcher, "other");
+    await answer.send();
+    expect(answer.changed).toBe("other");
+    expect(action).not.toHaveBeenCalled();
+    api.trustKey(opened.spec.dispatcher, "third");
+    answer.accept();
+    expect(answer.changed).toBe("third");
+    answer.accept();
+    await answer.send();
+    expect(action).toHaveBeenCalledTimes(1);
+  } finally {
+    write.mockRestore();
+    forms.clear();
+  }
+});
