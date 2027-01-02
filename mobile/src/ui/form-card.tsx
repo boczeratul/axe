@@ -4,22 +4,40 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { parseUrl, sealing } from "../forms";
-import { useNow, useSession, useView } from "../hooks";
+import { useNow, useView } from "../hooks";
 import { session } from "../session";
 import { Action } from "./parts";
 import { T } from "./text";
 
+// Cache the signed contents only. The expected id, clock, server state
+// and key trust are checked independently of recycled message rows.
+const verified = new Map<string, Promise<OpenedForm>>();
+async function verifyLink(link: string) {
+  const head = specOf(link, parseUrl);
+  const form = await sealing("").openFormLink(link, head.form, Date.parse(head.expires) - 1);
+  // node_bind::parse accepts these ASCII characters. Signed forms use the bare id.
+  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(form.spec.dispatcher)) throw new Error("Invalid node name");
+  return form;
+}
+export function verifiedLink(link: string) {
+  let result = verified.get(link);
+  if (!result) {
+    result = verifyLink(link);
+    if (verified.size >= 64) verified.delete(verified.keys().next().value!);
+    verified.set(link, result);
+  }
+  return result;
+}
+
 export function FormCard({ card, readOnly }: { card: Card; readOnly: boolean }) {
-  const { server } = useSession();
   const [opened, setOpened] = useState<OpenedForm | null>(null);
   const [bad, setBad] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     async function verify() {
       try {
-        const head = specOf(card.link, parseUrl);
-        const form = await sealing(server?.url ?? "").openFormLink(card.link, card.id || head.form, Math.min(Date.now(), Date.parse(head.expires) - 1));
-        if (form.spec.fields.some((f) => f.type === "choice" && (!Array.isArray(f.choices) || f.choices.some((c) => typeof c !== "string")))) throw new Error();
+        const form = await verifiedLink(card.link);
+        if (card.id && card.id !== form.spec.form) throw new Error();
         if (live) setOpened(form);
       } catch {
         if (live) setBad("The link, signature or node key is invalid.");
@@ -29,7 +47,7 @@ export function FormCard({ card, readOnly }: { card: Card; readOnly: boolean }) 
     return () => {
       live = false;
     };
-  }, [card.id, card.link, server]);
+  }, [card.id, card.link]);
   const detail = useView(opened ? { kind: "form.detail", formId: opened.spec.form } : null);
   const now = useNow(opened ? 1000 : null);
   const state = cardState({ opened, bad, server: detail?.form, card: card.state, done: false, sending: false, now });

@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 /// only text, so this one instance gets a subclass of its own class that asks
 /// here first.
 final class PasteView: ExpoView {
+  let onCaptureChange = EventDispatcher()
   let onPasted = EventDispatcher()
   var longText = Int.max
   private weak var watched: UITextView?
@@ -25,11 +26,20 @@ final class PasteView: ExpoView {
     let center = NotificationCenter.default
     center.removeObserver(self, name: UIApplication.willResignActiveNotification, object: nil)
     center.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
+    center.removeObserver(self, name: UIScreen.capturedDidChangeNotification, object: nil)
     guard sealed, window != nil else { uncover(); return }
     center.addObserver(self, selector: #selector(hideSheet), name: UIApplication.willResignActiveNotification, object: nil)
     center.addObserver(self, selector: #selector(uncover), name: UIApplication.didBecomeActiveNotification, object: nil)
+    center.addObserver(self, selector: #selector(reportCapture), name: UIScreen.capturedDidChangeNotification, object: nil)
+    reportCapture()
     if UIApplication.shared.applicationState != .active { hideSheet() }
     setNeedsLayout()
+  }
+
+  @objc private func reportCapture() {
+    if let screen = window?.windowScene?.screen {
+      onCaptureChange(["captured": screen.isCaptured])
+    }
   }
 
   @objc private func hideSheet() {

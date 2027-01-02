@@ -48,8 +48,9 @@ is committed. The default is **Axe Edge** (`io.axeos.mobile.edge`);
 
 Tap **Fill form** on a card or a pasted form link. The sheet keeps unfinished
 answers in memory until the form closes or you disconnect. It never adds them
-to message drafts or the offline queue. The node fingerprint is saved per
-server in SecureStore. Verify a changed fingerprint with the node operator.
+to message drafts or the offline queue. On the first form from a node, compare its fingerprint with
+`axe runtimes list` on your computer. The phone saves it per server in
+SecureStore only when you send. A failed save stops the reply. Verify a changed fingerprint with the node operator.
 
 The app passes the shared sealing code a small Hermes adapter backed by
 Noble and Expo Crypto’s OS random bytes. Only the sealed reply reaches the

@@ -217,7 +217,7 @@ function Body({ m, views, own, locked }: { locked: boolean; m: ChatMessage; view
       </T>
     );
   if (f.form) return <FormCard key={f.form.id + f.form.link} card={f.form} readOnly={locked} />;
-  const links = formLinksIn(m.text);
+  const links = formLinksIn(m.text).slice(0, 3);
   const text = links.reduce((rest, link) => rest.replace(link, ""), m.text);
   const atts = attachmentsOf(m);
   const { images, files } = splitAttachments(atts);

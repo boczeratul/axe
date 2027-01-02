@@ -99,7 +99,10 @@ server restart keeps the card of an open form; the response to `POST
 
 On iPhone and Android, tap **Fill form** on the card or a form link pasted
 in chat. The phone verifies the signature and shows the recipient. Check the
-node fingerprint before you tap **Seal and send**. If it has changed, verify
+node fingerprint before you tap **Seal and send**. On the first form from
+a node on this phone, compare the fingerprint with `axe runtimes list` on
+your computer. Opening the sheet saves nothing. The phone saves the key
+when you send, before encryption. If it cannot save the key, it stops. If it has changed, verify
 it with the node operator before trusting the new key. The phone remembers
 fingerprints separately for each server. The server sees only ciphertext.
 

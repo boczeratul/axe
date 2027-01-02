@@ -91,15 +91,15 @@ export function createSealing({ crypto, parseUrl, store, strictStore }: SealingP
 
   /**
    * The node key last seen for a dispatcher (trust on first use, as the form
-   * page keeps it): `new` (remembered now), `same`, or the old fingerprint when
+   * page keeps it): `new` (remembered unless remember is false), `same`, or the old fingerprint when
    * the key changed. [`trustKey`] accepts a changed key.
    */
-  function keyTrust(dispatcher: string, fp: string): "new" | "same" | string {
+  function keyTrust(dispatcher: string, fp: string, remember = true): "new" | "same" | string {
     const k = `sealed-form:key:${dispatcher}`;
     try {
       const old = store.getItem(k);
       if (!old) {
-        store.setItem(k, fp);
+        if (remember) store.setItem(k, fp);
         return "new";
       }
       return old === fp ? "same" : old;

@@ -1,12 +1,16 @@
 import { generateKeyPairSync, sign } from "node:crypto";
 import type { ChatMessage } from "@axe-os/api-types";
+import { verifiedLink } from "./ui/form-card";
 import { Message } from "./ui/message";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
 import { File } from "expo-file-system";
-import { Contents } from "./app/sealed-form";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { Contents, FormHeader } from "./app/sealed-form";
 import { Answer } from "./forms";
 import type { Session } from "./session";
+
+jest.mock("./item/sheet", () => ({ ...jest.requireActual("./item/sheet"), Top: () => null }));
 
 afterEach(() => {
   jest.restoreAllMocks();
@@ -54,7 +58,12 @@ test("literal fields, validation, file lifetime, accidental dismissal and privac
   expect(screen.getByRole("alert").props.children).toContain("too short");
   expect(screen.getByTestId("seal-send")).toBeDisabled();
   await fireEvent.changeText(token(), "temporary");
+  expect(screen.getByText(/first form.*axe runtimes list/)).toBeTruthy();
+  expect(screen.getAllByTestId("radio-ring")).toHaveLength(2);
+  expect(screen.queryByTestId("radio-dot")).toBeNull();
   await fireEvent.press(screen.getByText("West"));
+  expect(screen.getByTestId("radio-dot")).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "West" }).props.accessibilityState.checked).toBe(true);
   expect(answer.values.region).toBe("West");
   expect(screen.getByTestId("seal-send")).toBeEnabled();
   const remove = jest.fn();
@@ -68,6 +77,13 @@ test("literal fields, validation, file lifetime, accidental dismissal and privac
   expect(answer.values.certificate).toBe("");
   await fireEvent.press(screen.getByText("Show"));
   expect(token().props.secureTextEntry).toBe(false);
+  await screen.rerender(<Contents answer={answer} captured />);
+  expect(token().props.secureTextEntry).toBe(true);
+  expect(screen.getByRole("button", { name: "Show" })).toBeDisabled();
+  expect(screen.getByText(/recorded or mirrored/)).toBeTruthy();
+  await screen.rerender(<Contents answer={answer} />);
+  expect(token().props.secureTextEntry).toBe(true);
+  await fireEvent.press(screen.getByText("Show"));
   await act(async () => change("inactive"));
   expect(screen.queryByTestId("form-token")).toBeNull();
   await act(async () => change("active"));
@@ -105,4 +121,54 @@ test("a pasted signed link shows verified details in a read-only chat and refuse
   await screen.rerender(<Message {...props} m={{ ...m, flags: { form } }} locked={false} />);
   expect(await screen.findByText(/Cannot verify/)).toBeTruthy();
   expect(screen.queryByText("Fill form")).toBeNull();
+});
+
+test("signed look-alikes and malformed fields are invalid cards even in read-only chat", async () => {
+  const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const link = (patch: object) => {
+    const bytes = Buffer.from(
+      JSON.stringify({
+        v: 1,
+        form: "a".repeat(32),
+        dispatcher: "Studio_2.local-1",
+        purpose: "Verified",
+        expires: new Date(Date.now() + 60000).toISOString(),
+        pubkey: pair.publicKey.export({ type: "spki", format: "der" }).subarray(-65).toString("base64url"),
+        fields: [{ name: "token", type: "secret" }],
+        ...patch,
+      }),
+    );
+    return "https://example.org/form/#f=" + bytes.toString("base64url") + "." + sign("sha256", bytes, { key: pair.privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url");
+  };
+  const message = (text: string) => (
+    <Message me="owner" onReact={jest.fn()} onHold={jest.fn()} locked m={{ id: 1, at: new Date().toISOString(), text, sender: "bot:ada", flags: {} } as ChatMessage} />
+  );
+  const good = link({});
+  await render(message(good));
+  expect(await screen.findByText("Verified")).toBeTruthy();
+  for (const patch of [
+    { dispatcher: "studio " },
+    { dispatcher: "studiо" },
+    { dispatcher: "node:studio" },
+    { purpose: { a: 1 } },
+    { fields: [{ name: "x", type: "secret", label: { a: 1 } }] },
+  ]) {
+    await screen.rerender(message(link(patch)));
+    expect(await screen.findByText(/Cannot verify/)).toBeTruthy();
+  }
+  await screen.rerender(message([good, good, good, good].join(" ")));
+  expect(await screen.findAllByText("Verified")).toHaveLength(3);
+  expect(verifiedLink(good)).toBe(verifiedLink(good));
+});
+
+test("the close button clears the folded status rail without adding padding on an inset sheet", async () => {
+  const header = (right: number) => (
+    <SafeAreaInsetsContext.Provider value={{ top: 0, bottom: 0, left: 0, right }}>
+      <FormHeader />
+    </SafeAreaInsetsContext.Provider>
+  );
+  await render(header(84));
+  expect(screen.getByTestId("form-header")).toHaveStyle({ paddingRight: 84 });
+  await screen.rerender(header(0));
+  expect(screen.getByTestId("form-header")).toHaveStyle({ paddingRight: 0 });
 });
