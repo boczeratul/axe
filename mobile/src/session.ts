@@ -27,6 +27,7 @@ import { Presses } from "./presses";
 import { openSocket, type Sign } from "./socket";
 import { store } from "./store";
 import { Attachments, type Upload } from "./attachments";
+import { FormBook } from "./forms";
 import { Writing } from "./writing";
 
 /** `url` has the scheme it answered with: `http:` only after the person allowed it, so HTTPS never falls back. */
@@ -99,6 +100,8 @@ export function readServer(text: string | null): Server | null {
 
 export class Session {
   private readonly link: ServerLink;
+  readonly forms = new FormBook();
+  readForm = (id: string) => this.link.getForm(id);
   readonly hub: MobileHub;
   readonly attachments: Attachments;
   readonly commentDrafts = new Map<string, { draft: import("./item/comments").Draft; text: string }>();
@@ -144,6 +147,7 @@ export class Session {
     });
     this.snapshot = { ready: false, server: null, conn: this.link.state };
     this.link.onState((conn) => {
+      if (conn.status === "unauthorized") this.forms.clear();
       // Connected again: another key, or a newer server.
       const back = conn.status === "connected" && this.snapshot.conn.status !== "connected";
       if (back) this.refused.forget(SERVER);
@@ -226,6 +230,7 @@ export class Session {
 
   private closing = Promise.resolve();
   private use(server: Server) {
+    this.forms.clear();
     const web = nativeWeb;
     if (web) this.portal = this.closing.then(() => web.activate(server.url, server.key)).catch(() => null);
     this.presses.forget();
@@ -244,6 +249,7 @@ export class Session {
 
   /** Forgets the server, its key, what was written for it and the files opened from it. */
   async disconnect() {
+    this.forms.clear();
     this.dictation.leave();
     if (this.snapshot.server) this.writing.forget(this.snapshot.server.url);
     forgetFiles();

@@ -8,6 +8,8 @@ GitHub release notes as "What's new" (`scripts/release_notes.py`).
 
 ### Changes and fixes
 
+- **Answer sealed forms on your phone.** Tap **Fill form** in chat to check the recipient and send a reply encrypted on your device. The phone warns you if the node key changes.
+
 - **Read a thread beside its chat on a wide phone or tablet.** In a wider window the Bots list stays in sight too. Drag a divider to resize the panes or double-tap to reset it. The phone remembers the widths.
 
 - **Connect the phone with a link.** Open the one-time link from `axe token pair` or paste it in the app, check the server address and tap **Connect**. There is no key to type. See [Connect from a link](https://github.com/popodidi/axe/blob/main/docs/user/guides/desktop.md#5b-a-local-node-on-a-remote-server).

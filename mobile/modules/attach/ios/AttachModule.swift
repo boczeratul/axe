@@ -9,6 +9,7 @@ public final class AttachModule: Module {
     AsyncFunction("hasCamera") { UIImagePickerController.isSourceTypeAvailable(.camera) }.runOnQueue(.main)
 
     View(PasteView.self) {
+      Prop("sealed") { (view: PasteView, sealed: Bool) in view.sealed = sealed }
       Events("onPasted")
       Prop("longText") { (view: PasteView, characters: Int) in view.longText = characters }
     }
